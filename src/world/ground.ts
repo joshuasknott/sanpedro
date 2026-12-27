@@ -12,6 +12,7 @@ import { streetUniforms, streetShader } from '../urban/night.ts'
 import { aerialShader, orthoBounds, type Air } from './region.ts'
 import type { Planting } from '../trees/planting.ts'
 import { fronts } from '../estates/fronts.ts'
+import { hardstanding } from '../estates/hardstanding.ts'
 
 function contactMap(streets: Streets, plants: Planting[], maxTextureSize: number) {
   // Sky occlusion around foundations. Contact darkness also anchors buildings
@@ -433,6 +434,7 @@ export function groundTile(streets: Streets, src: Int16Array, start: number) {
   const indices = src.subarray(o, o + faces * 3)
   const tile = lowerKerbs(east, south, streetProfile(streets, pos, normals, kind, indices))
   sandTrail(streets, east, south, tile)
+  hardstanding(streets, east, south, tile)
   return tile
 }
 
