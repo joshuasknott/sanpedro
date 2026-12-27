@@ -155,7 +155,7 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, 
     roofDetails(v, solid, sides, top, pitch, !!rim)
     return
   }
-  if (!v.annex && shape.peak[1] > 1.12 && seed % 6 !== 0) {
+  if (!rim && !v.annex && shape.peak[1] > 1.12 && seed % 6 !== 0) {
     const [x, y, z] = surface(shape.peak),
       s = sides[0]
     const h = 0.72 + 0.12 * (seed % 5)
@@ -286,7 +286,7 @@ export function roof(v: Villa, solid: Batch, tiles: Tiles) {
       const y = v.base + (t.start + t.count) * v.floor
       if (t.rim) {
         if (v.fork === 'ironwork' && splitWing(v, solid, tiles, y, t.rim)) continue
-        const wing = (v.neighbour || v.fork === 'ceramic') && hip(t.p, 3.85)
+        const wing = (t.tiled || v.neighbour || v.fork === 'ceramic') && hip(t.p, 3.85)
         if (wing) tiled(v, t.sides, wing, solid, tiles, y, t.rim)
         else surveyedTerrace(v, solid, t.p, t.rim, y)
       } else {

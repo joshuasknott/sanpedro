@@ -2,7 +2,7 @@ import type { Batch } from '../world/batch.ts'
 import { apartmentFront, lobby } from './lobbies.ts'
 import { forkWall } from './golfFork.ts'
 import { fittedWindows } from './neighbours.ts'
-import { at } from './plan.ts'
+import { at, houseSurvey } from './plan.ts'
 import type { Side, Villa } from './plan.ts'
 
 export function beam(
@@ -55,6 +55,24 @@ const garage = (v: Villa) => v.annex && v.entry.w > 3.7 && v.seed % 4 !== 1
 const entryBay = (s: Side) => Math.floor((s.bays - 1) / 2)
 const plain = (v: Villa, s: Side) => s.w < 2.35 || (s !== v.entry && s.w < 3.65 && (s.id + v.seed) % 5 < 2)
 const style = (v: Villa, s: Side) => (s.id * 11 + v.seed) % 16
+
+// Keep paired openings and stair lights in register with their timber and
+// stone trim. On the surveyed red-tile wings the sill must clear the hip.
+function windowRow(v: Villa, y: number) {
+  if (v.annex || v.complex || v.neighbour || v.fork || v.modern || (!v.tiers && !houseSurvey(v.p))) return
+  const level = Math.round((y - v.base) / v.floor)
+  const overTiles = v.tiers?.some((t) => t.tiled && t.start + t.count === level)
+  const paint = (v.seed >>> 9) % 4
+  const family = (v.seed >>> 12) % 6
+  const principal = [0, 1, 2, 3, 3, 1][family]
+  const secondary = [3, 2, 3, 2, 1, 3][family]
+  return (s: Side, i: number) => {
+    const pair = (v.seed + s.id) % 3
+    const setback = pair === 0 ? i === 0 || i === s.bays - 1 : pair === 1 ? i === entryBay(s) : i % 3 === 2
+    const kind = (s.bays > 2 ? setback : s.w < 4.25) ? secondary : principal
+    return 4 * paint + (overTiles && kind < 2 ? 3 - kind : kind)
+  }
+}
 
 function sliding(v: Villa, s: Side) {
   if (v.porches.some((t) => t.side === s)) return true
@@ -176,6 +194,7 @@ function returnWindow(v: Villa, s: Side, y: number, solid: Batch, atlas?: Batch)
 function elevation(v: Villa, sides: Side[], y: number, count: number, ground: boolean, atlas: Batch, solid: Batch) {
   const height = v.floor * count
   const front = ground ? apartmentFront(v) : undefined
+  const rowStyle = windowRow(v, y)
   for (const s of sides) {
     if (ground) panel(solid, s, s.w / 2, y - 4.9, 0, s.w, 4.9, v.stone, 0.38, 0.82, true)
     if (v.fork && forkWall(v, s, y, solid, atlas)) continue
@@ -206,6 +225,35 @@ function elevation(v: Villa, sides: Side[], y: number, count: number, ground: bo
     // in texture space to avoid a row of front doors all round the building.
     const windows = (first: number, last: number, bottom: number, levels: number, door = false) => {
       if (first >= last || levels === 0) return
+      if (rowStyle && !door) {
+        // The room atlas advances the opening after three columns or two
+        // storeys. Restart its coordinates at the next group of matching bays.
+        for (let i = first; i < last;) {
+          const finish = rowStyle(s, i)
+          let j = i + 1
+          while (j < last && j - i < 3 && rowStyle(s, j) === finish) j++
+          for (let k = 0; k < levels; k += 2) {
+            const n = Math.min(2, levels - k),
+              foot = bottom + k * v.floor,
+              top = foot + n * v.floor
+            atlas.quad(
+              at(s, i * span, foot, 0),
+              at(s, j * span, foot, 0),
+              at(s, j * span, top, 0),
+              at(s, i * span, top, 0),
+              v.lime,
+              j - i,
+              n,
+              0,
+              16 * finish + 1,
+              foot === v.base ? 0.75 : 0.94,
+              1,
+            )
+          }
+          i = j
+        }
+        return
+      }
       const l = first * span,
         r = last * span,
         h = bottom + levels * v.floor
@@ -379,6 +427,7 @@ function jambs(v: Villa, s: Side, solid: Batch, u: number, w: number, foot: numb
 
 function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
   const front = y === v.base ? apartmentFront(v) : undefined
+  const rowStyle = windowRow(v, y)
   for (const s of sides) {
     if (v.fork && forkWall(v, s, y, solid)) continue
     if (v.neighbour && fittedWindows(v, s, y, solid)) continue
@@ -425,7 +474,9 @@ function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
           continue
         }
         const storey = s === v.entry && y === v.base ? Math.max(f, 1) : f + 1
-        const id = (style(v, s) * 5 + Math.floor(i * 0.473) + Math.floor(storey * 0.35)) % 4
+        const id = rowStyle
+          ? rowStyle(s, i) % 4
+          : (style(v, s) * 5 + Math.floor(i * 0.473) + Math.floor(storey * 0.35)) % 4
         if (id < 2) continue
         const sill = foot + v.floor * 0.323
         const width = (id === 2 ? 0.43 : 0.55) * span

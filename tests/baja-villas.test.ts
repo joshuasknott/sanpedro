@@ -4,6 +4,8 @@ import { Triangle, Vector3 } from 'three'
 import { centroid, edges, inside } from '../src/math.ts'
 import { elevations, reveals } from '../src/villas/facades.ts'
 import plates from '../src/villas/levels.json' with { type: 'json' }
+import approaches from '../src/villas/approaches.json' with { type: 'json' }
+import wings from '../src/villas/wings.json' with { type: 'json' }
 import { at, estate, houseSurvey, plan, porchLevels } from '../src/villas/plan.ts'
 import { terraces } from '../src/villas/porches.ts'
 import { roof } from '../src/villas/roof.ts'
@@ -151,7 +153,7 @@ test('split wings keep their own wall tops and a separate roof above the top flo
   elevations(v, walls, walls)
   roof(v, caps, tiles)
   const vertices = mesh(walls)
-  // Catastro above-ground parts, rounded to square metres before decimetre encoding.
+  // Catastro above-ground parts, rounded to square metres before encoding.
   for (const [level, expected] of [511, 371, 15].entries()) {
     const wings = v.tiers!.filter((t) => t.start === level)
     const area = wings.reduce((sum, t) => sum + clockwiseArea(t.p), 0)
@@ -162,8 +164,14 @@ test('split wings keep their own wall tops and a separate roof above the top flo
     }
   }
   assert.equal(v.tiers!.filter((t) => t.start === 1 && !t.rim).length, 1)
-  assert.ok(mesh(caps).some((p) => Math.abs(p.y - v.base - v.floor) < 0.001))
-  assert.ok(mesh(tiles).some((p) => p.y > v.top))
+  const roofline = mesh(tiles)
+  for (const level of [1, 2]) {
+    const eave = v.base + level * v.floor
+    assert.ok(roofline.some((p) => Math.abs(p.y - eave) < 0.001))
+    assert.ok(roofline.some((p) => p.y > eave + 0.2 && p.y < eave + 0.9))
+  }
+  assert.ok(roofline.some((p) => p.y > v.top))
+  assert.ok(mesh(caps).some((p) => p.y < v.base + v.floor))
 })
 
 test('stacked balconies stop at the setback below a flat rooftop room', () => {
@@ -184,6 +192,65 @@ test('a raised entrance has two descending treads', () => {
   reveals(v, trim)
   const points = mesh(trim)
   for (const drop of [0.09, 0.26]) assert.ok(points.some((p) => Math.abs(p.y - v.base + drop) < 0.001))
+})
+
+test('the surveyed gate approach selects the actual ground-floor doorway', () => {
+  for (const [key, side] of Object.entries(approaches)) {
+    const v = house(key)
+    assert.equal(v.entry.id, side, key)
+    assert.ok(v.sides.includes(v.entry))
+    const rooms = new Batch()
+    elevations(v, rooms, new Batch())
+    const g = rooms.build()
+    const pos = g.getAttribute('position')
+    const uv = g.getAttribute('uv')
+    const { x, z, ux, uz, w } = v.entry
+    let doors = 0
+    for (let i = 0; i < uv.count; i += 4) {
+      if (uv.getY(i) >= 32 * 16 || uv.getY(i) % 16 !== 0) continue
+      const dx = pos.getX(i) - x,
+        dz = pos.getZ(i) - z
+      assert.ok(Math.abs(dx * uz - dz * ux) < 0.001, key)
+      const along = dx * ux + dz * uz
+      assert.ok(along > -0.001 && along < w, key)
+      doors++
+    }
+    assert.equal(doors, 1, key)
+  }
+})
+
+test('upper openings clear the pitched wings, including a split second floor', () => {
+  for (const [key, indices] of Object.entries(wings)) {
+    const v = house(key)
+    const tiers = v.tiers!
+    assert.deepEqual(
+      tiers.flatMap((t, i) => (t.tiled ? [i] : [])),
+      indices,
+      key,
+    )
+    const rooms = new Batch(),
+      caps = new Batch(),
+      tiles = new Batch()
+    elevations(v, rooms, new Batch())
+    roof(v, caps, tiles)
+    mesh(tiles)
+    const g = rooms.build()
+    const pos = g.getAttribute('position')
+    const uv = g.getAttribute('uv')
+    for (const i of indices) {
+      const lower = tiers[i]
+      const ledge = v.base + v.floor * (lower.start + lower.count)
+      const ridge = ledge + 0.215 * 3.85 + 0.067
+      for (let j = 0; j < uv.count; j += 4) {
+        if (Math.abs(pos.getY(j) - ledge) > 0.001) continue
+        const row = uv.getY(j),
+          span = uv.getX(j + 1) - uv.getX(j)
+        assert.ok(row < 16 * 16 && row % 16 === 1 && Math.floor(row / 16) % 4 >= 2, key)
+        assert.ok(uv.getX(j) === 0 && span <= 3 && uv.getY(j + 2) - row <= 2, key)
+        assert.ok(ledge + 0.323 * v.floor - 0.05 > ridge, key)
+      }
+    }
+  }
 })
 
 test('narrow clay hips keep valid triangles at map scale', () => {

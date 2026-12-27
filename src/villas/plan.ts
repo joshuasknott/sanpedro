@@ -5,6 +5,8 @@ import type { Streets } from '../world/town.ts'
 import type { V } from '../world/batch.ts'
 import { paleRoof } from './survey.ts'
 import plates from './levels.json' with { type: 'json' }
+import doors from './approaches.json' with { type: 'json' }
+import wings from './wings.json' with { type: 'json' }
 import { puebloClearance } from '../pueblo/sites.ts'
 
 export interface Lot {
@@ -43,6 +45,7 @@ export interface Tier {
   p: number[]
   sides: Side[]
   rim?: Side[]
+  tiled?: boolean
 }
 
 // Key the finishes to the same local corners as the floor plates. A
@@ -137,6 +140,8 @@ export function walls(p: number[], module: number): Side[] {
 type Volume = [start: number, count: number, outline: number[], exposed: number[] | null]
 type Survey = [roof: number, levels: Volume[]]
 const survey = plates as unknown as Record<string, Survey | undefined>
+const approaches: Record<string, number | undefined> = doors
+const pitchedWings: Record<string, number[] | undefined> = wings
 
 function cornerKey(p: number[]) {
   return Math.round(-p[0] * 100) + ',' + Math.round(p[1] * 100)
@@ -146,11 +151,11 @@ export function houseSurvey(p: number[]) {
   return survey[cornerKey(p)]
 }
 
-function readTiers(rows: Volume[], p: number[], sides: Side[], module: number): Tier[] {
+function readTiers(rows: Volume[], p: number[], sides: Side[], module: number, tiled?: number[]): Tier[] {
   // Floor offsets share the 5 cm survey grid. Add them as whole centimetres
   // so an upper corner reuses the exact coordinate of the wall below it.
   const unpack = (d: number, i: number) => (Math.round(p[i % 2] * 100) + d * 5) / 100
-  return rows.map(([start, count, offsets, edges]) => {
+  return rows.map(([start, count, offsets, edges], i) => {
     const outline = start ? offsets.map(unpack) : p
     const rim: Side[] | undefined = edges ? [] : undefined
     if (edges && rim) {
@@ -163,7 +168,14 @@ function readTiers(rows: Volume[], p: number[], sides: Side[], module: number): 
         rim.push({ x, z, ux: dx / w, uz: dz / w, w, bays: 1, id: i })
       }
     }
-    return { start, count, p: outline, sides: start ? walls(outline, module) : sides, rim }
+    return {
+      start,
+      count,
+      p: outline,
+      sides: start ? walls(outline, module) : sides,
+      rim,
+      tiled: tiled?.includes(i),
+    }
   })
 }
 
@@ -303,7 +315,8 @@ export function estate({ x, z, style, area, floors, p }: Lot) {
   return x < -396 && ((z > 900 && area < 1300) || (z > 670 && !!houseSurvey(p)))
 }
 
-export function plan(h: Lot, streets: Streets): Villa {
+// The offline access survey needs the road-facing choice before overrides.
+export function plan(h: Lot, streets: Streets, useApproach = true): Villa {
   const { x, z, p, area } = h
   // Coordinate seeds preserve an individual house when the map is recompiled.
   const seed = (Math.imul(Math.round(x * 100), 73856093) ^ Math.imul(Math.round(z * 100), 19349663)) >>> 0
@@ -388,6 +401,13 @@ export function plan(h: Lot, streets: Streets): Villa {
     })
     entry = front?.side ?? options[0]?.side ?? entry
   }
+  // A street can run behind a garden. Use the clear approach from the
+  // plot's own entrance where the survey supports a single route.
+  const preferred = record && useApproach ? approaches[key] : undefined
+  if (preferred !== undefined) {
+    const side = sides.find((s) => s.id === preferred)
+    if (side && openApproach(streets, side, isGarage(side))) entry = side
+  }
   gardens.sort((a, b) => b.score - a.score)
   const porches: Porch[] = []
   for (const g of gardens) {
@@ -460,7 +480,7 @@ export function plan(h: Lot, streets: Streets): Villa {
     }
   }
   const garden = porches[0]?.side ?? gardens[0]?.side
-  const tiers = record?.[1].length ? readTiers(record[1], p, sides, module) : undefined
+  const tiers = record?.[1].length ? readTiers(record[1], p, sides, module, pitchedWings[key]) : undefined
   const upper =
     !record && !complex && floors === 2 && area >= 155 && garden && rand() < (modern ? 0.9 : 0.63)
       ? setback(p, garden, area, module)
