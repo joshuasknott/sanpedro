@@ -98,7 +98,9 @@ const ambient =
       float d2=dot(offset,offset)+.000008;
       float facing=max(0.,(dot(n,offset)-bias)*inversesqrt(d2)-.045);
       float cutoff=1.-smoothstep(.19,1.,d2/(radius*radius));
-      occlusion+=facing*cutoff;
+      // Bias the same 16 samples towards small separations under tyres,
+      // feet and joinery without widening the occlusion around whole walls.
+      occlusion+=facing*cutoff*(1.3-.6*t);
     }
     float value=clamp(occlusion/16.*density,0.,.74)*(1.-smoothstep(45.,102.,z));
     gl_FragColor=vec4(value,sqrt(z/108.),0.,1.);

@@ -341,6 +341,10 @@ function surfaceMaterial(
         .replace(
           '#include <opaque_fragment>',
           `
+        // Warm light reflected by the ochre verge reaches the road even
+        // under trees. Keep direct sun, headlamps and wet reflections intact.
+        if((k==1. || k==6.) && rain<.5 && lowSun+night==0.)
+          outgoingLight+=reflectedLight.indirectDiffuse*vec3(.10,.035,-.035);
         vec3 pool=vec3(0.);
         if(lowSun + night > .0) {
           pool=streetGround(gFloor.xy)*mix(.32,1.,night);

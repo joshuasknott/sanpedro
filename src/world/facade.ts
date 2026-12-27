@@ -42,15 +42,19 @@ function panels() {
     const { shop, door, french, side, w, h, left, y, stop } = opening(id)
     const frame = id % 5 === 4 ? '#634739' : id % 3 === 1 ? '#3c4949' : '#ece9df'
     rect(0, 0, 320, 320, '#fbfaf8')
-    const shade = c.createLinearGradient(0, 0, 0, 36)
-    shade.addColorStop(0, 'rgba(66,45,28,.25)')
-    shade.addColorStop(1, 'rgba(109,87,62,0)')
-    c.fillStyle = shade
-    c.fillRect(0, 0, 320, 36)
-    rect(0, 1, 320, 2, 'rgba(74,68,56,.11)')
-    if (id % 3 === 0) {
-      rect(0, 304, 320, 10, '#efedea')
-      rect(0, 314, 320, 6, '#d6d2ca')
+    // On a continuous limewashed wall only an actual ledge casts a band.
+    // Leave a shaded lintel and kick plate on street entrances and shops.
+    if (door || shop) {
+      const shade = c.createLinearGradient(0, 0, 0, 36)
+      shade.addColorStop(0, 'rgba(66,45,28,.25)')
+      shade.addColorStop(1, 'rgba(109,87,62,0)')
+      c.fillStyle = shade
+      c.fillRect(0, 0, 320, 36)
+      rect(0, 1, 320, 2, 'rgba(74,68,56,.11)')
+      if (id % 3 === 0) {
+        rect(0, 304, 320, 10, '#efedea')
+        rect(0, 314, 320, 6, '#d6d2ca')
+      }
     }
     if (shop) {
       const [sign, ink] = shops[id - 24]
