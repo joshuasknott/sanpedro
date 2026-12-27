@@ -27,7 +27,7 @@ test('the square grid stays in road metres across a collinear survey node', () =
   const kinds = Uint8Array.of(5, 5, 5, 5)
   const indices = Int16Array.of(0, 1, 2, 1, 3, 2)
   const { coords, elements, kind } = streetProfile(streets, position, new Float32Array(12), kinds, indices)
-  assert.deepEqual([...kind], [69, 69, 69, 69])
+  assert.ok(kind.every((k) => k >> 4 === 4 && (k & 15) === 5))
   assert.deepEqual([...elements], [...indices])
   assert.deepEqual([...kinds], [5, 5, 5, 5])
   assert.deepEqual(
@@ -37,6 +37,25 @@ test('the square grid stays in road metres across a collinear survey node', () =
   assert.equal(coords[2] - coords[0], 3 * 64)
   assert.equal(coords[4], coords[2])
   assert.equal(coords[6] - coords[4], 3 * 64)
+})
+
+test('metre joints line up on the cap and the reverse-wound face of a Baja kerb', () => {
+  const streets = town([road([-1410, 900, -1390, 900], false, 'Calle 7', 6)])
+  const position = new Float32Array([
+    -1406, 0.135, 903, -1402, 0.135, 903, -1402, 0.135, 903.28, -1402, 0, 903, -1406, 0, 903, -1402, 0.135, 903,
+    -1406, 0.135, 903,
+  ])
+  const result = streetProfile(
+    streets,
+    position,
+    new Float32Array(position.length),
+    Uint8Array.of(2, 2, 2, 11, 11, 11, 11),
+    Int16Array.of(0, 1, 2, 3, 4, 6, 3, 6, 5),
+  )
+  assert.equal(result.coords[0], result.coords[12])
+  assert.equal(result.coords[2], result.coords[10])
+  assert.equal(result.coords[2] - result.coords[0], 4 * 64)
+  assert.ok(result.kind.every((k) => k >> 4 === 1))
 })
 
 test('a shared corner splits only its render UVs and keeps both street finishes and normals', () => {

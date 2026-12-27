@@ -5,7 +5,7 @@ import { canvasTexture } from '../world/batch.ts'
 // The texture is generated once. All of the panels share the same type sizes,
 // generous gutters and mip chain so a narrow backwards view never bleeds text.
 const grid = 10
-const size = 2048 / grid
+const size = 2048
 export const ink = {
   plain: 0,
   yield: 1,
@@ -65,29 +65,59 @@ export const boards: [string, string, string, number, string?][] = [
   ['San Pedro', 'Calle 4', 'town', 0],
 ]
 
-export const numbers = ['4', '8', '9', '9A', '9B', '10', '11', '12', '14', '15']
+// Stack two shallow street plates per strip. Existing even slots keep their
+// names, odd slots address the lower half, and 94 stays free for roadworks.
+export const numbers = [
+  '4',
+  '8',
+  '9',
+  '9A',
+  '9B',
+  '10',
+  '11',
+  '12',
+  '14',
+  '15',
+  '16',
+  '14B',
+  '5',
+  '7',
+  '6',
+  '6A',
+] as const
+export type StreetNumber = (typeof numbers)[number]
+export function streetSlot(number: StreetNumber) {
+  const i = numbers.indexOf(number)
+  const strips = (ink.works - ink.street) / 2
+  return ink.street + 2 * (i % strips) + Math.floor(i / strips)
+}
+export const streetPlate = (slot: number) => slot >= ink.street && slot < ink.works
 
 const doubleCell = (slot: number) =>
   (slot >= ink.guide && slot < ink.works) || slot === ink.walk || slot === ink.walkBack
 
 export function uv(slot: number, u: number, v: number): [number, number] {
   const units = doubleCell(slot) ? 2 : 1
+  const plate = streetPlate(slot)
+  const lower = plate ? slot % 2 : 0
   return [
-    ((slot % grid) + 0.045 + (units - 0.09) * u) / grid,
-    1 - (Math.floor(slot / grid) + 0.955 - 0.91 * v) / grid,
+    ((slot % grid) - lower + 0.045 + (units - 0.09) * u) / grid,
+    1 - (Math.floor(slot / grid) + lower * 0.5 + 0.045 + (plate ? 0.41 : 0.91) * (1 - v)) / grid,
   ]
 }
 
 export function atlas() {
-  const { ctx: c, texture } = canvasTexture(2048)
+  const { ctx: c, texture } = canvasTexture(size)
   texture.name = 'Señalización • San Pedro'
   // Uniform-colour markings use constant UVs. Mip filtering avoids
   // undefined anisotropic gradients on integrated and software drivers.
   texture.anisotropy = 1
   const cell = (i: number, f: () => void) => {
     c.save()
-    c.translate(((i % grid) + 0.045) * size, (Math.floor(i / grid) + 0.045) * size)
-    c.scale(((doubleCell(i) ? 1.91 / 2 : 0.91) * size) / 100, (0.91 * size) / 100)
+    const [left, top] = uv(i, 0, 1)
+    const [right, bottom] = uv(i, 1, 0)
+    c.translate(left * size, (1 - top) * size)
+    c.scale(((right - left) * size) / (doubleCell(i) ? 200 : 100), ((top - bottom) * size) / 100)
     c.lineJoin = 'round'
     f()
     c.restore()
@@ -306,21 +336,15 @@ export function atlas() {
       if (b) text(b, 67)
     }),
   )
-  numbers.forEach((number, i) =>
-    cell(ink.street + 2 * i, () => {
-      const enamel = '#103f64',
-        cobalt = '#24648e'
-      box(-4, -4, 208, 108, 0, '#fff6df')
-      box(1.5, 3, 197, 94, 6, enamel)
-      box(3.4, 6.8, 193.2, 86.4, 4.5, '#fff6df')
-      box(6, 11, 188, 78, 1.5, cobalt)
-      box(7, 13, 186, 74, 1, '#fff6df')
-      label('GUADALMINA BAJA', 100, 27, 104, 13.5, cobalt)
-      label('CALLE ' + number, 100, 58, number.length > 1 ? 133 : 118, 32, enamel)
-      for (const x of [16, 184]) {
-        poly(enamel, x, 41, x + 4, 50, x, 59, x - 4, 50)
-        dot(x, 50, 1.3, '#edbc47')
-      }
+  numbers.forEach((number) =>
+    cell(streetSlot(number), () => {
+      // Cobalt enamel and a white inset line like the Calle 7 approach.
+      const enamel = '#16468b'
+      box(-4, -5, 208, 110, 0, enamel)
+      box(2.5, 5, 195, 90, 5, white)
+      box(4.5, 9, 191, 82, 3, enamel)
+      label('CALLE ' + number, 100, 50, 116 + number.length * 14, 50, white)
+      for (const x of [12, 188]) box(x - 1.5, 47, 3, 6, 1.5, '#c2ced2')
     }),
   )
   cell(ink.walk, () => {

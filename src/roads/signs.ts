@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { Batch, colorMaterial } from '../world/batch.ts'
 import type { V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
-import { ink, uv } from './atlas.ts'
+import { ink, streetPlate, uv } from './atlas.ts'
 import { shift } from './path.ts'
 import type { Post } from './sites.ts'
 
@@ -74,8 +74,9 @@ function position(p: Post, y: number, across: number, depth: number): V {
 function sign(batch: Hardware, p: Post, y: number, w: number, h: number, slot: number) {
   const shape = outline(slot)
   const led = p.extra === 'led'
-  const depth = led ? 0.145 : 0.112
-  const back = led ? 0.051 : slot >= ink.guide ? 0.058 : 0.084
+  const plate = streetPlate(slot)
+  const depth = plate ? 0.024 : led ? 0.145 : 0.112
+  const back = plate ? -depth : led ? 0.051 : slot >= ink.guide ? 0.058 : 0.084
   const front: V[] = [],
     reverse: V[] = []
   for (const [u, v] of shape) {
@@ -93,7 +94,11 @@ function sign(batch: Hardware, p: Post, y: number, w: number, h: number, slot: n
   }
   let rear = 0
   for (let i = 0; i < shape.length; i++) {
-    const j = batch.vertex(reverse[i], slot >= ink.guide ? 0xa4aeaa : zinc)
+    // Print the reverse on the same shell with its own reading direction.
+    const [u, v] = shape[i]
+    const j = plate
+      ? batch.print(reverse[i], slot, 1 - u, v, 0xfaf9f5)
+      : batch.vertex(reverse[i], slot >= ink.guide ? 0xa4aeaa : zinc)
     if (!i) rear = j
     if (i >= 2) batch.triangle(rear, j, j - 1)
   }
@@ -101,6 +106,7 @@ function sign(batch: Hardware, p: Post, y: number, w: number, h: number, slot: n
     const j = (i + 1) % shape.length
     batch.quad(front[i], reverse[i], reverse[j], front[j], led ? 0x283536 : rim)
   }
+  if (plate) return
   for (const fraction of [-0.195, 0.195]) {
     const [x, yy, z] = position(p, y + h * fraction, 0, (0.027 + back) / 2)
     const across = slot === ink.yield || slot === ink.works ? 0.26 : slot >= ink.guide ? 0.86 : 0.54
@@ -145,7 +151,8 @@ export function* buildPosts(parent: THREE.Group, posts: Post[], streets: Streets
     const { slot, size, span } = p
     const signal = p.extra === 'signal',
       circle = p.extra === 'circle'
-    const blade = (slot >= ink.street && slot < ink.works) || slot === ink.walk
+    const plate = streetPlate(slot)
+    const blade = plate || slot === ink.walk
     const large = slot >= ink.guide && slot < ink.street
     const h = signal
       ? 0.88
@@ -159,21 +166,23 @@ export function* buildPosts(parent: THREE.Group, posts: Post[], streets: Streets
               ? (span * Math.sqrt(3)) / 2
               : span
     const base = level(streets, p.x, p.z)
-    const clearance = slot === ink.keep ? 0.62 : large ? 1.52 : blade ? 1.89 : 2.06
+    const clearance = slot === ink.keep ? 0.62 : large ? 1.52 : slot === ink.walk ? 1.89 : 2.06
     const center = base + clearance + h / 2 + (circle ? 0.65 * size : 0)
-    const top = center + h * 0.23
+    // Socket the blade directly into the head. A full-height pole would mask the lettering.
+    const top = plate ? center - h * 0.5 + 0.012 : center + h * 0.23
     const foot = large ? span * 0.305 : 0
     for (const side of large ? [-foot, foot] : [0]) {
       const { x, z } = shift(p, side)
       const low = level(streets, x, z) - 0.035
       const radius = signal ? 0.059 : large ? 0.05 : 0.037
-      const colour = signal ? 0x26423e : blade ? 0x37494a : steel
+      const bluePost = plate || (slot === ink.stop && Math.hypot(p.x + 622, p.z - 1276) < 12)
+      const colour = signal ? 0x26423e : bluePost ? 0x265f98 : blade ? 0x37494a : steel
       b.cylinder(x, low, z, radius, radius, top - low, 7, colour)
       b.cylinder(x, low, z, radius + 0.026, radius + 0.014, 0.143, 7, shadow)
     }
     if (signal) semaphore(b, p, center)
     else sign(b, p, center, span, h, slot)
-    // Back-to-back on the existing Calle 9A mast, clear of its fastening rails.
+    // Back-to-back pedestrian arrows, clear of the fastening rails.
     if (slot === ink.walk) sign(b, { ...p, dx: -p.dx, dz: -p.dz }, center, span, h, ink.walkBack)
     if (circle) sign(b, p, base + clearance + 0.276 * size, 0.55 * size, 0.55 * size, ink.round)
   }

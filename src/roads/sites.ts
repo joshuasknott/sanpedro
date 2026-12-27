@@ -3,7 +3,7 @@ import { isLandmarkArea } from '../landmarks/sites.ts'
 import type { Streets } from '../world/town.ts'
 import type { Frame, Track } from './path.ts'
 import { shift } from './path.ts'
-import { ink, numbers } from './atlas.ts'
+import { ink, streetPlate, streetSlot, type StreetNumber } from './atlas.ts'
 
 export interface Post extends Frame {
   slot: number
@@ -43,7 +43,7 @@ export class Sites {
       ? 2.22 * size
       : slot === ink.walk
         ? 1.32 * size
-        : slot >= ink.street && slot < ink.works
+        : streetPlate(slot)
           ? 1.12
           : (slot === ink.yield || slot === ink.works ? 0.86 : extra === 'signal' ? 0.32 : 0.66) * size
     const s = this.streets,
@@ -159,10 +159,28 @@ export function wayfinding(tracks: Track[], sites: Sites) {
     sites.beside(t, s, dir, panel, undefined, scale)
   }
 
-  // Small street-name blades in the villa district. No unverified commercial
-  // names. Calle 9A is the public one-way loop beside the hotel renovation.
-  const blades: [number, number, number, string][] = [
+  // Way, station, verge relative to way direction, street, optional turn
+  // in degrees. Cant corner plates into the approach. A quarter turn shows
+  // the through street across the head of a T, as at Calle 7 / Calle 4.
+  const blades: [number, number, number, StreetNumber, number?][] = [
+    [63225150, 6.5, -1, '16', 68],
+    [63225150, 498, 1, '16', -2],
+    [63223304, 1192, 1, '8', 90],
+    [63223341, 346, -1, '4', -45],
+    [187611979, 4.2, -1, '14', 70],
+    [187611979, 548, 1, '14', 61],
+    [187611988, 10, -1, '14B', 85],
+    [187611992, 7, 1, '15', -84],
+    [77958874, 81, -1, '4', 90],
+    [63225159, 742, -1, '7', -67],
+    [63225159, 16, -1, '7', -67],
+    [63225155, 298, -1, '6', 48],
+    [63225157, 839, -1, '5', -24],
+    [63225157, 420, -1, '5', 32],
+    [63225155, 481, 1, '6', 34],
+    [66496549, 12, -1, '6A', 80],
     [63223341, 225, 1, '4'],
+    [63223304, 10, 1, '8', 73],
     [63223304, 191, 1, '8'],
     [63223304, 646, -1, '8'],
     [1379142738, 14, 1, '9'],
@@ -173,16 +191,31 @@ export function wayfinding(tracks: Track[], sites: Sites) {
     [1379142740, 13, 1, '10'],
     [576772584, 110, -1, '11'],
     [63223350, 17, 1, '12'],
-    [187611979, 47, 1, '14'],
-    [187611992, 21, 1, '15'],
-    [187611992, 233, -1, '15'],
   ]
-  for (const [id, s, dir, number] of blades) {
+  for (const [id, s, dir, number, turn] of blades) {
     const t = byId.get(id)
-    if (t) sites.beside(t, s, dir, ink.street + 2 * numbers.indexOf(number))
+    if (!t) continue
+    const slot = streetSlot(number)
+    if (!turn) {
+      sites.beside(t, s, dir, slot)
+      continue
+    }
+    const f = t.tangent(s, dir)
+    const a = (turn * Math.PI) / 180
+    const dx = f.dx * Math.cos(a) - f.dz * Math.sin(a)
+    const dz = f.dz * Math.cos(a) + f.dx * Math.sin(a)
+    for (const offset of [0.78, 1.33]) {
+      if (sites.place({ ...shift(f, t.side + offset), dx, dz }, slot)) break
+    }
   }
   const end = byId.get(187611992)
-  if (end) sites.beside(end, 8, 1, ink.deadEnd, undefined, 0.9)
+  if (end) sites.beside(end, 15, 1, ink.deadEnd, undefined, 0.9)
+  const spur = byId.get(187611988)
+  if (spur) sites.beside(spur, 18, 1, ink.deadEnd, undefined, 0.9, -1)
+  // From Calle 7, turn right off Calle 6 for the beach footway at the
+  // end of 6A (614282761). The reverse face points left from Calle 3.
+  const beach = byId.get(63225155)
+  if (beach) sites.beside(beach, 161, -1, ink.walk)
   const loop = byId.get(63223349)
   if (loop) {
     // The public access spur at the south end of Calle 9A feeds OSM

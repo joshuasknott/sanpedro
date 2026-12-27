@@ -162,7 +162,8 @@ function surfaceMaterial(
         }
       } else if (gFinish>0.) {
         // Use aggregate without the staggered joints baked into tPaving.
-        float grit=texture2D(tSoil,p*.46).r;
+        vec2 aggregate=k==11. ? vec2(gStreet.x,gFloor.w) : p;
+        float grit=texture2D(tSoil,aggregate*.46).r;
         float patina=.55+1.93*grit+1.16*noiseA;
         vec2 footprint=fwidth(gStreet);
         if(k==5.) {

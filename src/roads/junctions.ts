@@ -75,6 +75,8 @@ export function junctions(tracks: Track[]): Approach[] {
       if ((r.id === 1379142736 || r.id === 1379142738) && next.some((q) => q.t.road.id === 63223304)) {
         priority = ink.yield
       }
+      // The photographed STOP faces traffic leaving Calle 6A at its first node. Calle 6 keeps priority.
+      if (r.id === 66496549 && s === 0 && next.some((q) => q.t.road.id === 63225155)) priority = ink.stop
       result.push({ ...arm, next, gap, circle, priority, actual: false })
     }
   }
