@@ -90,13 +90,15 @@ export function createMirrors(cockpit: THREE.Group, glass: THREE.Mesh<THREE.Buff
     const width = ultra ? 768 : 512
     const interval = 1 / (ultra ? 28 : 14)
     const shadows = renderer.shadowMap
-    // A quality switch can discard the sun's map. Let the main pass rebuild
-    // it before sampling it, without consuming the pending shadow update.
+    // A quality switch can discard the map, and the last exterior frame
+    // can leave it partial. Use the probe until a full main pass runs.
     if (
       shadows.enabled &&
-      shadows.needsUpdate &&
-      scene.children.some((o) => o instanceof THREE.DirectionalLight && o.castShadow && !o.shadow.map)
+      scene.children.some(
+        (o) => o instanceof THREE.DirectionalLight && o.castShadow && (!o.shadow.map || o.shadow.map.scissorTest),
+      )
     ) {
+      glass.material = probe
       next = 0
       return
     }

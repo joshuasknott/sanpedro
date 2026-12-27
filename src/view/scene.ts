@@ -428,6 +428,7 @@ export class WorldView {
       now,
       range,
       this.lens.supported || this.renderer.extensions.has('EXT_color_buffer_half_float'),
+      this.rig.cockpit.root.visible,
     )
     const car = this.rig.root.position
     this.paint.update(car.x, car.z, this.level >= 2 && !!this.scene.environment && !g.golf)

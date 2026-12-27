@@ -1,3 +1,4 @@
+import { SunScissor } from './shadowScissor.ts'
 import { rippleField, seaVS, seaFS } from './swell.ts'
 import { columns as xs, edges as rows, waterline } from './waves.ts'
 import { offshoreRange } from './offshore.ts'
@@ -220,6 +221,7 @@ export class Horizon {
   readonly sun = new THREE.DirectionalLight()
   readonly hemi = new THREE.HemisphereLight()
   readonly fog = new THREE.Fog(haze.day, 65, 570)
+  private scissor = new SunScissor(this.sun.shadow)
   private shadowRight = new THREE.Vector3()
   private shadowUp = new THREE.Vector3()
   private sky: THREE.Mesh
@@ -381,7 +383,9 @@ export class Horizon {
     this.hemi.groundColor.setHex(night ? 0xdca484 : dusk ? 0xc69e87 : 0xdfcfb9)
     this.hemi.intensity = night ? 0.4 : dusk ? 1.03 : 1.32
   }
-  update(cam: THREE.Camera, time: number, range: number, reflections: boolean) {
+  update(cam: THREE.Camera, time: number, range: number, reflections: boolean, cockpit = false) {
+    // Rear-view mirrors reuse the previous main pass, including its shadows.
+    this.scissor.view = cockpit ? undefined : cam
     // Build compact reflection probes only when first used. Retain their
     // filtered versions across quick trips to the menu and lighting changes.
     const key = this.wet ? 'rain' : this.light === 'evening' ? 'evening' : 'day'
