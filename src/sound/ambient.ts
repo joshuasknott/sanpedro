@@ -1,3 +1,4 @@
+import { gardenPlot } from '../azahar/site.ts'
 import { fronts } from '../estates/fronts.ts'
 import { chopoBridge } from '../game/paths/chopo.ts'
 import type { Session } from '../game/session.ts'
@@ -6,6 +7,7 @@ import type { Streets } from '../world/town.ts'
 import { sampleSea } from '../world/waves.ts'
 import { events } from './events.ts'
 import type { DriveInput } from './index.ts'
+import { nearbySlider, sliderAudio } from './slider.ts'
 
 // Small riffles near the open decks in golf/river.ts. Linda Vista has
 // shallow winter pools. Avoid running a continuous river under dry streets.
@@ -117,7 +119,12 @@ export function surroundings(g: Readonly<Session>) {
       power += weight
       balance += weight * side(dx, dz)
     }
+  // Let traffic recede behind the villa walls. The court opens back
+  // onto the street as the nearest gate retracts into its pocket.
+  const slider = nearbySlider(g)
+  const shelter = gardenPlot(x, z) ? 1 - (slider ? (slider.level * slider.offset) / slider.length : 0) : 0
   return {
+    slider,
     surf,
     crest,
     water,
@@ -125,7 +132,7 @@ export function surroundings(g: Readonly<Session>) {
     garden,
     gardenPan: weightSum ? gardenPan / weightSum : 0,
     roll: power ? tread / power : 0,
-    traffic: clamp(Math.sqrt(power)),
+    traffic: clamp(Math.sqrt(power)) * (1 - 0.56 * shelter),
     trafficPan: power ? balance / power : 0,
     light: g.options.lighting,
   }
@@ -169,12 +176,14 @@ export function ambience(
   const ripple = layer(road, creek.node, 0.64)
   const hum = layer(cars, street.node, 0.82)
   const tyres = layer(cars, street.node, 0.95)
+  const slider = sliderAudio(ctx, mix, noise)
   const rand = random(3928)
   let wait = 4 + 7 * rand()
   let calls: { volume: GainNode; fx: ReturnType<typeof events>; dark: boolean } | undefined
   return {
     surf: surf.node,
     update(t: number, input?: DriveInput) {
+      slider(t, input)
       const frame = input?.foot
       const a = frame?.listener
       const dark = a?.light === 'night'
