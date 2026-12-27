@@ -112,34 +112,45 @@ class Plant extends Batch {
     }
   }
 
-  branch(a: V, b: V, r0: number, r1: number, tint = 0xffffff, n = 4, from = this.growth) {
-    const dx = b[0] - a[0],
-      dy = b[1] - a[1],
-      dz = b[2] - a[2]
-    const radius = Math.hypot(dx, dz),
-      len = Math.hypot(radius, dy)
-    const ux = dz / radius,
-      uz = -dx / radius
-    const vary = (p: V, r: number, angle: number): V => {
-      const u = r * Math.cos(angle),
-        v = (r * Math.sin(angle)) / len
-      return [p[0] + ux * u - uz * dy * v, p[1] - radius * v, p[2] + uz * u + ux * dy * v]
-    }
+  // Keep one ring at each bend. Carry the previous ring's side axis
+  // along the curve so the bark follows the limb without twisting at a fork.
+  branch(path: [point: V, radius: number, growth?: V][], sides = 3, tint = 0xffffff) {
+    const [a] = path[0],
+      [b] = path[1]
+    const side = new THREE.Vector3(b[2] - a[2], 0, a[0] - b[0])
+    const axis = new THREE.Vector3(),
+      cross = new THREE.Vector3()
     const tile = tint === 0xffffff ? 'bark' : 'plain'
-    if (!r1) {
-      const tip = this.uv(b, tile, 0.5, 1, 0.94 * this.barkLight, tint)
-      for (let i = 0; i <= n; i++) {
-        const k = this.uv(vary(a, r0, (TAU * i) / n), tile, i / n, 0, 0.66 * this.barkLight, tint, from)
-        if (i) this.triangle(k - 1, k, tip)
+    const last = path.length - 1
+    let prev = 0
+    for (const [i, [p, radius, growth = this.growth]] of path.entries()) {
+      if (!radius) {
+        const tip = this.uv(p, tile, 0.5, 1, 0.94 * this.barkLight, tint, growth)
+        for (let j = 0; j < sides; j++) this.triangle(prev + j, prev + j + 1, tip)
+        return
       }
-      return
-    }
-    for (let i = 0; i <= n; i++) {
-      const t = i / n,
-        angle = t * TAU
-      const k = this.uv(vary(a, r0, angle), tile, t, 0, 0.66 * this.barkLight, tint, from)
-      this.uv(vary(b, r1, angle), tile, t, 1, 0.94 * this.barkLight, tint)
-      if (i) this.face(k - 2, k, k + 1, k - 1)
+      const from = path[Math.max(i - 1, 0)][0],
+        to = path[Math.min(i + 1, last)][0]
+      axis.set(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize()
+      cross.crossVectors(axis, side).normalize()
+      side.crossVectors(cross, axis)
+      const t = i / last
+      let start = 0
+      for (let j = 0; j <= sides; j++) {
+        const angle = (TAU * (j % sides)) / sides
+        const u = radius * Math.cos(angle),
+          v = radius * Math.sin(angle)
+        const point: V = [
+          p[0] + side.x * u + cross.x * v,
+          p[1] + side.y * u + cross.y * v,
+          p[2] + side.z * u + cross.z * v,
+        ]
+        const k = this.uv(point, tile, j / sides, t, (0.66 + 0.28 * t) * this.barkLight, tint, growth)
+        if (!j) start = k
+        if (i && j) this.face(prev + j - 1, prev + j, k, k - 1)
+      }
+      if (tile === 'bark') this.wraps.push([start, start + sides])
+      prev = start
     }
   }
 
@@ -178,8 +189,14 @@ class Plant extends Batch {
       const scale = outer ? 0.53 + rand() * 0.14 : !close && !leader && compact && i ? 0.64 : 1
       const width = r * scale * (close && !outer ? 0.96 : 1)
       const height = cap ? r * (outer ? 0.6 : 0.67) : h * (outer ? scale : close ? 0.9 : 1)
-      const reach = r * (cap ? 0.06 : outer ? 0.54 + rand() * 0.14 : 0.08)
-      const rise = h * (cap ? 0.5 : (rand() - 0.5) * (outer ? 1.03 : 0.21))
+      let reach = r * (cap ? 0.06 : outer ? 0.54 + rand() * 0.14 : 0.08)
+      let rise = h * (cap ? 0.5 : (rand() - 0.5) * (outer ? 1.03 : 0.21))
+      // Tuck the highest outlying pine sprays back into the supporting
+      // bough. Leave the leader, cap and lower silhouette in place.
+      if (pine && !leader && !cap && y > forms.pine.y && rise > h * 0.3) {
+        reach *= 0.55
+        rise *= 0.55
+      }
       const cant = (rand() - 0.5) * 0.44
       const lightness = light * (0.98 + 0.21 * rand())
       const region = sprayTile(tile, 1 + ((i + seed) % 3))
@@ -357,7 +374,15 @@ function palm(m: Plant, kind: Palm, level: Level) {
     }
     if (fan) {
       const tip = point(0, 0)
-      if (close) m.branch([lean, h + 0.1 - leaf.age * 0.25, 0], tip, 0.078, 0.039, 0xaca854, 3)
+      if (close)
+        m.branch(
+          [
+            [[lean, h + 0.1 - leaf.age * 0.25, 0], 0.078],
+            [tip, 0.039],
+          ],
+          3,
+          0xaca854,
+        )
       else
         m.panel(
           [lean - 0.06, h - 0.05, 0],
@@ -462,7 +487,8 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
     const dx = Math.sin(a),
       dz = Math.cos(a)
     const start = [0.43, 0.64, 0.54, 0.71][i]
-    const fork: V = [lean * (1 - (start - 0.48) * 2.8), y * start, 0]
+    // The trunk leans out to 48% of its height, then back in again.
+    const fork: V = [lean * (1 - Math.abs(start - 0.48) * 2.8), y * start, 0]
     const tip: V = [r * reach * dx, y + h * rise, r * reach * dz]
     const span = r * width,
       thick = h * height
@@ -470,11 +496,11 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
     const growth: V = [dz * swing * r * 0.065, h * (i < 2 ? 0.11 : -0.15), -dx * swing * r * 0.065]
     const light = (gum ? 1.21 : 1.04) + 0.27 * rise + rand() * 0.22
     const yaw = 0.14 - a + rand() * 0.91
-    const bend = swing * span * (0.18 + rand() * 0.29)
+    const bend = swing * span * (0.14 + rand() * 0.18)
     if (close) {
       const elbow: V = [
         fork[0] * 0.52 + tip[0] * 0.48 + bend * dz,
-        fork[1] + (tip[1] - fork[1]) * (pine ? 0.34 : 0.41 + 0.055 * i),
+        fork[1] + (tip[1] - fork[1]) * (pine ? 0.37 : 0.41 + 0.04 * i),
         tip[2] * 0.48 - bend * dx,
       ]
       // The smaller fork follows the crooked limb, opening a patch of sky
@@ -485,17 +511,13 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
         tip[2] * 0.72 - dx * swing * span * 0.75,
       ]
       const half: V = [growth[0] * 0.5, growth[1] * 0.5, growth[2] * 0.5]
-      m.growth = half
-      m.branch(fork, elbow, trunk * 0.62, trunk * 0.36, 0xffffff, 4, fixed)
-      m.growth = growth
-      m.branch(elbow, shoulder, trunk * 0.25, 0, 0xffffff, 3, half)
       // Secondary forks bend into the light before dividing. Pin the
       // offshoot to the bend even on trees at the two extremes of growth.
       const t = 0.42 + 0.067 * i
       const at: V = [
-        elbow[0] + (tip[0] - elbow[0]) * t - dz * bend * 0.23,
+        elbow[0] + (tip[0] - elbow[0]) * t + dz * bend * 0.23,
         elbow[1] + (tip[1] - elbow[1]) * t + thick * 0.073,
-        elbow[2] + (tip[2] - elbow[2]) * t + dx * bend * 0.23,
+        elbow[2] + (tip[2] - elbow[2]) * t - dx * bend * 0.23,
       ]
       const offshoot: V = [
         tip[0] * 0.89 - dz * swing * span * 0.54,
@@ -503,16 +525,34 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
         tip[2] * 0.89 + dx * swing * span * 0.54,
       ]
       const from: V = [half[0] * (1 + t), half[1] * (1 + t), half[2] * (1 + t)]
-      m.growth = from
-      m.branch(elbow, at, trunk * 0.38, trunk * 0.21, 0xffffff, 3, half)
       m.growth = growth
-      m.branch(at, tip, trunk * 0.22, 0, 0xffffff, 3, from)
-      m.branch(at, offshoot, trunk * 0.15, 0, 0xffffff, 3, from)
+      // Keep four sides on the exposed lowest limb. Smaller limbs taper
+      // through triangular rings, with each side shoot rooted at its joint.
+      m.branch(
+        [
+          [fork, trunk * (0.8 - 0.34 * start), fixed],
+          [elbow, trunk * 0.38, half],
+          [at, trunk * 0.21, from],
+          [tip, 0],
+        ],
+        i ? 3 : 4,
+      )
+      m.branch([
+        [elbow, trunk * 0.25, half],
+        [shoulder, 0],
+      ])
+      m.branch([
+        [at, trunk * 0.15, from],
+        [offshoot, 0],
+      ])
       m.bough(tile, ...offshoot, span * 0.49, thick * 0.5, yaw - 0.45, light * 0.83, true, 9 + i, 2)
       m.bough(tile, ...shoulder, span * 0.67, thick * 0.74, yaw + 0.67, light * 0.93, true, 5 + i, 2)
     } else {
       m.growth = growth
-      m.branch(fork, tip, trunk * 0.66, 0, 0xffffff, 3, fixed)
+      m.branch([
+        [fork, trunk * 0.66, fixed],
+        [tip, 0],
+      ])
     }
     m.bough(tile, ...tip, span, thick, yaw, light, close, 1 + i)
   }
