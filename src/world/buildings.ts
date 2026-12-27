@@ -321,7 +321,17 @@ export class Buildings {
         if (!estate(b)) yield* details(b, geometry, panes, slice ? runs : undefined)
         else {
           const villa = (b.villa ??= plan(b, streets))
+          // Window reveals alone can exceed a full run on a surveyed villa.
+          // Leave room on either side for neighbouring detail and joinery.
+          if (slice && geometry.count >= trimTriangles / 3) {
+            runs.push(geometry.build())
+            yield
+          }
           reveals(villa, geometry)
+          if (slice && geometry.count >= trimTriangles / 3) {
+            runs.push(geometry.build())
+            yield
+          }
           joinery(villa, geometry, panes)
         }
         if (slice && geometry.count >= trimTriangles) {
