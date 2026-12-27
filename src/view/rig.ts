@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { contactHeight } from '../azahar/floor.ts'
+import { portalChase } from '../azahar/headroom.ts'
 import { clamp, damp, distance, mix, turn } from '../math.ts'
 import type { Pose } from '../math.ts'
 import type { Session } from '../game/session.ts'
@@ -505,10 +506,16 @@ export class Rig {
       } else {
         const far = g.options.camera === 1
         const portrait = clamp((1.05 - aspect) / 0.64)
-        const boom = (far ? 8.9 : 6.26) + fast * 0.66 + this.zoom * 0.36 + portrait * 2.66
-        const rise =
-          (far ? 4.48 : 2.82) + portrait * 0.65 + Math.sin(this.up) * boom * 0.91 - Math.sin(pitch) * boom * 0.57
-        this.follow.set(v.x + sn * boom * Math.cos(this.up), this.eye + rise, v.z + cs * boom * Math.cos(this.up))
+        const portal = portalChase(g.garden, v, sn, cs)
+        // Cross the threshold before the sliding leaf starts closing 4.95 m behind the car.
+        const boom = mix((far ? 8.9 : 6.26) + fast * 0.66 + this.zoom * 0.36 + portrait * 2.66, 4.6, portal)
+        const rise = mix(
+          (far ? 4.48 : 2.82) + portrait * 0.65 + Math.sin(this.up) * boom * 0.91 - Math.sin(pitch) * boom * 0.57,
+          1.78,
+          portal,
+        )
+        const reach = boom * Math.cos(this.up * (1 - portal))
+        this.follow.set(v.x + sn * reach, this.eye + rise, v.z + cs * reach)
         // Stay in the street if a wall intersects the chase boom.
         for (let u = 1.8; u <= boom; u += 0.42) {
           const px = v.x + sn * u,
@@ -525,7 +532,7 @@ export class Rig {
         const vibration = (v.offroad ? 0.021 : 0.0025) * fast + this.shock
         c.position.x += Math.sin(t * 76) * vibration
         c.position.y += Math.cos(t * 93) * vibration
-        const lead = 4.3 + fast * 1.7
+        const lead = mix(4.3 + fast * 1.7, 0.6, portal)
         this.target.set(
           v.x - sn * lead,
           this.eye + 0.93 - portrait * 0.55 + Math.sin(pitch) * lead * 0.69,
@@ -533,7 +540,9 @@ export class Rig {
         )
         c.lookAt(this.target)
         c.rotateZ(-this.sway * 0.017 + this.shock * Math.sin(t * 48) * 0.14)
-        this.fov(mix(55, 62, fast) + this.zoom * 7 + (aspect < 1 ? 9 : 0))
+        // Preserve room for the rear corners in portrait as the boom draws in.
+        const fov = mix(55, 62, fast) + this.zoom * 7 + (aspect < 1 ? 9 : 0)
+        this.fov(portal ? mix(fov, Math.max(63, (360 / Math.PI) * Math.atan(0.44 / aspect)), portal) : fov)
       }
     }
   }
