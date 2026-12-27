@@ -174,15 +174,21 @@ export class Vehicle implements Pose {
       this.x += (c.depth + 0.002) * c.nx
       this.z += (c.depth + 0.002) * c.nz
       const normalSpeed = this.vx * c.nx + this.vz * c.nz
-      if (normalSpeed >= 0) continue
-      this.vx -= normalSpeed * c.nx * 1.16
-      this.vz -= normalSpeed * c.nz * 1.16
-      const friction = mix(0.99, 0.79, clamp(-normalSpeed / 11))
-      this.vx *= friction
-      this.vz *= friction
+      const obstacle = c.obstacleSpeed ?? 0
+      // Keep the normal motion shared with a departing bumper. Oncoming
+      // traffic counts towards impact but cannot kick us harder than a wall.
+      const shared = Math.min(0, obstacle)
+      const relative = normalSpeed - shared
+      if (relative >= 0) continue
+      const closing = obstacle - normalSpeed
+      this.vx -= relative * c.nx * 1.16
+      this.vz -= relative * c.nz * 1.16
+      const friction = mix(0.99, 0.79, clamp(closing / 11))
+      this.vx = (this.vx - shared * c.nx) * friction + shared * c.nx
+      this.vz = (this.vz - shared * c.nz) * friction + shared * c.nz
       this.rate *= 0.63
-      if (-normalSpeed > 2.9 && this.wallTimer <= 0) {
-        this.impact = -normalSpeed
+      if (closing > 2.9 && this.wallTimer <= 0) {
+        this.impact = closing
         this.wallTimer = 0.38
       }
     }

@@ -1,9 +1,14 @@
 import { Grid, clamp, edges } from '../math.ts'
+import { occupiedOutline } from '../azahar/site.ts'
 import type { Pose, Point } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 
 export interface Disc extends Point {
   r: number
+}
+export interface MovingDisc extends Disc {
+  vx?: number
+  vz?: number
 }
 type Wall = Point & { dx: number; dz: number; il: number }
 interface Touch {
@@ -11,6 +16,7 @@ interface Touch {
   nz: number
   depth: number
   traffic: boolean
+  obstacleSpeed?: number
 }
 export const bounds = { minX: -3064, maxX: 1201, minZ: -1451, maxZ: 2580 }
 const axles = [-1.31, 0, 1.31]
@@ -21,11 +27,11 @@ export class Collision {
   readonly streets: Streets
   readonly props = new Grid<Disc>(12)
   readonly walls = new Grid<Wall>(18)
-  moving: Disc[] = []
+  moving: MovingDisc[] = []
   constructor(streets: Streets) {
     this.streets = streets
     for (const b of streets.data.buildings) {
-      edges(b.slice(2), (x, z, xx, zz) => {
+      edges(occupiedOutline(b), (x, z, xx, zz) => {
         const dx = xx - x,
           dz = zz - z
         const len2 = dx * dx + dz * dz
@@ -45,8 +51,8 @@ export class Collision {
     let depth = 0,
       nx = 0,
       nz = 0,
-      traffic = false
-    const check = (dx: number, dz: number, span: number, mobile = false) => {
+      obstacle: MovingDisc | undefined
+    const check = (dx: number, dz: number, span: number, mobile?: MovingDisc) => {
       const d2 = dx * dx + dz * dz
       if (d2 >= span * span) return
       const dist = Math.sqrt(d2)
@@ -54,14 +60,14 @@ export class Collision {
       nx = dist ? dx / dist : 1
       nz = dist ? dz / dist : 0
       depth = span - dist
-      traffic = mobile
+      obstacle = mobile
     }
     for (const e of this.walls.at(x, z)) {
       const t = clamp(((x - e.x) * e.dx + (z - e.z) * e.dz) * e.il)
       check(x - e.x - t * e.dx, z - e.z - t * e.dz, r)
     }
     for (const a of this.props.at(x, z)) check(x - a.x, z - a.z, r + a.r)
-    if (moving) for (const a of this.moving) check(x - a.x, z - a.z, r + a.r, true)
+    if (moving) for (const a of this.moving) check(x - a.x, z - a.z, r + a.r, a)
     if (x < bounds.minX + r) return { nx: 1, nz: 0, depth: bounds.minX + r - x, traffic: false }
     if (x > bounds.maxX - r) return { nx: -1, nz: 0, depth: x - bounds.maxX + r, traffic: false }
     if (z < bounds.minZ + r) return { nx: 0, nz: 1, depth: bounds.minZ + r - z, traffic: false }
@@ -71,7 +77,10 @@ export class Collision {
       const n = 1 / Math.sqrt(slope * slope + 1)
       return { nx: slope * n, nz: -n, depth: (z - shore + r) * n, traffic: false }
     }
-    return depth > 0 ? { depth, nx, nz, traffic } : undefined
+    if (depth <= 0) return
+    if (!obstacle) return { depth, nx, nz, traffic: false }
+    const obstacleSpeed = (obstacle.vx ?? 0) * nx + (obstacle.vz ?? 0) * nz
+    return { depth, nx, nz, traffic: true, obstacleSpeed }
   }
 
   touch(car: Pose, moving = true) {

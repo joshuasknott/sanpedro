@@ -5,7 +5,8 @@ import { signalLens } from '../roads/signs.ts'
 import { network, radius, Route } from './routes.ts'
 import type { Start } from './routes.ts'
 import { bounds, vehicle } from './vehicles.ts'
-import type { Car, Disc } from './vehicles.ts'
+import type { Car } from './vehicles.ts'
+import type { MovingDisc } from '../game/collision.ts'
 
 export const capacity = 42
 const interval = 0.1,
@@ -188,9 +189,9 @@ function yieldPlayer(a: Driver, x: number, z: number, vx: number, vz: number) {
 
 export class Flow {
   readonly drivers: Driver[] = []
-  readonly moving: Disc[] = []
+  readonly moving: MovingDisc[] = []
   private starts: Grid<Start>
-  private pool: Disc[] = []
+  private pool: MovingDisc[] = []
   private lastX = Infinity
   private lastZ = Infinity
   private vx = 0
@@ -259,9 +260,17 @@ export class Flow {
   private colliders(x: number, z: number) {
     let n = 0
     for (const a of this.drivers) {
-      if (d2(a.path, x, z) < 98 ** 2) n = bounds(this.pool, n, a.car)
+      if (d2(a.path, x, z) >= 98 ** 2) continue
+      const end = bounds(this.pool, n, a.car)
+      const vx = a.path.dx * a.speed,
+        vz = a.path.dz * a.speed
+      for (; n < end; n++) {
+        const disc = this.pool[n]
+        disc.vx = vx
+        disc.vz = vz
+        this.moving[n] = disc
+      }
     }
-    for (let i = 0; i < n; i++) this.moving[i] = this.pool[i]
     this.moving.length = n
   }
 
