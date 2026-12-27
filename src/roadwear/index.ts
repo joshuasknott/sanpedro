@@ -5,7 +5,9 @@ import { Projection } from '../roads/paint.ts'
 import { shift } from '../roads/path.ts'
 import type { Assets } from '../world/assets.ts'
 import { Batch, type V } from '../world/batch.ts'
+import { pavingStyle } from '../world/pavers.ts'
 import { TILE } from '../world/surface.ts'
+import { patina, wearMap, wearUV } from './patina.ts'
 import { details, type Detail } from './placement.ts'
 
 // Projection already clips to type 1 asphalt and interpolates height and
@@ -19,7 +21,8 @@ class Decals extends Batch {
   override vertex(p: V, colour: number, u = 0, v = 0, light = 1) {
     const s = (u - u0) / (u1 - u0),
       t = (v - v0) / (v1 - v0)
-    return super.vertex(p, colour, ((this.slot % 4) + s) / 4, (Math.floor(this.slot / 4) + t) / 2, light)
+    const [x, y] = wearUV(this.slot, s, t)
+    return super.vertex(p, colour, x, y, light)
   }
 }
 
@@ -32,17 +35,8 @@ function build(assets: Assets, projection: Projection, items: readonly Detail[])
     return hit.kind === kind
   }
   const out = new Decals()
-  for (const item of items) {
+  function stamp(item: Detail) {
     const { length, width, slot } = item
-    if (slot === 2 && index) {
-      const side = Math.sign(assets.streets.nearest(item.x, item.z)!.offset)
-      if (
-        !surface(item, side * 0.47, 0, 2) ||
-        !surface(item, (side * width) / 2, -length / 2, 1) ||
-        !surface(item, (side * width) / 2, length / 2, 1)
-      )
-        continue
-    }
     out.slot = slot
     projection.stamp(out, {
       a: shift(item, 0, -length / 2),
@@ -52,6 +46,24 @@ function build(assets: Assets, projection: Projection, items: readonly Detail[])
       colour: 0xffffff,
       cycle: false,
     })
+  }
+  for (const item of items) {
+    const { length, width, slot } = item
+    const snap = assets.streets.nearest(item.x, item.z)
+    if (slot === 2 && index && snap) {
+      const side = Math.sign(snap.offset)
+      if (
+        !surface(item, side * 0.47, 0, 2) ||
+        !surface(item, (side * width) / 2, -length / 2, 1) ||
+        !surface(item, (side * width) / 2, length / 2, 1)
+      )
+        continue
+    }
+    if (snap && pavingStyle(snap.segment)) {
+      const { main, gutter } = patina(item, snap)
+      if (gutter && surface(gutter, 0.38, -0.6, 2) && surface(gutter, 0.38, 0.6, 2)) stamp(gutter)
+      stamp(main)
+    } else stamp(item)
   }
   return out.build()
 }
@@ -65,7 +77,7 @@ export function createRoadwear(assets: Assets) {
   for (const d of details(assets.streets)) grid.add(d.x, d.z, d, 0)
   // The original procedural relief is baked by atlas.ts, avoiding a
   // half-million pixel CPU pass during town construction.
-  const map = assets.textures.castings
+  const map = wearMap(assets.textures.castings.image as HTMLImageElement)
   map.name = 'Fundición y asfalto'
   map.flipY = false
   map.colorSpace = THREE.SRGBColorSpace
