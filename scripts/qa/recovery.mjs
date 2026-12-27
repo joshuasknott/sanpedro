@@ -117,18 +117,25 @@ try {
   await page.bringToFront()
   // Simulate a stalled font response, not a fast 404. The game must
   // become playable before the response is released.
-  const delayed = []
+  const hold = Promise.withResolvers()
+  let pending = 0
   const fonts = '**/*.woff2'
-  await page.route(fonts, (route) => {
-    delayed.push(route)
+  await page.route(fonts, async (route) => {
+    pending++
+    await hold.promise
+    await route.continue()
+    pending--
   })
-  await page.goto(link, { waitUntil: 'domcontentloaded' })
-  await screen('events')
-  await page.locator('#loader').waitFor({ state: 'hidden' })
-  assert.ok(delayed.length > 0, 'Expected a pending font response')
-  await page.unroute(fonts)
-  await Promise.all(delayed.map((route) => route.continue()))
+  try {
+    await page.goto(link, { waitUntil: 'domcontentloaded' })
+    await screen('events')
+    await page.locator('#loader').waitFor({ state: 'hidden' })
+    assert.ok(pending > 0, 'Expected a pending font response')
+  } finally {
+    hold.resolve()
+  }
   await page.evaluate(() => document.fonts.ready.then(() => true))
+  await page.unroute(fonts)
   console.log('Reached the event screen while web fonts were unavailable')
   assert.equal(await page.locator('.raceMeta strong').textContent(), formatTime(pace.time))
   assert.equal(await page.locator('[data-act=race]').textContent(), 'Start challenge')
