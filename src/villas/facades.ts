@@ -109,6 +109,69 @@ function sliders(v: Villa, s: Side, i: number, y: number, atlas: Batch, solid: B
   )
 }
 
+// One inferred high window on the southwest return. The ground-floor
+// edge and the other narrow returns keep their original treatment.
+function highReturn(v: Villa, s: Side) {
+  return (
+    s.id === 2 &&
+    v.p[0] === -1274.9 &&
+    v.p[1] === 1107.7 &&
+    s === v.tiers?.[1]?.sides[1] &&
+    Math.abs(s.w - 3.61) < 0.02 &&
+    s.ux > 0.7 &&
+    s.uz > 0.6
+  )
+}
+
+function returnWindow(v: Villa, s: Side, y: number, solid: Batch, atlas?: Batch) {
+  const mid = s.w / 2,
+    half = 0.65,
+    sill = y + 1.21,
+    head = y + 2.66
+  const point = (x: number, level: number, depth: number) => at(s, mid + x, level, depth)
+  if (!atlas) {
+    // Close-range slats and a shallow iron guard set into the jambs.
+    for (let i = 1; i < 6; i++) panel(solid, s, mid, head - i * 0.047, -0.049, 2 * half, 0.011, 0x9c9789)
+    const iron = 0x312e2a
+    for (const h of [0.065, 0.49]) beam(solid, s, mid, sill + h, -0.021, 2 * half + 0.03, 0.035, 0.034, iron, true)
+    for (let i = 1; i < 10; i++) panel(solid, s, mid + half * (i / 5 - 1), sill + 0.08, -0.012, 0.027, 0.395, iron)
+    return
+  }
+
+  // Cut the aperture in the plaster. A shallow reveal keeps the pane
+  // visible from the acute approach along the street.
+  const width = mid - half
+  const reveal = (a: number, low: number, b: number, high: number) => {
+    const near = (x: number, y: number) => point(x, y, 0)
+    const back = (x: number, y: number) => point(x, y, -0.13)
+    solid.quad(near(a, low), near(b, high), back(b, high), back(a, low), v.lime, 1, 1, 0, 0, 0.88, 0.42)
+  }
+  for (const sign of [-1, 1]) {
+    panel(solid, s, mid + sign * (half + width / 2), y, 0, width, v.floor, v.lime, 0.87, 0.99)
+    const x = sign * half
+    reveal(x, sill, x, head)
+  }
+  panel(solid, s, mid, y, 0, 2 * half, sill - y, v.lime, 0.87, 0.915)
+  panel(solid, s, mid, head, 0, 2 * half, y + v.floor - head, v.lime, 0.968, 0.99)
+  reveal(-half, head, half, head)
+  beam(solid, s, mid, sill - 0.046, -0.01, 1.48, 0.092, 0.26, v.stone, true)
+  panel(solid, s, mid, sill, -0.13, 2 * half, head - sill, v.timber, 0.64, 0.84)
+  const pane = (x: number, h: number) => point(x, h, -0.112)
+  atlas.quad(
+    pane(-0.59, sill + 0.061),
+    pane(0.59, sill + 0.061),
+    pane(0.59, head - 0.27),
+    pane(-0.59, head - 0.27),
+    0xffffff,
+    1,
+    1,
+    0,
+    32 * 16,
+  )
+  panel(solid, s, mid, sill + 0.06, -0.093, 0.048, head - sill - 0.33, v.timber)
+  panel(solid, s, mid, head - 0.28, -0.062, 2 * half, 0.28, v.shutter, 0.89, 0.62)
+}
+
 function elevation(v: Villa, sides: Side[], y: number, count: number, ground: boolean, atlas: Batch, solid: Batch) {
   const height = v.floor * count
   const front = ground ? apartmentFront(v) : undefined
@@ -125,6 +188,10 @@ function elevation(v: Villa, sides: Side[], y: number, count: number, ground: bo
       continue
     }
     if (plain(v, s)) {
+      if (highReturn(v, s)) {
+        returnWindow(v, s, y, solid, atlas)
+        continue
+      }
       const color = v.modern && s.w > 1 && (v.seed + s.id) % 3 === 0 ? v.stone : v.lime
       panel(solid, s, s.w / 2, y, 0, s.w, height, color, ground ? 0.71 : 0.87, 0.99)
       continue
@@ -313,7 +380,8 @@ function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
   for (const s of sides) {
     if (v.neighbour && fittedWindows(v, s, y, solid)) continue
     if (plain(v, s)) {
-      if (v.modern && s.w > 1 && (v.seed + s.id) % 3 === 0) {
+      if (highReturn(v, s)) returnWindow(v, s, y, solid)
+      else if (v.modern && s.w > 1 && (v.seed + s.id) % 3 === 0) {
         const courses = Math.ceil((v.floor * count) / 0.54)
         for (let j = 1; j < courses; j++) {
           const h = y + (j * v.floor * count) / courses
