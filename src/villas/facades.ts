@@ -1,4 +1,5 @@
 import type { Batch } from '../world/batch.ts'
+import { apartmentFront, lobby } from './lobbies.ts'
 import { fittedWindows } from './neighbours.ts'
 import { at } from './plan.ts'
 import type { Side, Villa } from './plan.ts'
@@ -110,6 +111,7 @@ function sliders(v: Villa, s: Side, i: number, y: number, atlas: Batch, solid: B
 
 function elevation(v: Villa, sides: Side[], y: number, count: number, ground: boolean, atlas: Batch, solid: Batch) {
   const height = v.floor * count
+  const front = ground ? apartmentFront(v) : undefined
   for (const s of sides) {
     if (ground) panel(solid, s, s.w / 2, y - 4.9, 0, s.w, 4.9, v.stone, 0.38, 0.82, true)
     if (v.neighbour && fittedWindows(v, s, y, solid, atlas)) continue
@@ -129,6 +131,8 @@ function elevation(v: Villa, sides: Side[], y: number, count: number, ground: bo
     }
     const span = s.w / s.bays,
       glazed = sliding(v, s)
+    const portal = front?.[s.id]
+    if (portal) lobby(v, s, portal, solid, atlas)
     // Atlas row zero is an entrance. Start the ordinary bays one floor up
     // in texture space to avoid a row of front doors all round the building.
     const windows = (first: number, last: number, bottom: number, levels: number, door = false) => {
@@ -136,7 +140,8 @@ function elevation(v: Villa, sides: Side[], y: number, count: number, ground: bo
       const l = first * span,
         r = last * span,
         h = bottom + levels * v.floor
-      const t = door ? (v.seed % 8) * 2 * 16 : 16 * style(v, s) + 1
+      const row = portal && s !== v.entry && bottom > y ? 2 : 1
+      const t = door ? (v.seed % 8) * 2 * 16 : 16 * style(v, s) + row
       atlas.quad(
         at(s, l, bottom, 0),
         at(s, r, bottom, 0),
@@ -152,19 +157,27 @@ function elevation(v: Villa, sides: Side[], y: number, count: number, ground: bo
       )
     }
     if (glazed) {
-      panel(solid, s, s.w / 2, y, 0, s.w, height, v.lime, 0.73, 1)
+      if (portal) {
+        // Leave the entire entrance bay open behind the stone returns.
+        const left = span * portal[0],
+          right = span * (s.bays - portal[0] - 1)
+        if (left) panel(solid, s, left / 2, y, 0, left, v.floor, v.lime, 0.73, 1)
+        if (right) panel(solid, s, s.w - right / 2, y, 0, right, v.floor, v.lime, 0.73, 1)
+        if (count > 1) panel(solid, s, s.w / 2, y + v.floor, 0, s.w, height - v.floor, v.lime, 0.86, 1)
+      } else panel(solid, s, s.w / 2, y, 0, s.w, height, v.lime, 0.73, 1)
       for (let f = 0; f < count; f++) {
         for (let i = 0; i < s.bays; i++) {
+          if (!f && portal?.[0] === i) continue
           if (ground && f === 0 && s === v.entry && i === entryBay(s)) {
             // A timber entrance on the glazed façade is a separate bay.
             panel(solid, s, span * (i + 0.5), y + 0.06, 0.026, span * 0.52, v.floor * 0.77, v.timber, 0.65, 0.94)
           } else sliders(v, s, i, y + f * v.floor, atlas, solid)
         }
       }
-    } else if (ground && s === v.entry) {
-      const i = entryBay(s)
+    } else if (ground && (portal || s === v.entry)) {
+      const i = portal?.[0] ?? entryBay(s)
       windows(0, i, y, 1)
-      windows(i, i + 1, y, 1, true)
+      if (!portal) windows(i, i + 1, y, 1, true)
       windows(i + 1, s.bays, y, 1)
       windows(0, s.bays, y + v.floor, count - 1)
     } else windows(0, s.bays, y, count)
@@ -296,6 +309,7 @@ function jambs(v: Villa, s: Side, solid: Batch, u: number, w: number, foot: numb
 }
 
 function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
+  const front = y === v.base ? apartmentFront(v) : undefined
   for (const s of sides) {
     if (v.neighbour && fittedWindows(v, s, y, solid)) continue
     if (plain(v, s)) {
@@ -311,10 +325,12 @@ function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
     }
     const span = s.w / s.bays
     const glass = sliding(v, s)
+    const portal = front?.[s.id]
+    if (portal) lobby(v, s, portal, solid)
     for (let i = 0; i < s.bays; i++) {
       const u = (i + 0.5) * span
       for (let f = 0; f < count; f++) {
-        if (y === v.base && f === 0 && s === v.entry && i === entryBay(s)) continue
+        if (!f && (portal?.[0] === i || (y === v.base && s === v.entry && i === entryBay(s)))) continue
         const foot = y + f * v.floor
         if (glass) {
           if (v.complex && f > 1) continue
@@ -351,7 +367,7 @@ function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
 
 export function reveals(v: Villa, solid: Batch) {
   if (v.pueblo) return townhouses(v, solid)
-  entrance(v, solid)
+  if (!apartmentFront(v)?.[v.entry.id]) entrance(v, solid)
   if (v.annex) return
   if (v.tiers) {
     for (const t of v.tiers) trim(v, t.sides, v.base + v.floor * t.start, t.count, solid)
