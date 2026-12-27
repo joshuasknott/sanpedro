@@ -41,13 +41,13 @@ function crown(kind: Palm) {
     const inclination = 1.52 - Math.pow(age, 1.13) * (fan ? 2.49 : 1.56) + (rand() - 0.5) * 0.37
     const sin = Math.sin(inclination),
       cos = Math.cos(inclination)
-    const curl = 0.44 + 1.08 * age ** 0.8 + rand() * 0.23
-    const length = 2.95 + 1.54 * Math.sin(age * 2.2) + (rand() - 0.5) * 0.54
-    const width = (fan ? 0.78 : 0.615) + rand() * 0.17
-    const sweep = (rand() - 0.5) * 1.05,
-      roll = (rand() - 0.5) * 0.54
-    const stem = 0.94 + rand() * 0.64
-    const brightness = 0.85 + rand() * 0.33 - age ** 4 * 0.18
+    const curl = 0.4 + 1.03 * age ** 0.8 + rand() * 0.39
+    const length = 2.9 + 1.54 * Math.sin(age * 2.2) + (rand() - 0.5) * 0.54
+    const width = (fan ? 0.72 : 0.59) + rand() * 0.21
+    const sweep = (rand() - 0.5) * 1.34,
+      roll = (rand() - 0.5) * 0.78
+    const stem = 0.9 + rand() * 0.64
+    const brightness = 0.93 + rand() * 0.32 - age ** 4 * 0.23
     const point = (t: number, s: number): V => {
       let radial, y, lateral
       if (fan) {
@@ -55,9 +55,9 @@ function crown(kind: Palm) {
         // fan. The free ends of the outer folds hang below its central rib.
         const angle = s * 1.35
         const axis = stem + t * length * 0.37 * Math.cos(angle)
-        const folds = (0.064 * Math.cos(4 * Math.PI * s) - 0.26 * s * s) * t
+        const folds = (0.091 * Math.cos(4 * Math.PI * s) - 0.31 * s * s) * t
         radial = axis * cos - folds * sin
-        y = axis * sin + folds * cos - (0.43 + 0.28 * age) * t ** 3 + roll * s * t
+        y = axis * sin + folds * cos - (0.46 + 0.23 * age + 0.11 * s * s) * t ** 3 + roll * s * t
         lateral = Math.sin(angle) * width * 1.84 * t + sweep * t * t * 0.35
       } else {
         // Integrate the tangent of a bending rachis. Older fronds curl back
@@ -66,7 +66,7 @@ function crown(kind: Palm) {
         radial = (length / curl) * (sin - Math.sin(a))
         y = (length / curl) * (Math.cos(a) - cos)
         const scale = width * (0.74 + 0.26 * Math.sin(t * Math.PI))
-        const fold = scale * (roll * s * (2 * t - 1) - Math.abs(s) * (0.18 + 0.23 * t))
+        const fold = scale * (roll * s * (2 * t - 1) - Math.abs(s) * (0.21 + 0.35 * t))
         y += fold * Math.cos(a)
         radial -= fold * Math.sin(a)
         lateral = scale * s + sweep * t * t

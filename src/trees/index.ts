@@ -64,7 +64,9 @@ class Layer {
     matrix.set(c, 0, s, x, 0, height, 0, y!, -s, 0, c, z, 0, 0, 0, 1)
     this.mesh.setMatrixAt(slot, matrix)
     // Preserve olive and blue-green notes, including on the lee side of a row.
-    tone.setRGB(0.79 + 0.38 * t, 0.86 + 0.21 * t, 1.01 - 0.25 * t)
+    if (tree.kind === 'gum') tone.setRGB(0.74 + 0.33 * t, 1.01 + 0.16 * t, 1.62 - 0.33 * t)
+    else if (low(tree.kind)) tone.setRGB(0.79 + 0.38 * t, 0.86 + 0.21 * t, 1.01 - 0.25 * t)
+    else tone.setRGB(0.69 + 0.62 * t, 0.89 + 0.24 * t, 1.25 - 0.54 * t)
     this.mesh.setColorAt(slot, tone)
     this.first = Math.min(this.first, slot)
     this.end = Math.max(this.end, slot + 1)
@@ -115,19 +117,42 @@ const CELL = 44
 const HALF_DIAGONAL = CELL / Math.SQRT2
 const low = (kind: Species) => kind === 'oleander' || kind === 'bougainvillea' || kind === 'hedge'
 
-function breeze(source: THREE.MeshLambertMaterial) {
-  const material = source.clone()
+// Transmit part of the incident light through thin leaves. Keep it inside
+// the existing Lambert light loop so buildings and other leaves can still
+// shadow it, and it fades with the sun. Wood has zero transmission.
+const leafLighting = THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+  'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
+  `float incidence = dot(geometryNormal, directLight.direction);
+   float dotNL = max(incidence, leafTransmission * (0.32 - 0.68 * incidence));`,
+)
+
+function canopyPasses(source: THREE.MeshLambertMaterial, wind: boolean) {
+  const material = wind ? source.clone() : source
   const depth = new THREE.MeshDepthMaterial({ map: source.map, alphaTest: source.alphaTest, side: source.side })
   const time = { value: 0 }
   for (const pass of [material, depth]) {
     pass.onBeforeCompile = (shader) => {
-      shader.uniforms.treeTime = time
+      const color = pass === material
+      const varying = 'varying float leafTransmission;\n'
+      if (color) {
+        shader.fragmentShader =
+          varying + shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>', leafLighting)
+      }
+      if (wind) shader.uniforms.treeTime = time
       shader.vertexShader =
-        'uniform float treeTime; attribute float treeFlex;\n' +
+        'attribute vec4 treeShape;\n' +
+        (color ? varying : '') +
+        (wind ? 'uniform float treeTime; attribute float treeFlex;\n' : '') +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `
           #include <begin_vertex>
+          float variation = fract(dot(instanceMatrix[3].xz, vec2(0.317, 0.741)));
+          transformed += treeShape.xyz * (2.0 * variation - 1.0);
+          ${color ? 'leafTransmission = treeShape.w;' : ''}
+          ` +
+            (wind
+              ? `
           if (treeFlex > 0.0) {
             // A broad front travels inland. Shorter ripples lag across the crown.
             vec2 inland = vec2(-0.35, -0.936);
@@ -146,10 +171,11 @@ function breeze(source: THREE.MeshLambertMaterial) {
                 * (strength / dot(axis, axis));
             transformed.y += 0.005 * strength * ripple / instanceMatrix[1].y;
           }
-        `,
+        `
+              : ''),
         )
     }
-    pass.customProgramCacheKey = () => 'sanpedro-tree-breeze'
+    pass.customProgramCacheKey = () => (wind ? 'sanpedro-tree-breeze' : 'sanpedro-tree-static')
   }
   return { material, depth, time }
 }
@@ -205,11 +231,13 @@ export function createTrees({ streets, textures, placements }: Assets) {
     shadowSide: THREE.DoubleSide,
   })
   const distant = distantMaterial(material)
+  const still = canopyPasses(material, false)
   const layers: Layer[] = []
   const groups = {} as Record<Species, Layer[]>
   for (const kind of species) {
     const levels: Level[] = low(kind) ? [0, 1] : [0, 1, 2]
     groups[kind] = levels.map((level) => new Layer(root, level === 2 ? distant : material, kind, level))
+    for (const layer of groups[kind]) if (layer.mesh.castShadow) layer.mesh.customDepthMaterial = still.depth
     layers.push(...groups[kind])
   }
   const grid = new Grid<Cell>(CELL)
@@ -243,17 +271,17 @@ export function createTrees({ streets, textures, placements }: Assets) {
     lastDetail = 0,
     stamp = 0
   const active = new Set<Cell>()
-  let wind: ReturnType<typeof breeze> | undefined
+  let wind: ReturnType<typeof canopyPasses> | undefined
   function update(x: number, z: number, time: number, range: number, _evening?: boolean, detail = 110) {
     // Keep Eco and low Auto on the original static path. Change only the
     // nine near batches on a quality transition, never individual instances.
-    const moving = detail >= 103 ? (wind ??= breeze(material)) : undefined
+    const moving = detail >= 103 ? (wind ??= canopyPasses(material, true)) : undefined
     if (!!moving !== lastDetail >= 103) {
       for (const kind of species) {
         const mesh = groups[kind][0].mesh
         if (moving) addFlex(mesh.geometry, kind)
         mesh.material = moving?.material ?? material
-        mesh.customDepthMaterial = moving?.depth
+        mesh.customDepthMaterial = moving?.depth ?? still.depth
       }
     }
     if (moving) moving.time.value = time
