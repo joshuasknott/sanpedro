@@ -203,7 +203,9 @@ function swimming(site: Site, y: number, water: Batch, main: P[], small: P[], is
   const first = main.indexOf(shelf[0]),
     end = main.indexOf(shelf[shelf.length - 1])
   const basin = [...main.slice(0, first + 1), ...last, ...main.slice(end)]
-  fill(water, basin, [isle], (x, z) => at(x, z, x < -20 ? 0x22bcca : x < -16 ? 0x55d5cc : 0x8be2cd))
+  // Only the open basin is white. Let the shader place the shelf across the
+  // entire floor, independently of the triangulation of the scalloped edge.
+  fill(water, basin, [isle], (x, z) => at(x, z, 0xffffff))
   const [left, top] = small[0],
     [right, bottom] = small[2]
   let start = left

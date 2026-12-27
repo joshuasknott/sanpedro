@@ -57,6 +57,7 @@ export function coat<T extends THREE.Material>(
   name: string,
   declarations: string,
   finish: string,
+  mapFragment = '#include <map_fragment>',
 ) {
   const probeMix = new THREE.Uniform(1)
   m.userData.probeMix = probeMix
@@ -89,14 +90,17 @@ export function coat<T extends THREE.Material>(
       varyings +
       projected +
       declarations +
-      shader.fragmentShader.replace('#include <opaque_fragment>', finish + '\n#include <opaque_fragment>')
+      shader.fragmentShader
+        .replace('#include <map_fragment>', mapFragment)
+        .replace('#include <opaque_fragment>', finish + '\n#include <opaque_fragment>')
   }
   return m
 }
 
-export function poolWater(lighting: Lighting) {
+export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
   const m = waterMaterial()
-  m.normalScale.set(0.139, 0.126)
+  m.map = refraction
+  m.normalScale.set(0.109, 0.096)
   m.specular.setHex(0xd5f4fa)
   m.shininess = 178
   return coat(
@@ -114,32 +118,45 @@ export function poolWater(lighting: Lighting) {
     // door pools stay calmer than the open water between the palms.
     vec2 ring = vNormalMapUv * mat2(1.83,-1.22,1.22,1.83) - 1.87*vMapUv.yx;
     vec2 chisel = texture2D(normalMap,ring+n.zx*.22).xy-.5;
-    n.xz = (n.xz + chisel*.197)*(swim?1.:.52);
+    n.xz = (n.xz + chisel*.139)*(swim?.82+shower*.35:.57);
     n = normalize(n);
     float graze = 1.-clamp(abs(dot(n,sight)),0.,1.);
     vec3 reflection = surroundings(reflect(sight,n), swim);
-    float fresnel = (swim?.059:.15) + .79*pow(graze,4.35);
+    float fresnel = (swim?.056:.15) + .85*pow(graze,4.6);
     vec2 p = azPoint.xz;
     float rim = rimDistance(p);
-    float shelf = swim ? smoothstep(.04,1.48,rim) : 0.;
-    // Refract the view into the basin. The bottom pattern drifts more in
-    // deep water than over the steps, independently of reflected palms.
+    // The photographed wading shelf fans out from the palm island.
+    // The separate lap pool and the four entrance steps retain their colours.
+    bool basin = vColor.r > .99;
+    float slope = smoothstep(14.35,18.1,-p.x+.29*(p.y-19.));
+    float deep = basin ? slope : (swim?.56:0.);
+    float edge = smoothstep(.02,.57,rim);
     vec3 below = refract(sight,n,.7519);
-    float depth = .27 + 1.22*shelf;
-    vec2 foot = below.xz*(depth/max(.57,-below.y));
-    vec2 drift = mat2(.57,-.95,.95,.57)*vMapUv + n.xz*.184 - vNormalMapUv*.72;
-    float caustic = texture2D(map,drift + foot*.229).r;
-    float crest = smoothstep(.79,1.,caustic);
-    vec3 water = outgoingLight*vec3(.59,.86,.78);
-    water *= .735 + .316*caustic + .41*crest;
-    if(swim) {
-      // A second, finer net of light crosses the refracted, deeper floor.
-      vec2 net = mat2(1.67,.83,-.83,1.67)*(vNormalMapUv + foot*.307);
-      float line = texture2D(map,net + n.zx*.32 - .7*vMapUv).r;
-      water *= .955 + smoothstep(.8,.98,line)*(.25+.12*crest);
-      water *= mix(vec3(1.,.98,.99),vec3(.74,.826,.895),shelf);
+    float depth = .24 + deep*1.25;
+    vec2 foot = p + below.xz * min(depth/max(.57,-below.y),.07+rim*1.13);
+    vec2 uv = vMapUv + (foot-p) / 3.7;
+    // Intersect two projected webs of focused sunlight. The surface and
+    // the floor then move at different rates, even from a fixed viewpoint.
+    float net = texture2D(map,uv + n.zx*.068).r;
+    float crossNet = texture2D(map,mat2(.75,-1.12,1.12,.75)*uv - .94*vNormalMapUv + n.xz*.052).r;
+    float caustic = net*.69 + crossNet*.31;
+    float crest = max(net,crossNet);
+    float focus = (.47+.8*deep)*(1.-.81*shower);
+    vec3 water = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * vec3(.53,.736,.714);
+    if (basin) {
+      float tint = smoothstep(14.35,18.1,-foot.x+.29*(foot.y-19.));
+      water *= mix(vec3(.386,.759,.65),vec3(.012,.46,.54),tint);
     }
-    float scatter = swim ? 1.-smoothstep(.025,.53,rim) : 0.;
+    // Filter the mortar lines out when individual glass tiles are smaller
+    // than a few pixels. This keeps the far edge free of moire.
+    vec2 tile = foot*22.;
+    vec2 width = fwidth(tile);
+    vec2 joint = abs(fract(tile)-.5);
+    vec2 fade = 1.-smoothstep(vec2(.09),vec2(.53),width);
+    vec2 grout = fade*smoothstep(.445-width*.45,.48+width*.5,joint);
+    water *= 1. - .145 * max(grout.x,grout.y);
+    water *= 1. + focus*(1.14*(caustic-.25) + .23*crest*crest);
+    float scatter = swim ? 1.-edge : 0.;
     // The small pools by the door pick up the porch lights, with no
     // underwater pool lamps. Vary the illumination across the main pool.
     float lit = smoothstep(.015,.63,dusk);
@@ -160,7 +177,9 @@ export function poolWater(lighting: Lighting) {
       water+=vec3(.335,.174,.052)*lit*strip;
       reflection+=vec3(.72,.29,.055)*lit*rim*exp(-abs(d-1.14+n.x*.44));
     }
-    outgoingLight = mix(water,reflection*1.1,fresnel);
+    outgoingLight = mix(water,reflection*1.08,fresnel) + reflectedLight.directSpecular;
   `,
+    // Read the caustic map only at the refracted floor position.
+    '',
   )
 }

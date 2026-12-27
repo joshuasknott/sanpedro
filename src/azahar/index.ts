@@ -45,7 +45,7 @@ export function createAzahar(
   const rain = new THREE.Uniform(0)
   const lighting = { map: textures.azahar, height: y, night, wet: rain, rim: waterline() }
   const paint = colorMaterial(),
-    water = poolWater(lighting),
+    water = poolWater(lighting, textures.refraction),
     lamps = wash()
   const paving = new THREE.MeshPhongMaterial({
     vertexColors: true,

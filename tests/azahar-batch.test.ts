@@ -12,7 +12,7 @@ test('135B keeps every visible face in order across walks, mirrors and independe
   const texture = new THREE.Texture()
   const assets = {
     streets,
-    textures: { setts: texture, tile: texture, plaster: texture, azahar: texture },
+    textures: { setts: texture, tile: texture, plaster: texture, azahar: texture, refraction: new THREE.Texture() },
   } as Assets
   const site = createAzahar(assets, new Session(streets).garden, { value: 0 })
   site.update(-1425.11, 960.657, 0, 594, false, 135, false)
