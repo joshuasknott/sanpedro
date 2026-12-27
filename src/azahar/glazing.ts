@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { level } from './site.ts'
+import { cos, level, sin } from './site.ts'
 import { coat, type Lighting } from './reflections.ts'
 import { rimShader } from './waterline.ts'
 
@@ -170,6 +170,14 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
   material.onBeforeCompile = (s) => {
     s.uniforms.dusk = night
     if (rim) s.uniforms.poolRim = { value: rim }
+    else {
+      // The pale grout is lower than the dark stone. Use the linear height
+      // stored in the same texel, retaining Three's screen-space derivatives.
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <bumpmap_pars_fragment>',
+        THREE.ShaderChunk.bumpmap_pars_fragment.replaceAll(/(texture2D\(\s*bumpMap,[^)]+\))\.x/g, '$1.a'),
+      )
+    }
     s.vertexShader =
       'varying vec3 forecourt;\n' +
       s.vertexShader.replace(
@@ -232,7 +240,19 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
         outgoingLight+=(mix(limestone,band,strip)*dry*(1.-.48*seam)-diffuseColor.rgb)*
           (reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(vec3(.022),diffuseColor.rgb)*apron;
         outgoingLight*=.88+.12*shade;
-        outgoingLight+=(diffuseColor.rgb*1.35+vec3(.013))*warm*lit*spill;
+        outgoingLight+=(diffuseColor.rgb*1.47+vec3(.018))*warm*lit*spill;
+        // A broad reflection of the entrance light runs across the uneven
+        // setts as the eye moves. It tightens on the rain-polished faces.
+        if (lit>0. && dot(approach,approach)<105.) {
+          vec3 lamp=vec3(-8.37,2.87,-3.07)-forecourt;
+          vec2 axis=vec2(${cos.toFixed(6)},${sin.toFixed(6)});
+          lamp.xz=mat2(axis,vec2(-axis.y,axis.x))*lamp.xz;
+          vec3 L=normalize(mat3(viewMatrix)*lamp);
+          vec3 H=normalize(L+normalize(vViewPosition));
+          float sheen=pow(max(0.,dot(normal,H)),shininess*.84);
+          float attenuation=(1.-smoothstep(49.,105.,dot(approach,approach)))/(1.+.067*dot(lamp,lamp));
+          outgoingLight+=warm*lit*sheen*attenuation*(.12+.27*smoothstep(32.,66.,shininess));
+        }
         `
         }
         #include <opaque_fragment>

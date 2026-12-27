@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { bar, frame, tri, type P, type Site } from '../heritage/site.ts'
+import { bar, frame, tri, type Frame, type P, type Site } from '../heritage/site.ts'
 import { clamp, mix, random, TAU } from '../math.ts'
 import type { Batch, V } from '../world/batch.ts'
 import { deck, island, mainPool, pockets, smallPool } from './basins.ts'
@@ -247,11 +247,54 @@ function setting(site: Site, x: number, y: number, z: number, angle: number) {
     batch.box(x, v, z, w, height, depth, color, Math.cos(angle), Math.sin(angle), true)
   }
   function leg(u: number, d: number, w: number, h: number, depth: number) {
-    box(site.main, u, h / 2, d, w, h, depth, ivory)
+    // Both ends disappear into the floor and frame. Spend those faces on
+    // the upholstery instead and shade the post where it meets the boards.
+    const edge = (i: number, k: number) =>
+      point(u + (i === 1 || i === 2 ? w : -w) / 2, k, d + (i < 2 ? depth : -depth) / 2)
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      site.main.quad(edge(i, 0), edge(j, 0), edge(j, h), edge(i, h), ivory, 1, 1, 0, 0, 0.56, 0.93)
+    }
     emitContact(site, (a, k, b) => point(u + a, k, d + b), w + 0.16, depth + 0.16, 0.34)
   }
   function rail(u: number, h: number, d: number, v: number, k: number, e: number, w: number, color: number) {
     bar(site.fine, point(u, h, d), point(v, k, e), w, color)
+  }
+  // A turned edge catches the light across the foot of the pad. The
+  // folded towels use the same section on a smaller scale.
+  function roll(
+    batch: Batch,
+    u: number,
+    h: number,
+    z: number,
+    w: number,
+    height: number,
+    depth: number,
+    color: number,
+    bottom = true,
+  ) {
+    const front = z + depth,
+      top = h + height,
+      r = height * 0.39
+    const side = (x: number) => [
+      point(x, h, z),
+      point(x, h, front - r * 0.24),
+      point(x, top - r, front),
+      point(x, top, front - r),
+      point(x, top, z),
+    ]
+    const a = side(u - w / 2),
+      b = side(u + w / 2)
+    const shade = [0.55, 0.6, 0.87, 1, 0.91]
+    for (let i = bottom ? 0 : 1; i < 5; i++) {
+      const j = (i + 1) % 5
+      batch.quad(a[i], b[i], b[j], a[j], color, 1, 1, 0, 0, shade[i], shade[j])
+    }
+    for (const end of [a, b]) {
+      const v = end.map((p, i) => batch.vertex(p, color, 0, 0, shade[i]))
+      if (end === b) v.reverse()
+      for (let j = 1; j < 4; j++) batch.triangle(v[0], v[j], v[j + 1])
+    }
   }
   function panel(w: number, h: number, d: number, k: number, e: number, color: number) {
     site.main.quad(point(-w, h, d), point(-w, k, e), point(w, k, e), point(w, h, d), color)
@@ -274,11 +317,11 @@ function setting(site: Site, x: number, y: number, z: number, angle: number) {
       depth / 2.88,
     )
   }
-  return { point, box, rail, panel, block, tabletop, leg }
+  return { point, box, rail, panel, block, tabletop, leg, roll }
 }
 
 function lounger(site: Site, x: number, y: number, z: number, angle: number, cloth: boolean, shadeDepth = 2.65) {
-  const { box, rail, panel, block, point, leg } = setting(site, x, y, z, angle)
+  const { box, rail, panel, block, point, leg, roll } = setting(site, x, y, z, angle)
   emitContact(site, point, 1.28, shadeDepth, 0.39)
   const tip = cloth ? 0.63 : 0.75
   for (const u of [-0.353, 0.353]) {
@@ -287,12 +330,12 @@ function lounger(site: Site, x: number, y: number, z: number, angle: number, clo
     rail(u, 0.26, -0.8, u, tip - 0.1, -0.7, 0.028, bronze)
     for (const d of [-0.81, 0.81]) leg(u, d, 0.048, 0.23, 0.055)
   }
-  box(site.main, 0, 0.31, 0.38, 0.674, 0.084, 1.18, linen)
+  roll(site.main, 0, 0.268, -0.21, 0.674, 0.084, 1.18, linen)
   panel(0.34, 0.35, -0.21, tip + 0.02, -0.92, linen)
   for (const d of [-0.88, 0.81]) rail(-0.35, 0.24, d, 0.35, 0.24, d, 0.045, ivory)
   // Stitched cushion divisions and the folded turquoise linen.
-  for (let i = 1; i <= 6; i++) {
-    const t = i / 7
+  for (let i = 1; i <= 5; i++) {
+    const t = i / 6
     const h = mix(0.35, tip + 0.02, t),
       d = mix(-0.21, -0.92, t)
     site.fine.quad(
@@ -304,45 +347,119 @@ function lounger(site: Site, x: number, y: number, z: number, angle: number, clo
     )
   }
   if (cloth) {
-    box(site.fine, 0.035, 0.378, 0.75, 0.416, 0.048, 0.222, jade)
-    box(site.fine, 0.035, 0.404, 0.8, 0.419, 0.006, 0.019, 0x75c6c7)
+    const u = 0.053 * Math.cos(x * 3)
+    roll(site.fine, u, 0.352, 0.639, 0.416, 0.048, 0.222, jade, false)
+    site.fine.quad(
+      point(u - 0.208, 0.403, 0.81),
+      point(u + 0.208, 0.403, 0.81),
+      point(u + 0.208, 0.403, 0.79),
+      point(u - 0.208, 0.403, 0.79),
+      0x75c6c7,
+    )
   }
   block(-0.65, 0.65, 0.36)
 }
 
+// Horizontal rings share normals around the corners and over the crown.
+// Each profile gives height, setback, half-width, half-depth and shade.
+// The close pair of rings forms a narrow welt just below the shoulder.
+function upholstery(batch: Batch, p: Frame, profile: [number, number, number, number, number][]) {
+  let previous: number[] = []
+  for (const [h, z, w, d, shade] of profile) {
+    const r = Math.min(0.047, d * 0.49)
+    const at = (x: number, v: number) => batch.vertex(p(x, h, z + v), linen, 0, 0, shade)
+    const ring = [
+      at(-w + r, d),
+      at(w - r, d),
+      at(w, d - r),
+      at(w, -d + r),
+      at(w - r, -d),
+      at(-w + r, -d),
+      at(-w, -d + r),
+      at(-w, d - r),
+    ]
+    if (previous.length)
+      for (let i = 0; i < 8; i++) {
+        const j = (i + 1) % 8
+        batch.triangle(previous[i], previous[j], ring[j])
+        batch.triangle(previous[i], ring[j], ring[i])
+      }
+    previous = ring
+  }
+  const [h, z] = profile[profile.length - 1]
+  const crown = batch.vertex(p(0, h + 0.014, z), 0xf9f6ed)
+  for (let i = 0; i < 8; i++) batch.triangle(previous[i], previous[(i + 1) % 8], crown)
+}
+
 function armchair(site: Site, x: number, y: number, z: number, angle: number, shadeDepth: number) {
-  const { box, panel, rail, block, point, leg } = setting(site, x, y, z, angle)
+  const { box, block, point, leg } = setting(site, x, y, z, angle)
   emitContact(site, point, 1.3, shadeDepth, 0.36)
   for (const u of [-0.421, 0.421]) {
     for (const d of [-0.36, 0.36]) leg(u, d, 0.05, 0.596, 0.052)
     box(site.main, u, 0.6, 0, 0.061, 0.05, 0.85, ivory)
-    rail(u, 0.295, -0.35, u, 0.846, -0.461, 0.053, ivory)
+    bar(site.main, point(u, 0.295, -0.35), point(u, 0.746, -0.45), 0.044, ivory)
   }
   box(site.main, 0, 0.298, 0, 0.84, 0.074, 0.826, ivory)
-  box(site.main, 0, 0.398, 0.055, 0.794, 0.134, 0.694, linen)
-  panel(0.408, 0.32, -0.36, 0.84, -0.465, ivory)
-  box(site.main, 0, 0.62, -0.302, 0.79, 0.39, 0.16, linen)
-  // Soft centre between pinched corners. Tilt the cushion towards the back.
-  const centre = point(-0.1, 0.63, -0.068)
-  const seam = [
-    [-0.17, -0.16],
-    [0, -0.17],
-    [0.17, -0.16],
-    [0.15, 0],
-    [0.17, 0.16],
-    [0, 0.17],
-    [-0.17, 0.16],
-    [-0.15, 0],
-  ]
-  const rim = (i: number, d: number) => {
-    const [u, h] = seam[i % seam.length]
-    return point(u - 0.1, 0.634 + h, d - h * 0.22)
+
+  // The back cushion rises above the powder-coated rail. Leave daylight
+  // between the five supporting straps, especially in views from behind.
+  box(site.main, 0, 0.748, -0.451, 0.892, 0.042, 0.045, ivory)
+  for (let i = 0; i < 5; i++) {
+    const u = (i - 2) * 0.15
+    site.fine.quad(
+      point(u + 0.023, 0.319, -0.39),
+      point(u - 0.023, 0.319, -0.39),
+      point(u - 0.023, 0.74, -0.451),
+      point(u + 0.023, 0.74, -0.451),
+      ivory,
+      1,
+      1,
+      0,
+      0,
+      0.61,
+      0.96,
+    )
   }
-  for (let i = 0; i < seam.length; i++) {
-    const a = rim(i, -0.166),
-      b = rim(i + 1, -0.166)
-    tri(site.fine, centre, a, b, i > 2 && i < 6 ? 0x29bacc : jade)
-    site.fine.quad(a, b, rim(i + 1, -0.245), rim(i, -0.245), 0x167f90)
+  upholstery(site.main, point, [
+    [0.334, 0.096, 0.37, 0.286, 0.49],
+    [0.422, 0.096, 0.386, 0.308, 0.71],
+    [0.429, 0.096, 0.394, 0.315, 1],
+    [0.462, 0.096, 0.365, 0.287, 1],
+  ])
+  upholstery(site.main, point, [
+    [0.334, -0.288, 0.356, 0.079, 0.44],
+    [0.512, -0.294, 0.393, 0.103, 0.77],
+    [0.798, -0.333, 0.383, 0.088, 0.68],
+    [0.806, -0.333, 0.391, 0.094, 1],
+    [0.858, -0.342, 0.346, 0.057, 1],
+  ])
+
+  const offset = Math.sin(x * 4 + z * 3) * 0.155
+  const seam = [
+    [-0.18, -0.18],
+    [0, -0.2],
+    [0.18, -0.18],
+    [0.167, 0],
+    [0.18, 0.19],
+    [0, 0.172],
+    [-0.18, 0.19],
+    [-0.167, 0],
+  ]
+  for (const face of [-1, 1]) {
+    const centre = site.fine.vertex(point(offset, 0.661, -0.123 + face * 0.102), jade)
+    const rim = seam.map(([u, h]) =>
+      site.fine.vertex(
+        point(offset + u - h * offset, 0.661 + h + u * offset, -0.123 - h * 0.32),
+        jade,
+        0,
+        0,
+        0.72 + h,
+      ),
+    )
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8
+      site.fine.triangle(centre, rim[face > 0 ? i : j], rim[face > 0 ? j : i])
+    }
   }
   block(-0.045, 0.045, 0.43)
 }
@@ -352,7 +469,7 @@ function sideTable(site: Site, x: number, y: number, z: number, angle: number) {
   emitContact(site, point, 0.9, 0.84, 0.26)
   for (const u of [-0.24, 0.24]) {
     for (const d of [-0.216, 0.216]) leg(u, d, 0.037, 0.368, 0.037)
-    box(site.fine, u, 0.185, 0, 0.04, 0.035, 0.45, ivory)
+    bar(site.fine, point(u, 0.185, -0.216), point(u, 0.185, 0.216), 0.035, ivory)
   }
   box(site.main, 0, 0.38, 0, 0.54, 0.041, 0.49, ivory)
   tabletop(0.407, 0.47, 0.433)

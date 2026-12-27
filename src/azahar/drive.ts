@@ -22,13 +22,13 @@ function paving(site: Site, stone: Batch) {
   }
   let last = row(court[0][0], court[0][1], court[0][2])
   const vertex = ([x, y, z]: V, edge: boolean, fade: number) => {
-    const wash = 0.93 + 0.071 * Math.sin(x * 1.32 + z * 0.4) + 0.073 * Math.sin(x * 0.73 - z * 1.7)
+    const wash = 0.92 + 0.052 * Math.sin(x * 1.32 + z * 0.4) + 0.054 * Math.sin(x * 0.73 - z * 1.7)
     return stone.vertex(
       [x, y, z],
-      edge ? 0xf4d9b1 : 0xd9d4d5,
-      (x + 0.032 * Math.sin(z * 1.7)) / 2.38,
-      (z + 0.14 * Math.sin(x * 0.67)) / 2.38,
-      (edge ? 2.71 : 1.37) * wash * fade,
+      edge ? 0xf3ddc5 : 0xd4d2d0,
+      (x + 0.067 * Math.sin(z * 1.47)) / 2.25,
+      (z + 0.12 * Math.sin(x * 0.67)) / 2.25,
+      (edge ? 2.4 : 1.41) * wash * fade,
     )
   }
   for (let i = 1; i < court.length; i++) {

@@ -51,9 +51,9 @@ export function createAzahar(
     vertexColors: true,
     map: textures.setts,
     bumpMap: textures.setts,
-    bumpScale: 0.013,
-    specular: 0x292927,
-    shininess: 22,
+    bumpScale: 0.009,
+    specular: 0x333433,
+    shininess: 30,
     side: THREE.DoubleSide,
   })
   illuminate(paving, night)
@@ -101,8 +101,8 @@ export function createAzahar(
       lamps.opacity = evening ? 0.55 + night.value * 0.71 : 0
       water.map!.offset.set(time * 0.011, time * -0.009)
       water.normalMap!.offset.set(-time * 0.019, time * 0.007)
-      paving.specular.setHex(wet ? 0x777a7d : 0x292927)
-      paving.shininess = wet ? 66 : 22
+      paving.specular.setHex(wet ? 0x777a7d : 0x333433)
+      paving.shininess = wet ? 66 : 30
       for (let i = 0; i < sliders.length; i++) {
         const g = visit.gates[i]
         sliders[i].position.set(g.dx * g.offset, 0, g.dz * g.offset)
