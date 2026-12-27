@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { bar, frame, tri, type Frame, type Site, type P } from '../heritage/site.ts'
-import { random, TAU } from '../math.ts'
+import { trailing } from './trailing.ts'
+import { local, northCorner, northPier } from './site.ts'
 import { Batch, type V } from '../world/batch.ts'
 import type { GardenVisit, Gate } from './visit.ts'
-import { sconce } from './house.ts'
 
 const white = 0xf3eee5,
   iron = 0x302f2a
@@ -103,10 +103,13 @@ export function gateMaterial(
       float fall = clamp((street ? 2.52 : 2.23) - s.y,0.,3.);
       float edge = min(under,surfacePoint.z-under);
       float occlusion=smoothstep(.0,.19,edge)*smoothstep(.0,.33,fall);
-      float grazing=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);
+      float grazing=pow(max(0.,1.-abs(dot(normalize(vViewPosition),normal))),3.);
       float lobe=1./(1.+pow(abs(s.y-1.32)*.97,2.));
       outgoingLight *= mix(street ? .65 : .79,1.,occlusion);
-      outgoingLight+=vec3(.043,.055,.062)*(.34+.61*lobe+grazing)*(1.-dusk)*(.73+.34*shower);
+      // Broad cool reflection in the upper leaves, warm light reflected off
+      // the setts below. Feather both at the inset jambs and the head.
+      vec3 sheen=mix(vec3(.066,.045,.028),vec3(.041,.059,.071),smoothstep(.32,2.12,s.y));
+      outgoingLight+=sheen*(.24+.47*lobe+1.63*grazing)*(1.-dusk)*(.7+.64*shower)*(.35+.65*occlusion);
       if (street) {
         float along = min(abs(under-1.34),min(abs(under-3.34),abs(under-5.34)));
         float k=along/(.135+.52*fall);
@@ -178,7 +181,7 @@ function fluting(m: Batch, point: Frame, w: number, top: number) {
 
 // Approach wall and the slotted white returns facing the second street.
 // Keep each cap level. Small changes in height are hidden inside the piers.
-function wall(site: Site, start: P, end: P, kind: 'east' | 'west' | 'side') {
+function wall(site: Site, start: P, end: P, kind: 'east' | 'west' | 'side', solidStart: P = start) {
   const [x, z] = start,
     [a, b] = end
   const bearing = Math.atan2(b - z, a - x)
@@ -188,7 +191,7 @@ function wall(site: Site, start: P, end: P, kind: 'east' | 'west' | 'side') {
     return site.ground(x, z)
   }
   const len = Math.hypot(a - x, b - z)
-  site.barrier(start, end, 0.136)
+  site.barrier(solidStart, end, 0.136)
   const n = Math.max(1, Math.round(len / (kind === 'west' ? 5.6 : 4.06)))
   const width = len / n
   const m = site.lime
@@ -210,79 +213,32 @@ function wall(site: Site, start: P, end: P, kind: 'east' | 'west' | 'side') {
     box(width / 2, width, top, top + 0.062, 0.302, 0xddd5c4)
     const [cx, , cz] = point(width, 0, 0)
     if (i < n - 1) pier(site, cx, cz, top, kind === 'east' ? 0.652 : 0.17)
-    if (kind === 'east' && width > 0.8) fanIron(site, p, lo + 0.164, hi - 0.164, top + 0.061)
+    if (kind === 'east' && width > 0.8) {
+      // The two wide posts are set in from the ends of the opening.
+      // Sink each crossbar into the plaster, clear of the sloping caps.
+      const left = i === 0 && start[1] > -3 ? 0.462 : 0.164
+      const right = i === n - 1 && end[1] < -9 ? 0.543 : 0.164
+      fanIron(site, p, lo + left, hi - right, top + 0.061)
+    }
   }
 }
 
-function trailing(site: Site, p: Frame, span: number, y: number, face: number) {
-  const r = random(face > 1 ? 1405 : 13379)
-  const foliage = [0x42602b, 0x74933e, 0x859438, 0x4e702b, 0x394e20, 0x87a046]
-  // Eight planting pockets line each lip. Start below the coping and
-  // arch over the rim before sagging back towards the white render.
-  const bed = face - 0.09
-  site.main.quad(
-    p(-0.21, y + 0.05, bed - 0.102),
-    p(span + 0.21, y + 0.05, bed - 0.102),
-    p(span + 0.21, y + 0.05, bed + 0.04),
-    p(-0.21, y + 0.05, bed + 0.04),
-    0x544c39,
-  )
-  for (let i = 0; i < 8; i++) {
-    const root = (span * (i + 0.16 + r() * 0.09)) / 7.45
-    const height = (face > 1 ? 0.24 : 0.59) + r() * 0.26
-    const cluster = 0.21 + r() * 0.089
-    const count = face > 1 ? 5 : 7
-    for (let j = 0; j < count; j++) {
-      const u = root + (j / (count - 1) - 0.5) * cluster
-      const length = height * (j === 2 ? 1 : 0.44 + 0.61 * r())
-      const nodes = 5 + Math.round(length * 11)
-      const phase = TAU * r()
-      const drift = 0.173 * (r() - 0.5)
-      const offset = r() * 0.059
-      let last = p(u, y + 0.031, bed)
-      let right = p(u + 0.009, y + 0.031, bed)
-      for (let k = 0; k <= nodes; k++) {
-        const t = k / nodes
-        const h = y + 0.112 - t * length + 0.014 * Math.sin(phase + t * 6)
-        const x = u + drift * t + 0.027 * Math.sin(phase + t * 8)
-        const depth = face + 0.04 + 0.039 * Math.sin(t * 3.1) + offset - (k === 0 ? 0.089 : 0)
-        const start = p(x, h, depth)
-        const end = p(x + 0.007, h, depth + 0.004)
-        site.fine.quad(last, right, end, start, 0x555436)
-        right = end
-        last = start
-
-        // Alternate each blade about the stem. Its two shoulders carry
-        // a gentle fold and the end hangs lower under its own weight.
-        const a = (k % 2 ? 1 : -1) * (0.48 + r() * 1.12)
-        const size = (0.084 + 0.036 * r()) * (1.06 - 0.35 * t)
-        const dx = Math.sin(a) * size,
-          dy = -Math.cos(a) * size
-        const reach = 0.052 + 0.059 * r()
-        const width = 0.24 + 0.16 * r()
-        const c = foliage[Math.floor(r() * foliage.length)]
-        const blade = (along: number, side: number, glow: number) => {
-          const s = width * side
-          const point = p(
-            x + along * dx - dy * s,
-            h + along * dy + dx * s + 0.035 * along * (k < 2 ? 1 : -along),
-            depth + reach * along + 0.017 * side - 0.054 * along * along,
-          )
-          return site.main.vertex(point, c, 0, 0, glow)
-        }
-        const a0 = blade(0, 0, 0.51),
-          a1 = blade(0.25, -0.86, 0.82),
-          a2 = blade(0.63, -0.88, 0.99)
-        const tip = blade(1, 0, 1.12),
-          a3 = blade(0.63, 0.81, 0.93),
-          a4 = blade(0.22, 1, 0.7)
-        site.main.triangle(a0, a1, a4)
-        site.main.triangle(a1, a2, a4)
-        site.main.triangle(a2, a3, a4)
-        site.main.triangle(a2, tip, a3)
-      }
-    }
-  }
+// The small flat-roofed volume next to the gate is visible in the oblique
+// exterior view. Its roof edge sits behind the railings in the next garden.
+function gardenReturn(site: Site) {
+  const x = 1.35,
+    z = -11.78
+  const y = site.ground(x, z)
+  const width = 2.22,
+    depth = 2.42
+  const roof = y + 2.06
+  site.lime.box(x, y + 0.86, z, width, 2.4, depth, 0xe8dec9)
+  site.main.box(x, roof + 0.006, z, width + 0.12, 0.052, depth + 0.12, 0x453631)
+  site.main.box(x, roof + 0.055, z, width + 0.17, 0.056, depth + 0.17, 0x725b4d)
+  site.fine.box(x, roof - 0.06, z, width + 0.034, 0.078, depth + 0.034, 0xb9a990)
+  site.fine.box(x, y + 0.01, z, width + 0.048, 0.41, depth + 0.048, 0xc5b79f)
+  site.solid(x, z, 1.08)
+  for (const dx of [-0.77, 0.77]) for (const dz of [-0.88, 0.88]) site.solid(x + dx, z + dz, 0.38)
 }
 
 function portal(site: Site, g: Gate, east: boolean) {
@@ -316,13 +272,18 @@ function portal(site: Site, g: Gate, east: boolean) {
   // restraint rails visible from the drive.
   body(moving, w / 2, base + h / 2, 0, w + 0.04, h, 0.085, 0x302c27)
   if (east) {
-    const bands = [0x625044, 0x665347, 0x625044, 0x69564a, 0x625044]
+    const bands = [0x634f42, 0x735745, 0x705743, 0x765d49, 0x6c5341]
     for (const [i, color] of bands.entries()) {
       body(moving, w / 2, base + ((i + 0.5) * h) / 5, 0.006, w + 0.016, h / 5 - 0.019, 0.107, color)
       body(moving, w / 2, base + ((i + 1) * h) / 5 - 0.013, 0.062, w, 0.009, 0.008, 0x8e7967)
     }
-    body(moving, 0.434, y + 1.22, 0.066, 0.388, 0.112, 0.037, 0xb29768)
-    body(moving, 0.434, y + 1.22, 0.087, 0.301, 0.021, 0.008, 0x4e4132)
+    // Narrow rebated edges on the sliding panel and a folded brass flap.
+    for (const u of [0.023, w - 0.023]) body(moving, u, base + h / 2, 0.063, 0.047, h, 0.022, 0x4d392c)
+    body(moving, w / 2, y + 0.044, 0.058, w, 0.09, 0.025, 0x4c3c31)
+    body(moving, 0.462, y + 1.219, 0.071, 0.397, 0.127, 0.034, 0x504332)
+    body(moving, 0.462, y + 1.222, 0.09, 0.382, 0.112, 0.021, 0xcaab75)
+    body(moving, 0.462, y + 1.214, 0.103, 0.311, 0.034, 0.008, 0x372c21)
+    body(moving, 0.462, y + 1.239, 0.111, 0.326, 0.022, 0.024, 0xd8be89)
     for (const u of [0.93, w - 1.32]) body(moving, u, base + h / 2, 0.059, 0.012, h, 0.009, 0x42382c)
   } else {
     for (const [i, tint] of [0x726b63, 0x787169, 0x777067].entries()) {
@@ -337,7 +298,19 @@ function portal(site: Site, g: Gate, east: boolean) {
     const b = g.point(u, -sign * 0.634)
     site.lime.box(b.x, y + 1.1, b.z, 0.41, 3.2, 0.95, white, dx, dz)
     site.barrier([a.x, a.z], [b.x, b.z], 0.217)
-    if (east) sconce(site, (a, h, d) => point(a, h, 0.62 + d), u, y + 1.63, 0.208)
+    if (east) {
+      const light = y + 1.63
+      body(site.main, u, light, 0.639, 0.232, 0.116, 0.043, 0x685e50)
+      body(site.fine, u, light, 0.678, 0.23, 0.074, 0.067, 0x867c6d)
+      for (const side of [-1, 1]) body(site.fine, u, light + 0.041 * side, 0.673, 0.198, 0.012, 0.066, 0xffeabe)
+      site.veil.quad(
+        point(u - 0.19, light - 1.11, 0.628),
+        point(u + 0.19, light - 1.11, 0.628),
+        point(u + 0.19, light + 1.11, 0.628),
+        point(u - 0.19, light + 1.11, 0.628),
+        0xffc067,
+      )
+    }
   }
   if (east) {
     body(site.lime, w / 2, top + 0.34, -0.245, w + 0.92, 0.716, 1.78, white)
@@ -360,11 +333,14 @@ function portal(site: Site, g: Gate, east: boolean) {
 export function frontage(site: Site, visit: GardenVisit) {
   const a = portal(site, visit.east, true),
     b = portal(site, visit.west, false)
-  const first: P = [3.23, -10.08],
-    last: P = [3.65, 31.15]
+  const last: P = [3.65, 31.15]
   const rearStart: P = [-39.39, -10.87],
     rearEnd: P = [-44.12, 31.45]
-  wall(site, first, [3.24, -9.47], 'east')
+  gardenReturn(site)
+  // Both gardens meet at one white post. Carry the ironwork up to the
+  // first separate pyramid cap, leaving the neighbouring masonry beyond it.
+  const corner = local(northCorner.x, northCorner.z)
+  wall(site, [northPier.x, northPier.z], [3.24, -9.47], 'east', [corner.x, corner.z])
   wall(site, [3.31, -2.18], last, 'east')
   wall(site, rearStart, [-39.52, -9.82], 'west')
   wall(site, [-40.16, -4.13], rearEnd, 'west')
@@ -372,7 +348,7 @@ export function frontage(site: Site, visit: GardenVisit) {
   wall(site, [-16.19, 31.42], rearEnd, 'side')
   for (const [x, z] of [
     [3.31, -1.92],
-    [3.24, -9.76],
+    [3.24, -9.81],
     [-40.18, -3.99],
   ])
     pier(site, x, z, site.ground(x, z), 2.35, 0.43)

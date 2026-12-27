@@ -227,7 +227,8 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
         float shade=smoothstep(.01,.45,abs(door.x));
         // The original grey setts give way to a pale apron at Calle 16.
         // A cross-band of larger slabs meets the runner at the gate.
-        float apron=smoothstep(3.30,3.54,forecourt.x);
+        float opening=abs(door.y)-.208*max(0.,forecourt.x-3.57);
+        float apron=smoothstep(3.30,3.54,forecourt.x)*(1.-smoothstep(3.418,3.447,opening));
         float sill=abs(forecourt.x-3.88);
         float aa=clamp(fwidth(sill),.001,.055);
         float strip=1.-smoothstep(.156-aa,.156+aa,sill);

@@ -6,6 +6,10 @@ export const cos = Math.cos(angle)
 export const sin = Math.sin(angle)
 export const level = 25.1
 
+// The plot corner and first free-standing pier on the next stretch of Calle 16.
+export const northCorner = { x: -1426.53, z: 963.43 }
+export const northPier = { x: 3.187, z: -13.916 }
+
 export function world(u: number, v: number) {
   return { x: east + u * cos - v * sin, z: south + u * sin + v * cos }
 }

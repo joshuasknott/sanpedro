@@ -172,11 +172,7 @@ export function neighbourPier(
     [a, , b] = p(1, 0, 0)
   const block = (base: number, top: number, size: number, tint: number) =>
     m.box(x, y + (top + base) / 2, z, size, top - base, size, tint, a - x, b - z)
-  // At the shared jamb the low wall cap must die inside the post.
-  // Keep its pointed finial clear of the neighbouring stucco pier.
-  const shared = kind === 'pyramids' && w === 0.386 && facingLane(kind, a - x, b - z)
-  const lip = shared ? 0.015 : 0.037
-  if (shared) w = 0.402
+  const lip = 0.037
   const d = w / 2
   if (!fine) {
     if (stone) {

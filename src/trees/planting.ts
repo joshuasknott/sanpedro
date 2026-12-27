@@ -74,6 +74,12 @@ const squareTrees = [
 // placed two palms, plus the low pair set back from the next drive.
 const roadsideGardens = [
   ...courtyardGardens,
+  // The dark canopy crosses the north return of the covered drive.
+  // Broad crowns extend above the railings, clear of the low flat roof.
+  ['carob', -1431.73, 963.31, 1.49, 1.35, 1.52, 0.14],
+  ['carob', -1433.02, 958.79, 1.39, 1.49, 3.12, 0.22],
+  ['carob', -1435.87, 966.16, 1.16, 1.18, 5.1, 0.36],
+  ['orange', -1436.19, 956.2, 1.24, 1.34, 2.29, 0.16],
   ['carob', -1418.5, 953.7, 1.13, 1.05, 0.43, 0.23],
   ['carob', -1414.8, 957.7, 1.06, 0.97, 3.36, 0.4],
   ['carob', -1409.8, 961.25, 1.24, 1.2, 2.1, 0.33],
@@ -343,7 +349,7 @@ export function plantings(streets: Streets) {
   })
   function replaced(x: number, z: number) {
     if (inCourtyardBed(x, z)) return true
-    const on16 = x >= -1422 && x <= -1375 && z >= 950 && z <= 1004
+    const on16 = x >= -1441 && x <= -1375 && z >= 950 && z <= 1004
     const on8 = x >= -1587 && x <= -1572 && z >= 1183 && z <= 1218
     const on10 = x >= -1369 && x <= -1361 && z >= 1753 && z <= 1761
     const on9A = x >= -1490 && x <= -1445 && z >= 1898 && z <= 1956

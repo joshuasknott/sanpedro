@@ -1,4 +1,5 @@
 import { distance, mix } from '../math.ts'
+import { northCorner, northPier, world } from '../azahar/site.ts'
 import type { Point } from '../math.ts'
 import type { V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
@@ -412,9 +413,15 @@ function division(streets: Streets, plot: Plot, m: Work, fine: boolean) {
 
 export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
   if (plot.boundary) return division(streets, plot, m, fine)
-  const { points, gate, entry, endPost } = plot
+  const { gate, entry, endPost } = plot
   const style = plot.wall?.style ?? plot.style
   const trim = plot.wall?.trim ?? masonry(plot)
+  // The garden gate supplies its own jamb and first bay of ironwork.
+  // Retain the surveyed collision line, only shorten the adjoining render.
+  const points =
+    style.frontage === 'pyramids' && plot.points[0].x === northCorner.x && plot.points[0].z === northCorner.z
+      ? [world(northPier.x, northPier.z), ...plot.points.slice(1)]
+      : plot.points
   if (style.crossing === 'fairway' && gate) {
     // The hedge helper grows on the inside of a wall. Here its spine
     // itself is the boundary, so centre its full width on the solids.

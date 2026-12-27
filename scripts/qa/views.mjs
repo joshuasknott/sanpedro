@@ -338,6 +338,14 @@ const list = [
   ['7e-liana', 'walk', -742.26, 1195.92, -2.0254],
   ['8-liana', 'walk', -1543.99, 1504.09, 2.3481],
   ['9a-liana', 'walk', -1528.06, 2005.19, -1.3743],
+  ['az-jamb', 'walk', -1422.816, 958.88, 2.467353],
+  ['az-iron', 'walk', -1427.146, 955.098, 3.102801],
+  ['az-shade', 'walk', -1433.19, 948.853, -2.581953],
+  ['az-opposite', 'walk', -1417.296, 961.063, 2.284265],
+  ['az-portico', 'walk', -1425.737, 967.446, 2.537142],
+  ['az-shared', 'walk', -1429.395, 969.246, -0.080239],
+  ['az-bluegate', 'walk', -1422.185, 958.301, 2.844876, 'evening'],
+  ['az-satin', 'walk', -1421.287, 966.284, 1.706139],
 ]
 export const views = list.map(([id, mode, x, z, yaw, light = 'day', hud = false, rain = false]) => ({
   id,

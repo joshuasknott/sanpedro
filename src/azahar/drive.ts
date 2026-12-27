@@ -6,7 +6,39 @@ import { trimVilla } from './cull.ts'
 import { court, pavingPoint } from './floor.ts'
 import { porch } from './roofs.ts'
 
+// The survey leaves a narrow verge between the back of the clay footway
+// and the garden walls. A flush run of weathered setts closes the gap on
+// this block, interrupted only by the two splayed edges of the apron.
+function margin(site: Site, stone: Batch, start: number, end: number) {
+  const course = (v: number) => {
+    const u = 3.33 + v * 0.01035
+    const point = (offset: number, raise: number, light: number) => {
+      const x = u + offset
+      return stone.vertex([x, site.ground(x, v) + raise, v], 0xdebea0, offset / 1.81, v / 2.12, light)
+    }
+    const wash = 1 + Math.sin(v * 0.8) * 0.084 + Math.sin(v * 2.44) * 0.043
+    return [
+      point(0.07, 0.017, 0.67 * wash),
+      point(0.265, 0.013, 1.55 * wash),
+      point(0.497, 0.007, 1.63 * wash),
+      point(0.509, -0.007, 0.54 * wash),
+    ]
+  }
+  let row = course(start)
+  const steps = Math.ceil((end - start) / 0.92)
+  for (let i = 1; i <= steps; i++) {
+    const next = course(mix(start, end, i / steps))
+    for (let j = 0; j < row.length - 1; j++) {
+      stone.triangle(row[j], next[j], next[j + 1])
+      stone.triangle(row[j], next[j + 1], row[j + 1])
+    }
+    row = next
+  }
+}
+
 function paving(site: Site, stone: Batch) {
+  margin(site, stone, -56.05, -9.249)
+  margin(site, stone, -2.418, 31.15)
   const row = (u: number, a: number, b: number) => {
     const positions = [
       a,
@@ -17,7 +49,9 @@ function paving(site: Site, stone: Batch) {
     ]
     return positions.map((z, i): V => {
       const { x, raise } = pavingPoint(u, z)
-      return [x, site.ground(x, z) + raise * (i === 0 || i === 11 ? 1.48 : 1), z]
+      // Taper the border at the footway so the last cobbles finish flush.
+      const rim = u > 3.4 ? 0.47 : 1.48
+      return [x, site.ground(x, z) + raise * (i === 0 || i === 11 ? rim : 1), z]
     })
   }
   let last = row(court[0][0], court[0][1], court[0][2])
