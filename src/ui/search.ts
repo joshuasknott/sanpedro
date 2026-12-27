@@ -1,9 +1,10 @@
+import type { Destination } from '../game/session.ts'
 import { searchPlaces, type MapPlace } from '../game/places.ts'
 import { tr } from '../i18n.ts'
 import type { Streets } from '../world/town.ts'
 import { escapeText, icon } from './icons.ts'
 
-export type MapPin = Pick<MapPlace, 'x' | 'z'> & Partial<Pick<MapPlace, 'name' | 'area'>>
+export type MapPin = Destination
 
 export function streetSearch() {
   return `<div class="streetSearch" role="search">

@@ -29,6 +29,14 @@ A single-player WebGL 2 game for keyboard, gamepad and touch. No account or inst
 
 Use **Settings → Weather** or **J** to try rain. Switch to the cockpit to hear it on the roof and watch the wipers. Grip and scoring stay the same in both conditions.
 
+## Walk from Calle 8 to the beach
+
+In **Free drive**, press **E** before moving the car. Follow the turquoise arrows for about 1.1 km through Guadalmina Baja to the water. Hold **Shift** or **RB** to run. On a touchscreen, keep the orange pedal pressed and tap the lightning bolt to switch between walking and running.
+
+Press **M** and choose **My location** to zoom in on the next turn. You can drop a pin on the sand, take the A-7 footbridge to Centro Comercial or walk to any of the twelve postcard locations. For the trip back, select the blue **P** or **Parked car**, then **Set route**. Press **E** beside the Riviera to get in. **R** takes you back immediately.
+
+Long walks follow a network of footways and beach paths. Away from that network the game looks for short local routes and suggests returning to the car if it can't find a way through.
+
 ## Challenge a friend
 
 Finish a time trial and choose **Copy challenge link**. The link opens the same course with your time to beat. A ghost follows a recorded driving line at the pace of your checkpoint splits. The friend who opens it can play without an account, then send a faster run back.
@@ -86,6 +94,7 @@ To build the single-file download, run `npm run build:offline`. It writes `relea
 | `npm run test:drive` | All six time trials with a fixed-step driver |
 | `npm run test:deliveries` | Three courier routes and stop conditions |
 | `npm run test:scenery` | Complete first drive, beach walk and stone throw, rivals, scenery collisions and all 12 postcard routes |
+| `npm run test:walks` | Walk to every Guadalmina Baja search result and return to the car from four starting points, with scenery and no moving traffic |
 | `npm run test:interface` | English and Spanish, control focus and responsive menus without WebGL |
 | `npm run test:play` | Production UI, driving, emulated gamepad, photo export and game modes |
 | `npm run test:play -- touch` | Touch controls in landscape and portrait |

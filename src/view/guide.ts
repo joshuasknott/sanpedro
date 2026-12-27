@@ -3,6 +3,7 @@ import { clamp, distance, ease, heading, mix } from '../math.ts'
 import type { Point, Pose } from '../math.ts'
 import type { Session } from '../game/session.ts'
 import { deliveryRadius } from '../game/courier.ts'
+import { overChopo } from '../game/paths/chopo.ts'
 import { canvasTexture } from '../world/batch.ts'
 
 const mint = 0x62fae4,
@@ -11,6 +12,12 @@ const bright = new THREE.Color(gold),
   aqua = new THREE.Color(mint)
 const white = new THREE.Color(0xfff9e9),
   dark = new THREE.Color(0x102833)
+
+type MarkPose = Pose & { floor?: 'deck' | 'timber' }
+
+function deckHeight(g: Session, p: Point) {
+  return g.overpass.deck(p) ?? g.crossing.deck(p)
+}
 
 // One dynamic mesh for the direction chevrons and timing line. Sample the
 // rendered surface on each corner, including both sides of a banked road.
@@ -21,11 +28,12 @@ class Markings {
   // Vertex order is stable while approaching a gate or holding at a drop.
   // Retain full-precision coordinates so a kerb crossing always resamples.
   private lastXZ = new Float64Array(this.position.count * 2).fill(NaN)
+  private lastFloor: MarkPose['floor'][] = []
   private positionsChanged = false
   private n = 0
-  private sample: (x: number, z: number) => number
+  private game: Session
   constructor(g: Session) {
-    this.sample = g.streets.surface
+    this.game = g
     const geometry = new THREE.BufferGeometry()
     const indices = []
     for (let i = 0; i < this.position.count; i += 4) indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
@@ -47,19 +55,23 @@ class Markings {
     this.mesh.renderOrder = 4
     this.mesh.frustumCulled = false
   }
-  private corner(p: Pose, x: number, z: number, c: THREE.Color, a: number) {
+  private corner(p: MarkPose, x: number, z: number, c: THREE.Color, a: number) {
     const px = p.x + Math.cos(p.yaw) * x + Math.sin(p.yaw) * z,
       pz = p.z - Math.sin(p.yaw) * x + Math.cos(p.yaw) * z
     const i = this.n * 2
-    if (this.lastXZ[i] !== px || this.lastXZ[i + 1] !== pz) {
-      this.position.setXYZ(this.n, px, this.sample(px, pz) + 0.035, pz)
+    if (this.lastXZ[i] !== px || this.lastXZ[i + 1] !== pz || this.lastFloor[this.n] !== p.floor) {
+      const deck = p.floor === 'deck' ? deckHeight(this.game, { x: px, z: pz }) : undefined
+      // Chopo's planks sit 7.35 cm above the terrain sampled by the walker.
+      const y = deck ?? this.game.streets.surface(px, pz) + (p.floor === 'timber' ? 0.074 : 0)
+      this.position.setXYZ(this.n, px, y + 0.035, pz)
       this.lastXZ[i] = px
       this.lastXZ[i + 1] = pz
+      this.lastFloor[this.n] = p.floor
       this.positionsChanged = true
     }
     this.color.setXYZW(this.n++, c.r, c.g, c.b, a)
   }
-  arrow(p: Pose, scale: number, tint: THREE.Color, alpha: number) {
+  arrow(p: MarkPose, scale: number, tint: THREE.Color, alpha: number) {
     if (alpha < 0.01 || this.n + 16 > this.position.count) return
     for (const k of [-1, 1]) {
       const w = scale * k * 0.67
@@ -304,11 +316,9 @@ export class Guide {
         const size = clamp(d * 0.058, 1.65, 9)
         if (g.job && d < 66) this.marks.delivery(target, g.job.hold)
         const marker = g.job ? this.parcel : this.marker
-        marker.position.set(
-          target.x,
-          g.streets.surface(target.x, target.z) + 1.76 + size * 0.67 + Math.sin(g.time * 2) * 0.12,
-          target.z,
-        )
+        const deck = !g.job && !g.returnToCar && !g.destination.name ? deckHeight(g, target) : undefined
+        const y = deck ?? g.streets.surface(target.x, target.z)
+        marker.position.set(target.x, y + 1.76 + size * 0.67 + Math.sin(g.time * 2) * 0.12, target.z)
         marker.scale.set(size, size * 1.167, 1)
         marker.material.opacity = ease((210 - d) / 40) * ease(g.job ? (d - 5) / 8 : d / 5)
         marker.visible = true
@@ -332,12 +342,16 @@ export class Guide {
     this.marks.finish()
   }
 
-  private trail(path: Point[], driver: Pose) {
-    let next = 1
-    for (let i = 1; i < path.length; i++) {
+  private trail(path: (Point & { raised?: boolean })[], driver: Pose) {
+    let next = 1,
+      ahead = 0
+    // On a switchback the far side may be a metre away. Avoid showing the
+    // arrows for a later return leg while approaching in the other direction.
+    for (let i = 1; i < path.length && ahead < 80; i++) {
       const a = path[i - 1],
         b = path[i],
         d = distance(a, b)
+      ahead += d
       // Skip distant segments while keeping the same spacing across joins.
       if (
         driver.x < Math.min(a.x, b.x) - 40 ||
@@ -350,7 +364,14 @@ export class Guide {
         continue
       }
       for (; next < d; next += 4.6) {
-        const p = { x: mix(a.x, b.x, next / d), z: mix(a.z, b.z, next / d), yaw: heading(b.x - a.x, b.z - a.z) }
+        const x = mix(a.x, b.x, next / d),
+          z = mix(a.z, b.z, next / d)
+        const p: MarkPose = {
+          x,
+          z,
+          yaw: heading(b.x - a.x, b.z - a.z),
+          floor: a.raised && b.raised ? 'deck' : overChopo(x, z) ? 'timber' : undefined,
+        }
         const depth = distance(driver, p)
         this.marks.arrow(p, 0.46, aqua, 0.64 * ease((depth - 1.7) / 2) * ease((40 - depth) / 16))
       }

@@ -261,7 +261,7 @@ export class Flow {
     this.moving.length = n
   }
 
-  update(x: number, z: number, dt: number, time = this.clock + dt) {
+  update(x: number, z: number, dt: number, time = this.clock + dt, clearance = 0) {
     if ((x - this.lastX) ** 2 + (z - this.lastZ) ** 2 > 130 ** 2) this.reset(x, z)
     this.clock = time
     if (dt > 0) {
@@ -280,7 +280,8 @@ export class Flow {
         this.think = interval
         for (const a of cars) {
           a.plan(time - dt)
-          if (d2(a.path, x, z) < 65 ** 2) yieldPlayer(a, x, z, this.vx, this.vz)
+          // Keep yielding on low ramps until the deck clears the road below.
+          if (clearance <= 2.87 && d2(a.path, x, z) < 65 ** 2) yieldPlayer(a, x, z, this.vx, this.vz)
         }
         for (let i = 0; i < cars.length; i++) {
           const a = cars[i]

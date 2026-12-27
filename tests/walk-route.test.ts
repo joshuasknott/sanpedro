@@ -4,6 +4,7 @@ import { clamp, distance, inside, turn } from '../src/math.ts'
 import type { Point, Pose } from '../src/math.ts'
 import { routes } from '../src/landmarks/sites.ts'
 import { Collision } from '../src/game/collision.ts'
+import { searchPlaces } from '../src/game/places.ts'
 import { spots } from '../src/game/events.ts'
 import { fixedDt, neutral } from '../src/game/physics.ts'
 import { Session } from '../src/game/session.ts'
@@ -116,7 +117,11 @@ test('join the surviving trail when the car covers its entrance', () => {
 
 test('a remote destination directs the walker back to the car and survives reset', () => {
   const g = new Session(loadStreets())
+  // The river crossing now connects Punta de Baños to the beach. Leave
+  // the car outside the connected footways, up at the clubhouse instead.
   g.roam(11)
+  const road = g.nav.via([g.car, searchPlaces(g.streets, 'clubhouse')[0]])!
+  g.car.place(road.at(road.length, 1))
   g.exitOrEnter()
   g.navigate(0)
   assert.ok(g.walking)

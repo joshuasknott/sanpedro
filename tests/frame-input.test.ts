@@ -15,7 +15,7 @@ function fixture(t: test.TestContext, onAction?: (a: Action) => void) {
   const axes = [0, 0, 0, 0]
   const actions: string[] = []
   const look: number[] = []
-  const game = { playing: true }
+  const game = { playing: true, walking: false }
   const pad = { mapping: 'standard', connected: true, buttons, axes, timestamp: 0 }
   function mock(target: object, key: string, value: unknown) {
     const old = Object.getOwnPropertyDescriptor(target, key)
@@ -29,6 +29,18 @@ function fixture(t: test.TestContext, onAction?: (a: Action) => void) {
   mock(globalThis, 'document', { querySelectorAll: () => [] })
   mock(globalThis, 'HTMLButtonElement', class {})
   mock(navigator, 'getGamepads', () => [pad])
+  const cell = { dataset: { key: 'KeyS' }, setPointerCapture() {}, classList: { add() {}, remove() {} } }
+  const attributes = new Map<string, string>()
+  const bolt = Object.assign(new EventTarget(), {
+    ...cell,
+    dataset: { key: 'ShiftLeft' },
+    setAttribute: (name: string, value: string) => attributes.set(name, value),
+    removeAttribute: (name: string) => attributes.delete(name),
+  })
+  Object.assign(events, {
+    closest: () => (cell.dataset.key === 'ShiftLeft' ? bolt : cell),
+    querySelector: () => bolt,
+  })
   const root = events as HTMLElement
   const controls = new Controls(
     root,
@@ -41,6 +53,8 @@ function fixture(t: test.TestContext, onAction?: (a: Action) => void) {
     },
     (x, y) => look.push(x, y),
     () => {},
+    undefined,
+    () => game.playing && game.walking,
   )
   const dispatch = (type: string, timeStamp: number, props: object) => {
     const event = Object.assign(new Event(type), props)
@@ -48,15 +62,99 @@ function fixture(t: test.TestContext, onAction?: (a: Action) => void) {
     events.dispatchEvent(event)
   }
   const key = (code: string, down: boolean, at: number) => dispatch(down ? 'keydown' : 'keyup', at, { code })
-  const cell = { dataset: { key: 'KeyS' }, setPointerCapture() {}, classList: { add() {}, remove() {} } }
-  Object.assign(events, { closest: () => cell })
   const touch = (type: string, at: number, pointerId = 7, key = 'KeyS') => {
     cell.dataset.key = key
-    dispatch(type, at, { pointerId })
+    dispatch(type, at, { pointerId, pointerType: 'touch' })
   }
   const button = (n: number, value: number) => (buttons[n] = { value, pressed: value > 0.5 })
-  return { controls, key, touch, button, axes, actions, look, game, pad }
+  return {
+    controls,
+    key,
+    touch,
+    button,
+    axes,
+    actions,
+    look,
+    game,
+    pad,
+    pressed: () => attributes.get('aria-pressed'),
+  }
 }
+
+test('on foot the touch bolt toggles pace independently of steering and pedal holds', (t) => {
+  const { controls, touch, key, button, game, pressed } = fixture(t)
+  game.walking = true
+  controls.flush()
+  assert.equal(pressed(), 'false')
+  function tap(at: number) {
+    touch('pointerdown', at, 3, 'ShiftLeft')
+    touch('pointerup', at + 1, 3, 'ShiftLeft')
+    touch('lostpointercapture', at + 2, 3, 'ShiftLeft')
+  }
+  tap(1)
+  assert.equal(pressed(), 'true')
+  assert.equal(controls.read(0).gas, 0)
+  key('KeyW', true, 5)
+  assert.equal(controls.read(0).boost, false)
+  key('ShiftLeft', true, 6)
+  assert.equal(controls.read(0).boost, true)
+  key('ShiftLeft', false, 7)
+  key('KeyW', false, 7)
+  button(7, 1)
+  assert.equal(controls.read(0).boost, false)
+  button(5, 1)
+  assert.equal(controls.read(0).boost, true)
+  button(5, 0)
+  button(7, 0)
+  controls.read(0)
+  touch('pointerdown', 10, 1, 'KeyW')
+  touch('pointerdown', 11, 2, 'KeyA')
+  const running = controls.tick(12)
+  assert.equal(running.gas, 1)
+  assert.equal(running.steer, 1)
+  assert.equal(running.boost, true)
+  tap(13)
+  assert.equal(pressed(), 'false')
+  assert.equal(controls.tick(16).boost, false)
+  tap(17)
+  touch('pointerup', 20, 1, 'KeyW')
+  assert.equal(controls.tick(21).gas, 0)
+  assert.equal(pressed(), 'true')
+  touch('pointercancel', 22, 2, 'KeyA')
+  assert.equal(pressed(), 'false')
+})
+
+test('interruptions clear touch running and the driving bolt still requires a hold', (t) => {
+  const { controls, touch, game, pressed } = fixture(t)
+  game.walking = true
+  for (const reason of ['reset', 'blur', 'menu', 'capture', 'car']) {
+    touch('pointerdown', 1, 3, 'ShiftLeft')
+    touch('pointerup', 2, 3, 'ShiftLeft')
+    assert.equal(pressed(), 'true')
+    if (reason === 'reset') controls.flush()
+    if (reason === 'blur') {
+      controls.setEnabled(false)
+      controls.setEnabled(true)
+    }
+    if (reason === 'menu') {
+      game.playing = false
+      controls.read(0)
+      game.playing = true
+    }
+    if (reason === 'capture') {
+      touch('pointerdown', 3, 3, 'ShiftLeft')
+      touch('lostpointercapture', 4, 3, 'ShiftLeft')
+    }
+    if (reason === 'car') game.walking = false
+    controls.read(0)
+    assert.equal(pressed(), game.walking ? 'false' : undefined, reason)
+  }
+  touch('pointerdown', 5, 3, 'ShiftLeft')
+  assert.equal(controls.tick(6).boost, true)
+  touch('pointerup', 7, 3, 'ShiftLeft')
+  assert.equal(controls.tick(8).boost, false)
+  assert.equal(pressed(), undefined)
+})
 
 test('a frame gap preserves keyboard and touch taps for their ticks, without replaying commands', (t) => {
   const { controls, key, touch, actions } = fixture(t)

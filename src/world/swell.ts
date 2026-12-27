@@ -82,6 +82,18 @@ export const seaFS = `
   varying vec3 water;
   varying float shore;
   varying float fall;
+  // Guadalmina sites in coast/guadalmina.ts, ordered west to east.
+  // Each row stores (x, streets.shore(x), -tan(angle), last row centre).
+  // Stones are spaced 1.1 m apart with a mean 0.35 m seaward offset.
+  vec4 groyne(float x){
+    if(x < -1278.){
+      if(x < -1362.)return x < -1400. ? vec4(-1422.,2115.290,.71391,10.25) : vec4(-1378.,2088.784,.79225,8.05);
+      return x < -1324. ? vec4(-1345.,2048.888,.71391,10.25) : vec4(-1303.,2001.403,.62695,6.95);
+    }
+    if(x < -1202.)return vec4(-1252.,1954.152,.47078,16.85);
+    return x < -1100. ? vec4(-1152.,1865.554,.42279,15.75) : vec4(-1047.,1778.368,.35374,17.95);
+  }
+
   void main(){
     vec3 eye=normalize(cameraPosition-water);
     float d=distance(water,cameraPosition);
@@ -132,6 +144,21 @@ export const seaFS = `
       float flecks=smoothstep(.04,.57,grit*.61+lace*.57+large.b*.41+wind.b*.14);
       float white=clamp(wash*(.13+flecks*.90)+fringe*(.29+lace*.94)+shell*(.10+1.44*flecks)+
         .42*flecks*(1.-smoothstep(1.,16.,shore)),0.,.94);
+      // Breaking crests leave short, torn streaks against the flared
+      // sides and around the last stones. Reuse the moving surf samples.
+      if(p.x > -1430. && p.x < -1032. && shore > 0. && d < 160.){
+        vec4 site=groyne(p.x);
+        vec2 delta=p-site.xy;
+        vec2 axis=normalize(vec2(site.z,1.));
+        float along=clamp(dot(delta,axis),0.,site.w);
+        float radius=1.41+.79*along/site.w;
+        float gap=length(delta-axis*along)-radius;
+        float contact=1.-smoothstep(-.22,1.04,gap+wind.b*.84+fine.b*.58);
+        float surge=smoothstep(-.65,1.,peak*.69+(fall-.14)*3.4);
+        float spindrift=smoothstep(.10,.44,grit*.66+lace*.54+fine.b*.24);
+        white+=(.94-white)*contact*spindrift*(.13+.51*surge)
+          *smoothstep(0.,3.,shore)*(1.-smoothstep(75.,160.,d));
+      }
       float lip=smoothstep(-.26,.23,tip)*smoothstep(-.1,.53,line);
       // At ankle depth the lit seabed and the walker's shoes still show
       // through the wave. Refract the view angle into water (n ~ 1.33)

@@ -80,6 +80,10 @@ export function makeAtlas() {
   // Small orientation map at the western beach entrances. A schematic of
   // the local shore from the Guadalmina mouth to Torre de las Bóvedas.
   fill('#f6f0df', 261, 317, 240, 109)
+  c.save()
+  c.translate(273, 345)
+  c.scale(0.62, 0.62)
+  c.translate(-274, -330)
   fill('#bed0b0', 274, 330, 143, 84)
   const outline = [
     [274, 408],
@@ -109,11 +113,20 @@ export function makeAtlas() {
   c.fillStyle = '#164856'
   c.font = 'bold 12px Arial, sans-serif'
   c.fillText('GOLF', 306, 345)
-  c.fillStyle = '#c5422f'
-  c.font = 'bold 31px Arial, sans-serif'
-  c.fillText('112', 456, 369)
-  c.font = 'bold 8px Arial, sans-serif'
-  c.fillText('EMERGENCIAS', 456, 390)
+  c.restore()
+  c.textBaseline = 'middle'
+  c.textAlign = 'center'
+  fill('#1e5262', 368, 329, 122, 41)
+  c.fillStyle = '#f9f4de'
+  c.font = 'bold 10px Arial, sans-serif'
+  c.fillText('FUERA DE TEMPORADA', 429, 341, 114)
+  c.font = 'bold 13px Arial, sans-serif'
+  c.fillText('SIN SOCORRISMO', 429, 358, 114)
+  c.fillStyle = '#b82e23'
+  c.font = 'bold 29px Arial, sans-serif'
+  c.fillText('112', 429, 388)
+  c.font = 'bold 10px Arial, sans-serif'
+  c.fillText('EMERGENCIAS', 429, 408)
   // Twelve slats per ~2 m section. The narrow strip to the left wraps the
   // same joints round the exposed ends without individual board geometry.
   const [left, first, width] = patches.planks

@@ -1,5 +1,6 @@
 import { clamp, distance, TAU } from '../math.ts'
-import type { Point, Pose } from '../math.ts'
+import type { Point } from '../math.ts'
+import { canWalkTo } from '../game/walk-route.ts'
 import { spots } from '../game/events.ts'
 import type { Session } from '../game/session.ts'
 import type { Route } from '../game/route.ts'
@@ -82,6 +83,53 @@ function arrow(c: Ctx, x: number, y: number, yaw: number, size: number) {
   c.restore()
 }
 
+// Keep the sign clear of the walker arrow, even just after getting out.
+function parkingOffset(car: Point, walker: Point, scale: number, gap: number) {
+  const dx = car.x - walker.x,
+    dz = car.z - walker.z
+  const d = Math.hypot(dx, dz)
+  if (!d) return { x: gap, z: 0 }
+  const s = Math.max(scale, gap / d)
+  return { x: dx * s, z: dz * s }
+}
+
+function parking(c: Ctx, x: number, y: number, size: number) {
+  c.save()
+  c.translate(x, y)
+  c.scale(size / 18, size / 18)
+  c.beginPath()
+  c.roundRect(-9, -9, 18, 18, 4)
+  c.fillStyle = '#1354ad'
+  c.fill()
+  c.strokeStyle = '#fff'
+  c.lineWidth = 1.75
+  c.stroke()
+  c.fillStyle = '#fff'
+  c.font = '800 15px Manrope, sans-serif'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillText('P', 0, 0.6)
+  c.restore()
+}
+
+// Beyond radar range, point along the rim bearing. Leave room for north.
+function radarParking(c: Ctx, x: number, y: number, northX: number, northY: number) {
+  const r = Math.hypot(x, y)
+  const limit = x * northX + y * northY > 0.94 * r ? 46 : 70
+  if (r <= limit) return parking(c, 96 + x, 96 + y, 22)
+  c.save()
+  c.translate(96, 96)
+  c.rotate(Math.atan2(y, x))
+  c.beginPath()
+  c.moveTo(limit + 13, -6)
+  c.lineTo(limit + 21, 0)
+  c.lineTo(limit + 13, 6)
+  c.fillStyle = '#fff'
+  c.fill()
+  c.restore()
+  parking(c, 96 + (x * limit) / r, 96 + (y * limit) / r, 22)
+}
+
 function plot(c: Ctx, route: Route, scale: number, from = 0, to = route.length, tint = tide, line = 4) {
   c.beginPath()
   const first = route.at(from)
@@ -104,6 +152,7 @@ export class Cartography {
   private photos: Photos
   private readonly base: StreetMap
   private game: Session
+  private parkedAt?: [number, number]
   private mode = { cx: 0, cz: 0, s: 1, w: 1, h: 1 }
   constructor(game: Session, photos: Photos) {
     this.photos = photos
@@ -142,7 +191,17 @@ export class Cartography {
       )
     if (g.trail) {
       c.beginPath()
-      for (const n of g.trail) c.lineTo(n.x, n.z)
+      // Avoid stroking several kilometres outside the small radar crop.
+      // Leave enough distance for the visible bends just in front of us.
+      const path = g.trail
+      if (g.walking) c.moveTo(p.x, p.z)
+      let ahead = 0
+      for (let i = g.walking ? 1 : 0; i < path.length; i++) {
+        const n = path[i]
+        c.lineTo(n.x, n.z)
+        if (i) ahead += distance(n, path[i - 1])
+        if (ahead > span * 2) break
+      }
       c.strokeStyle = tide
       c.lineWidth = 3.3 / scale
       c.setLineDash([4 / scale, 4 / scale])
@@ -155,7 +214,6 @@ export class Cartography {
     const ghost = t?.duel?.rival ?? t?.ghost()
     if (ghost && distance(ghost, p) > 4 && distance(ghost, p) < span)
       dot(c, ghost.x, ghost.z, 5.5 / scale, '#418fff', '#eaf7ff', 1.4 / scale)
-    if (g.walking) dot(c, g.car.x, g.car.z, 6 / scale, orange, '#fff', 2 / scale)
     if (!t && !g.job)
       for (let i = 0; i < spots.length; i++) {
         const v = spots[i]
@@ -167,10 +225,15 @@ export class Cartography {
     c.restore()
     c.save()
     c.scale(canvas.width / 192, canvas.width / 192)
+    const cos = Math.cos(p.yaw),
+      sin = Math.sin(p.yaw)
+    if (g.walking) {
+      const { x, z } = parkingOffset(g.car, p, scale, 29)
+      radarParking(c, x * cos - z * sin, 13 + x * sin + z * cos, sin, -cos)
+    }
     arrow(c, 96, 109, 0, 12)
-    const n = p.yaw
-    const x = 96 + Math.sin(n) * 78,
-      y = 96 - Math.cos(n) * 78
+    const x = 96 + sin * 78,
+      y = 96 - cos * 78
     dot(c, x, y, 9, '#111d25', '#fff', 0)
     c.font = '800 10px Manrope, sans-serif'
     c.fillStyle = '#fff'
@@ -241,7 +304,9 @@ export class Cartography {
     else if (g.guide) plot(c, g.guide, s, g.progress, g.guide.length, tide, 3.5)
     else if (g.trail?.length) {
       c.beginPath()
-      for (const p of g.trail) c.lineTo(p.x, p.z)
+      const path = g.trail
+      if (g.walking) c.moveTo(g.walker.x, g.walker.z)
+      for (let i = g.walking ? 1 : 0; i < path.length; i++) c.lineTo(path[i].x, path[i].z)
       c.strokeStyle = tide
       c.lineWidth = 3 / s
       c.setLineDash([6 / s, 5 / s])
@@ -257,6 +322,7 @@ export class Cartography {
     // Screen-space half extents, including the text halo and active marker ring.
     const occupied: [number, number, number, number][] = []
     const reserve = (p: Point, r: number) => occupied.push([...xy(p.x, p.z), r, r])
+    let parked: [number, number] | undefined
     if (route) {
       reserve(route.at(0), radius + 1)
       if (round !== undefined) rounds[round].stops.forEach((p) => reserve(p, radius + 1))
@@ -266,9 +332,14 @@ export class Cartography {
       spots.forEach((p, i) => reserve(p, radius + (highlight === i ? 9 : 1)))
       if (pin) reserve(pin, radius + 9)
       if (g.started) reserve(g.focus, 15)
-      if (g.walking) reserve(g.car, 7)
+      if (g.walking) {
+        const [x, y] = xy(g.focus.x, g.focus.z)
+        const offset = parkingOffset(g.car, g.focus, s, 25)
+        parked = [x + offset.x, y + offset.z]
+        occupied.push([...parked, 11, 11])
+      }
       // Layer switch, north indicator, zoom controls and scale bar.
-      occupied.push([0, 0, 114, 45], [w, 0, 55, 39], [0, h, 83, 46], [w, h, 21 + step * s, 33])
+      occupied.push([0, 0, g.started ? 182 : 145, 45], [w, 0, 55, 39], [0, h, 83, 46], [w, h, 21 + step * s, 33])
     }
     const place = (x: number, y: number, rx: number, ry: number) => {
       if (x < rx + 3 || x > w - rx - 3 || y < ry + 3 || y > h - ry - 3) return false
@@ -342,6 +413,7 @@ export class Cartography {
         }
       }
     }
+    this.parkedAt = parked
     const marker = (p: Point, label: string, active: boolean, fill = orange) => {
       const [x, y] = xy(p.x, p.z)
       const r = radius + (active ? 3 : 0)
@@ -369,10 +441,7 @@ export class Cartography {
         arrow(c, pt[0], pt[1], p.yaw, 10)
       }
       if (pin) marker(pin, '◆', true)
-      if (g.walking) {
-        const [x, z] = xy(g.car.x, g.car.z)
-        dot(c, x, z, 5, orange, '#fff', 1.75)
-      }
+      if (parked) parking(c, ...parked, 18)
       const x = w - 14,
         left = x - step * s
       c.fillStyle = '#0b1521c7'
@@ -390,6 +459,11 @@ export class Cartography {
     const x = (event.clientX - b.left - w / 2) / s + cx,
       z = (event.clientY - b.top - h / 2) / s + cz
     const p = { x, z }
+    const g = this.game
+    if (g.walking && this.parkedAt) {
+      const [px, py] = this.parkedAt
+      if (Math.hypot(event.clientX - b.left - px, event.clientY - b.top - py) <= 14) return { point: g.parkedPin }
+    }
     let closest = -1,
       best = 18
     for (let i = 0; i < spots.length; i++) {
@@ -400,6 +474,11 @@ export class Cartography {
       }
     }
     if (closest >= 0) return { index: closest }
+    if (
+      g.walking &&
+      (g.overpass.deck(p) !== undefined || g.crossing.deck(p) !== undefined || canWalkTo(g.physics, p))
+    )
+      return { point: p }
     const street = this.game.streets.nearest(x, z, false, true)
     if (street && distance(street, p) * s < 28) return { point: { x: street.x, z: street.z } }
   }

@@ -1,6 +1,6 @@
 {
   "name": "san-pedro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "A coastal driving game set in San Pedro de Alcántara, Spain.",
   "type": "module",
@@ -18,6 +18,7 @@
     "test": "node --experimental-strip-types --test --test-concurrency=2 scripts/car/check.test.ts src/landmarks/walk.test.ts tests/*.test.ts",
     "test:drive": "node --experimental-strip-types scripts/qa/run-courses.ts",
     "test:deliveries": "node --experimental-strip-types scripts/qa/run-deliveries.ts",
+    "test:walks": "node scripts/qa/walks.mjs",
     "test:scenery": "node scripts/qa/scenery.mjs",
     "build": "npm run check && vite build && node --experimental-strip-types scripts/map/placements.ts",
     "preview": "vite preview",

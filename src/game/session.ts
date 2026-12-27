@@ -2,9 +2,12 @@ import { clamp, damp, distance, heading, turn } from '../math.ts'
 import type { Point, Pose } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 import type { Cue } from '../sound/events.ts'
+import { createOverpass } from '../centro/overpass-walk.ts'
 import { createCrossing } from '../landmarks/walk.ts'
 import { Courier, rounds } from './courier.ts'
-import { findWalkRoute } from './walk-route.ts'
+import { findWalkRoute, walkInRange, localRange } from './walk-route.ts'
+import { overChopo } from './paths/chopo.ts'
+import { walk, type WalkPoint } from './paths/index.ts'
 import { Collision } from './collision.ts'
 import { createRaces, paints, spots } from './events.ts'
 import type { Race } from './events.ts'
@@ -23,7 +26,7 @@ import { Duel } from './duel.ts'
 import { Trial } from './trial.ts'
 import type { Challenge } from './challenge.ts'
 
-type Destination = Point & { name?: string; area?: string }
+export type Destination = Point & { name?: string; area?: string; parking?: boolean }
 
 export type Screen =
   | 'skim'
@@ -57,18 +60,6 @@ export interface Message {
   split?: string
 }
 const home = { x: -1597, z: 1165, yaw: -2.94 }
-const walk = [
-  [-1513.73, 2022.94],
-  [-1525.95, 2048.33],
-  [-1527.38, 2052.66],
-  [-1527.12, 2060.12],
-  [-1521.99, 2072.54],
-  [-1516.75, 2083.38],
-  [-1511.34, 2090.91],
-  [-1501.2, 2100.46],
-  [-1483.41, 2114.12],
-  [-1460, 2126],
-].map(([x, z]) => ({ x, z }))
 
 export class Session {
   readonly streets: Streets
@@ -76,6 +67,7 @@ export class Session {
   readonly races: Race[]
   private pace: Record<string, Pace>
   readonly physics: Collision
+  readonly overpass: ReturnType<typeof createOverpass>
   readonly crossing: ReturnType<typeof createCrossing>
   deck?: number
   readonly car: Vehicle
@@ -127,12 +119,12 @@ export class Session {
       this.target === undefined &&
       !!goal &&
       distance(from, goal) <= 12 &&
-      (!!goal.name || this.crossing.deck(goal) === undefined)
+      (!!goal.name || (this.crossing.deck(goal) === undefined && this.overpass.deck(goal) === undefined))
     )
   }
   private repath = 0
-  private path?: Point[]
-  private nextStep = 1
+  private path?: WalkPoint[]
+  private metresAfterTurn = 0
   private lastPlan?: Point
   private tick = 0
   private stalled = 0
@@ -145,6 +137,8 @@ export class Session {
     this.races = createRaces(this.nav)
     this.rounds = rounds.map((r) => this.nav.via([r.start, ...r.stops])!)
     this.physics = new Collision(streets)
+    this.overpass = createOverpass(streets.surface)
+    this.physics.add(this.overpass.solids)
     this.crossing = createCrossing(streets.height)
     this.physics.add(this.crossing.solids)
     this.car = new Vehicle(this.physics)
@@ -234,6 +228,22 @@ export class Session {
   get active() {
     return this.screen === 'drive'
   }
+  get parkedPin(): Destination {
+    const c = this.car
+    return {
+      x: c.x,
+      z: c.z,
+      name: tr('Parked car', 'Coche aparcado'),
+      area: this.streets.district(c),
+      parking: true,
+    }
+  }
+  get carInReach() {
+    const w = this.walker
+    return (
+      distance(w, this.car) <= 4.8 && (this.deck === undefined || this.deck - this.streets.surface(w.x, w.z) < 0.75)
+    )
+  }
   get returnToCar() {
     return this.walking && !!this.destination && !this.path
   }
@@ -315,6 +325,7 @@ export class Session {
     this.golf = undefined
     this.job = this.trial = this.trip = this.destination = this.target = undefined
     this.arrival = undefined
+    this.deck = undefined
     this.walking = this.started = false
     this.screen = 'start'
     this.car.place({ x: -1180, z: 1850, yaw: -0.07 })
@@ -364,7 +375,6 @@ export class Session {
   }
 
   private planWalk() {
-    this.nextStep = 1
     this.repath = 1.4
     this.lastPlan = { x: this.walker.x, z: this.walker.z }
     this.path = this.destination
@@ -373,11 +383,16 @@ export class Session {
           this.walker,
           this.car,
           this.destination,
-          this.target === undefined ? 3 : spots[this.target].radius,
+          this.target === undefined ? (this.destination.parking ? 4.25 : 3) : spots[this.target].radius,
           this.beachPath,
-          { crossing: this.crossing, deck: this.deck },
+          { crossing: this.crossing, overpass: this.overpass, deck: this.deck },
         )
       : undefined
+    // Only the current leg changes as the player walks. The straight-line
+    // lengths of the later legs are fixed until the route is replaced.
+    this.metresAfterTurn = 0
+    if (this.path)
+      for (let i = 2; i < this.path.length; i++) this.metresAfterTurn += distance(this.path[i - 1], this.path[i])
   }
 
   private walkingDirections() {
@@ -388,8 +403,10 @@ export class Session {
     // An unnamed pin on the footbridge is above the road below it.
     if (
       this.target === undefined &&
-      distance(w, goal) <= 3 &&
-      (goal.name || this.deck !== undefined || this.crossing.deck(goal) === undefined)
+      (goal.parking ? this.carInReach : distance(w, goal) <= 3) &&
+      (goal.name ||
+        (this.deck !== undefined && (!path || path.length <= 2)) ||
+        (this.crossing.deck(goal) === undefined && this.overpass.deck(goal) === undefined))
     ) {
       this.destination = this.path = this.arrival = undefined
       this.say(tr('Destination reached', 'Has llegado'))
@@ -398,15 +415,26 @@ export class Session {
     if (!path || path.length < 2) {
       if (
         this.repath <= 0 &&
-        distance(w, goal) <= 320 &&
-        (!this.lastPlan || distance(w, this.lastPlan) > 12 || distance(this.lastPlan, goal) > 320)
+        (!this.lastPlan ||
+          distance(w, this.lastPlan) > 12 ||
+          (distance(w, goal) <= localRange && distance(this.lastPlan, goal) > localRange)) &&
+        walkInRange(w, goal)
       )
         this.planWalk()
       return
     }
-    let i = this.nextStep
-    while (i < path.length - 1 && distance(w, path[i]) < 1.65) i++
-    this.nextStep = i
+    let i = 1
+    while (
+      i < path.length - 1 &&
+      distance(w, path[i]) < (path[i].raised || overChopo(path[i].x, path[i].z) ? 0.48 : 1.65)
+    )
+      i++
+    // Retain only the current leg and what remains ahead. This keeps the map
+    // and the arrows from sending the player back through earlier turns.
+    if (i > 1) {
+      for (let j = 2; j <= i; j++) this.metresAfterTurn -= distance(path[j - 1], path[j])
+      this.path = path.slice(i - 1)
+    }
     if (this.repath > 0) return
     const a = path[i - 1],
       b = path[i],
@@ -429,6 +457,7 @@ export class Session {
 
   private recalculate() {
     this.path = undefined
+    if (!this.walking && this.destination?.parking) this.destination = undefined
     if (this.walking) {
       this.trip = undefined
       this.planWalk()
@@ -442,7 +471,6 @@ export class Session {
     // endpoint the shortest legal drive can be a loop of several blocks.
     this.trip = undefined
     if (this.parkedNearApproach()) {
-      this.nextStep = 1
       return
     }
     this.arrival = undefined
@@ -452,7 +480,6 @@ export class Session {
       const at = this.streets.nearest(goal.x, goal.z, false, true)
       if (at && distance(this.car, at) < 21 && !this.reachedPin(at)) {
         this.arrival = { at }
-        this.nextStep = 1
         return
       }
     }
@@ -569,6 +596,7 @@ export class Session {
   rescue() {
     if (this.walking) {
       this.walking = false
+      this.deck = undefined
       this.relocation++
       this.recalculate()
       this.say(tr('Back at the car', 'De vuelta al coche'))
@@ -610,7 +638,7 @@ export class Session {
     const p = this.car,
       w = this.walker
     if (this.walking) {
-      if (distance(w, p) > 4.8) {
+      if (!this.carInReach) {
         this.say(
           tr('Car out of reach', 'El coche está lejos'),
           tr('Use reset to return to the car', 'Usa Reiniciar para volver al coche'),
@@ -619,6 +647,7 @@ export class Session {
       }
       if (this.returnToCar || this.message?.text === tr('On foot', 'A pie')) this.message = undefined
       this.walking = false
+      this.deck = undefined
       this.recalculate()
     } else {
       if (Math.abs(p.speed) > 3) {
@@ -678,7 +707,8 @@ export class Session {
     w.steps += Math.abs(w.speed) * dt * 3.07
     w.x -= Math.sin(w.yaw) * w.speed * dt
     w.z -= Math.cos(w.yaw) * w.speed * dt
-    this.deck = this.crossing.step(prior, w, this.deck ?? this.streets.surface(prior.x, prior.z))
+    const floor = this.deck ?? this.streets.surface(prior.x, prior.z)
+    this.deck = this.overpass.step(prior, w, floor) ?? this.crossing.step(prior, w, floor)
     if (this.deck !== undefined) return
     for (let pass = 0; pass < 3; pass++) {
       const hit = this.physics.test(w.x, w.z, 0.31)
@@ -766,7 +796,6 @@ export class Session {
         if (this.reachedPin(at) && !this.reachedPin(this.car)) return
         this.trip = undefined
         if (this.target === 0) {
-          this.nextStep = 1
           this.say(
             tr('Beach access', 'Acceso a la playa'),
             tr('Stop and step out to follow the track', 'Para y baja del coche para seguir el sendero'),
@@ -926,11 +955,8 @@ export class Session {
     if (!this.trial && !this.trip && this.destination) {
       const p = this.focus,
         path = this.trail,
-        d = path?.[this.nextStep] ?? this.destination
-      let remaining = distance(p, d)
-      if (this.walking && path) {
-        for (let i = this.nextStep + 1; i < path.length; i++) remaining += distance(path[i - 1], path[i])
-      }
+        d = path?.[1] ?? this.destination
+      const remaining = distance(p, d) + (this.walking && path ? Math.max(0, this.metresAfterTurn) : 0)
       return {
         text: this.destination.name || tr('Map pin', 'Punto del mapa'),
         metres: remaining,

@@ -1,7 +1,6 @@
 import { TAU } from '../math.ts'
 import { registerDeck } from '../walker/decks.ts'
 import type { Model, Site } from './model.ts'
-import type { V } from '../world/batch.ts'
 
 const shell = 0xf2eee2,
   steel = 0xa2afad,
@@ -60,8 +59,9 @@ function boards(m: Model, s: Site, w: number, start: number, end: number, stone 
   }
 }
 
-// Marbella's 2024 mirador renewal retained pale marble landings. The
-// spring 2026 sand walkways widened to 3 m at the principal accesses.
+// Marbella's 2024 mirador renewal retained pale marble landings.
+// The 1.5 m half-width models the 2026 programme's 3 m timber walkways.
+// The council notice does not identify individual entrances.
 export function access(s: Site, length: number, ramp: boolean) {
   s.draw((m) => {
     if (ramp) boards(m, s, 1.75, -1.76, 5.6, true)
@@ -147,19 +147,6 @@ function lifebuoy(s: Site, m: Model) {
   }
 }
 
-function pennant(s: Site, m: Model) {
-  m.cylinder(...s.at(1, -0.12, -0.91), 0.044, 0.026, 6.55, 7, steel)
-  const fold = (i: number, h: number): V =>
-    s.at(
-      1 + i * 0.159,
-      6.34 + h - 0.016 * i + 0.07 * Math.sin(i * 0.78),
-      -0.91 + i * 0.075 + 0.12 * Math.sin(i * 1.56),
-    )
-  for (let i = 0; i < 8; i++) {
-    m.panel('canvas', fold(i, -0.809), fold(i + 1, -0.809), fold(i + 1, 0), fold(i, 0), 0x198759, 0.77)
-  }
-}
-
 export function rescue(s: Site) {
   for (const x of [-0.99, 0.99]) for (const z of [-1.02, 1.02]) s.hit(x, z, 0.17)
   for (const x of [-0.448, 0.448]) s.hit(x, -1.834, 0.12)
@@ -210,7 +197,8 @@ export function rescue(s: Site) {
         const t = i / 10
         s.box(m, 0, 0.126 + t * 2.16, -1.91 + t * 0.87, 0.848, 0.07, 0.145, 0xc1a588, true)
       }
-      pennant(s, m)
+      // Winter scene. Leave the mast bare at all three rescue points.
+      m.cylinder(...s.at(1, -0.12, -0.91), 0.044, 0.026, 6.55, 7, steel)
     },
     (m) => {
       s.box(m, 0, 2.829, -0.14, 1.602, 0.121, 0.394, 0xb6a186, true)

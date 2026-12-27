@@ -71,6 +71,7 @@ export class GameApp {
         }
       },
       () => ui.focusTolerance,
+      () => this.game.active && this.game.walking,
     )
     canvas.addEventListener('click', () => {
       if (!this.interrupted) ui.reveal()

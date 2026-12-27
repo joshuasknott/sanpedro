@@ -183,10 +183,16 @@ export function plantings(streets: Streets) {
     const height = scale * (0.87 + vary() * (kind === 'fan' ? 0.42 : 0.29))
     const yaw = vary() * TAU,
       tone = vary()
+    // The north ramp now passes at head height under an orange tree.
+    // Move its crown and trunk two metres onto the verge, leaving the
+    // original spacing reservation intact for subsequent street trees.
+    const byRamp = kind === 'orange' && Math.hypot(x + 1436.477, z - 708.165) < 0.1
+    const px = byRamp ? -1437.201 : x,
+      pz = byRamp ? 706.301 : z
     // Keep the same spacing and random sequence on the rest of the route.
     if (!puebloClearance(x, z, (shrub ? 1.4 * width : radius) + 0.55)) {
-      plants.push({ x, z, kind, width, height, yaw, tone })
-      if (!shrub) solids.push({ x, z, r: trunks[kind] * width })
+      plants.push({ x: px, z: pz, kind, width, height, yaw, tone })
+      if (!shrub) solids.push({ x: px, z: pz, r: trunks[kind] * width })
     }
     reserve(x, z, radius, trunks[kind] * width * 1.45)
     return true

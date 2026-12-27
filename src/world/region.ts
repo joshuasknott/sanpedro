@@ -26,8 +26,17 @@ export function installDistanceFade() {
         float fogFactor=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);
       #else
         float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);
-        if (vFogDepth > .66*fogFar) {
-          float t=smoothstep(.66,.99,vFogDepth/fogFar);
+        // Sparse leaf cards lose their silhouette to screen-door fading.
+        // Send them into haze first and dissolve only at the edge of a cell.
+        #ifdef DISTANT_CROWNS
+          float dissolve = .94;
+          fogFactor += 1.45 * smoothstep(.64,.98,vFogDepth/fogFar);
+        #else
+          float dissolve = .89;
+          fogFactor += 1.24 * smoothstep(.64,.99,vFogDepth/fogFar);
+        #endif
+        if (vFogDepth > dissolve*fogFar) {
+          float t=smoothstep(dissolve,.99,vFogDepth/fogFar);
           float scatter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
           if (t>=scatter) discard;
         }

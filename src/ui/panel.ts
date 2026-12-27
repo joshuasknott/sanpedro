@@ -65,7 +65,10 @@ export class Interface {
       if (!el || el.hasAttribute('disabled')) return
       // In-place controls must remain the target of the next Enter or
       // gamepad press. Falling back to the primary map action ends a race.
-      if (this.game.screen === 'garage' || ['share', 'enlarge', 'reduce', 'all'].includes(el.dataset.act!))
+      if (
+        this.game.screen === 'garage' ||
+        ['share', 'enlarge', 'reduce', 'all', 'locate'].includes(el.dataset.act!)
+      )
         el.focus({ preventScroll: true })
       else el.blur()
       this.handle(el.dataset.act!)
@@ -128,6 +131,9 @@ export class Interface {
     const lens = this.view.lens
     if (lens?.focus && (s !== 'photo' || !lens.supported)) lens.focus = undefined
     if (change) {
+      // A map or pause can open and close between two input polls. Keep the
+      // run toggle in step with the visible controls even on a slow frame.
+      if (this.last && g.walking && (g.active || this.last === 'drive')) this.flushInput()
       this.hidden = false
       this.last = s
       this.card = undefined
@@ -462,6 +468,19 @@ export class Interface {
       case 'aerial':
         this.map.viewport.aerial = !this.map.viewport.aerial
         break
+      case 'parked':
+        if (!g.walking) return
+        this.pin = g.parkedPin
+        this.map.viewport.center(this.pin)
+        break
+      case 'locate': {
+        const v = this.map.viewport
+        v.center(g.focus)
+        // Aim for a metre per pixel even on short screens. Keep a closer zoom.
+        v.transform(Math.max(1, 6 / v.zoom, 1 / v.scale))
+        this.displayMap()
+        return
+      }
       case 'enlarge':
       case 'reduce':
       case 'all':
@@ -494,6 +513,7 @@ export class Interface {
       case 'language':
         setLanguage(language === 'en' ? 'es' : 'en', true)
         this.hud.refreshLanguage()
+        if (g.destination?.parking) g.destination = g.parkedPin
         this.root.querySelector('#credit a:last-child')!.textContent =
           'IGN · Overture · ' + tr('Credits', 'Créditos')
         this.view.renderer.domElement.setAttribute(

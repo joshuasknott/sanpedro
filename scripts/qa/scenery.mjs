@@ -16,6 +16,8 @@ try {
     const g = world.game
     const { beachTrip } = await import('/scripts/qa/first-trip.ts')
     console.log('Calle 8 to the sea and back to the car', JSON.stringify(beachTrip(g)))
+    const { bajaWalk } = await import('/scripts/qa/baja-walk.ts')
+    console.log('Coastal walks and A-7 overpass', JSON.stringify(bajaWalk(g)))
     const report = []
     const bad = []
     for (const [i, r] of g.races.entries()) {

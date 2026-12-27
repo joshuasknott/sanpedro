@@ -369,7 +369,9 @@ export class WorldView {
       this.traffic.reset(x, z)
       this.auto.reset()
     }
-    this.traffic.update(x, z, clamp(motion, 0, 0.25), range, evening || this.sky.wet, detail, now, !!g.trial)
+    const clearance = g.walking && g.deck !== undefined ? g.deck - g.streets.surface(x, z) : 0
+    const dt = clamp(motion, 0, 0.25)
+    this.traffic.update(x, z, dt, range, evening || this.sky.wet, detail, now, !!g.trial, clearance)
     // Three filters environment probes into a half-float render target.
     this.sky.update(
       this.camera,

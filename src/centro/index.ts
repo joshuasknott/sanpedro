@@ -4,6 +4,7 @@ import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial } from '../world/batch.ts'
 import type { V } from '../world/batch.ts'
 import { shopSheet, paints } from './atlas.ts'
+import { overpass } from './overpass.ts'
 
 // Clockwise town rings, keyed by their first surveyed vertex, independent of
 // ordering and filtering of other buildings. Indices are edges from that point.
@@ -387,6 +388,8 @@ export function createCentro(assets: Assets) {
     tile = colorMaterial(print.map!)
   print.emissiveMap = print.map
   print.emissive.setHex(0xffdaaa)
+  const bridge = overpass(assets.streets.surface, plain)
+  root.add(bridge.root)
   const solids: { x: number; z: number; r: number }[] = []
   const zones = [false, true].map((west) => {
     const group = new THREE.Group()
@@ -405,6 +408,9 @@ export function createCentro(assets: Assets) {
     solids,
     update(x: number, z: number, _time: number, range: number, evening = false, detail = 100) {
       print.emissiveIntensity = evening ? 0.37 : 0.065
+      const d = Math.hypot(x + 1409, z - 715) - 55
+      bridge.root.visible = d < range
+      bridge.close.visible = d < detail + 30
       for (const zone of zones) {
         const d = Math.hypot(x - zone.x, z - zone.z) - 100
         zone.group.visible = d < range

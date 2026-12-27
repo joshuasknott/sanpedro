@@ -30,6 +30,14 @@ Puedes cambiar entre español e inglés en **Ajustes → Idioma**. En ambos trá
 
 *Capturas del juego. Datos cartográficos © [colaboradores de OpenStreetMap](https://www.openstreetmap.org/copyright) y Overture Maps. Obra derivada de PNOA, MDT05 y MDT25 (26-12-2026) y BTN 2024, CC BY 4.0 [ign.es](https://www.ign.es/) y [scne.es](https://www.scne.es/). [Créditos completos](CREDITS.md).*
 
+## De la calle 8 a la playa a pie
+
+En **Paseo libre**, pulsa **E** antes de arrancar. Sigue las flechas turquesas durante unos 1,1 km por Guadalmina Baja hasta el mar. Mantén pulsado **Mayús** o **RB** para correr. En una pantalla táctil, mantén pisado el pedal naranja y toca el rayo para alternar entre andar y correr.
+
+Pulsa **M** y elige **Mi ubicación** para ver el siguiente giro. Puedes marcar un punto en la arena, cruzar la A-7 por la pasarela que lleva al centro comercial o buscar las doce postales a pie. Para volver, selecciona la **P** azul o **Coche aparcado** y pulsa **Marcar ruta**. Pulsa **E** junto al Riviera para subir. Si tienes prisa, **R** te devuelve al coche al instante.
+
+Las rutas largas siguen una red de aceras y senderos. Fuera de ella, el juego busca rutas cortas y te sugiere volver al coche si no encuentra un camino.
+
 ## Reta a un amigo
 
 Termina una **Contrarreloj**, pulsa **Copiar enlace del reto** y comparte el enlace. Al abrirlo, tu amigo verá el **Tiempo a batir** y podrá pulsar **Empezar reto**. El fantasma sigue una trazada grabada y ajusta el ritmo para pasar por cada control en el mismo instante que tú. Si tu amigo mejora la marca, puede enviarte su propio enlace.
@@ -102,6 +110,7 @@ Para crear una copia en un solo archivo, ejecuta `npm run build:offline`. Se gua
 | `npm run test:drive` | Las seis contrarrelojes con un piloto automático |
 | `npm run test:deliveries` | Las tres rutas de reparto y sus paradas |
 | `npm run test:scenery` | Primera ruta hasta la playa, tramo a pie, lanzamiento de piedras, rivales, colisiones y las 12 postales |
+| `npm run test:walks` | Ida y vuelta a pie a cada destino de Guadalmina Baja desde cuatro puntos, con obstáculos y sin tráfico en movimiento |
 | `npm run test:interface` | Cambio de idioma, navegación y botones en distintos tamaños de pantalla sin WebGL |
 | `npm run test:play` | Interfaz, conducción, mando emulado, exportación de fotos y modos de juego |
 | `npm run test:play -- touch` | Controles táctiles en horizontal y vertical |

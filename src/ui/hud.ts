@@ -1,4 +1,5 @@
 import { clamp, distance, turn } from '../math.ts'
+import { walkingTurn } from '../game/paths/turns.ts'
 import { deliveryRadius } from '../game/courier.ts'
 import { formatTime, metres } from '../game/events.ts'
 import { spotNote } from '../game/labels.ts'
@@ -30,13 +31,15 @@ const labels = {
   pause: () => tr('Pause', 'Pausa') + ' (Esc)',
   mapButton: () => tr('Open map', 'Abrir mapa'),
   walk: () => tr('Get out or get in', 'Bajar o subir al coche'),
-  reset: () => tr('Reset', 'Recolocar'),
+  reset: (walking = false) =>
+    walking ? tr('Return to car', 'Volver al coche') : tr('Return to road', 'Volver a la carretera'),
   KeyA: () => tr('Steer left', 'Girar a la izquierda'),
   KeyD: () => tr('Steer right', 'Girar a la derecha'),
   Space: () => tr('Handbrake', 'Freno de mano'),
-  ShiftLeft: () => tr('Boost or run', 'Turbo o correr'),
-  KeyS: () => tr('Brake or reverse', 'Frenar o dar marcha atrás'),
-  KeyW: () => tr('Accelerate', 'Acelerar'),
+  ShiftLeft: (walking = false) => (walking ? tr('Run', 'Correr') : tr('Boost', 'Turbo')),
+  KeyS: (walking = false) =>
+    walking ? tr('Move back', 'Retroceder') : tr('Brake or reverse', 'Frenar o dar marcha atrás'),
+  KeyW: (walking = false) => (walking ? tr('Move forward', 'Avanzar') : tr('Accelerate', 'Acelerar')),
 }
 const hudTool = (id: keyof typeof labels, shape: Icon) => tool(id, shape, labels[id]())
 const touch = (key: keyof typeof labels, shape: Icon) =>
@@ -99,6 +102,7 @@ export class Hud {
   private controls = ''
   private manual = ''
   private boostHint = ''
+  private walkHint = ''
   private points!: Intl.NumberFormat
   private lastRoad = ''
   private curve = ''
@@ -121,17 +125,24 @@ export class Hud {
     ).join('')
     this.refreshLanguage()
   }
-  refreshLanguage() {
+  private refreshLabels() {
     // Keep the original buttons and their pointer handlers when switching languages.
     for (const button of this.root.querySelectorAll('button')) {
       const key = button.id || button.dataset.key || button.dataset.act
       if (!key || !(key in labels)) continue
-      const label = labels[key as keyof typeof labels]()
+      const label = labels[key as keyof typeof labels](this.game.walking)
       button.setAttribute('aria-label', label)
       if (button.hasAttribute('title')) button.title = label
     }
+  }
+  refreshLanguage() {
+    this.refreshLabels()
     this.points = new Intl.NumberFormat(locale())
     this.boostHint = tr('Hold ', 'Mantén ') + icon('bolt', 14) + tr(' to boost', ' para usar el turbo')
+    this.walkHint =
+      tr('Hold pedal · Tap ', 'Mantén el pedal · Toca ') +
+      icon('bolt', 14) +
+      tr(' to walk/run', ' para andar/correr')
     this.controls = tr(
       '<kbd>WASD</kbd> Drive &nbsp; <kbd>Shift</kbd> Boost &nbsp; <kbd>C</kbd> Camera &nbsp; <kbd>E</kbd> Get out',
       '<kbd>WASD</kbd> Conducir &nbsp; <kbd>Shift</kbd> Turbo &nbsp; <kbd>C</kbd> Cámara &nbsp; <kbd>E</kbd> Bajar',
@@ -160,7 +171,10 @@ export class Hud {
       trial = g.trial,
       p = g.focus
     const touchMode = !pad && matchMedia('(pointer:coarse)').matches
-    this.root.classList.toggle('onFoot', g.walking)
+    if (this.root.classList.contains('onFoot') !== g.walking) {
+      this.root.classList.toggle('onFoot', g.walking)
+      this.refreshLabels()
+    }
     this.root.classList.toggle('inTrial', !!trial)
     this.root.classList.toggle('surge', c.boosting)
     // Throttle movement only. The first frame after travel or a route
@@ -204,6 +218,7 @@ export class Hud {
         const goal = trial?.route.at(trial.next) ?? wrong!
         angle = turn(Math.atan2(p.x - goal.x, p.z - goal.z) - p.yaw)
       }
+      const bend = g.walking && g.trail ? walkingTurn(g.walker, g.trail) : undefined
       const circle = !!instr.circle && !missed && !wrong
       const variation = circle ? 'round' : 'line'
       if (this.curve !== variation) {
@@ -217,7 +232,9 @@ export class Hud {
           ? tr('Return to checkpoint', 'Vuelve al control')
           : wrong
             ? tr('When safe', 'Cuando sea seguro')
-            : instr.text,
+            : bend
+              ? (bend.left ? tr('Left in ', 'Izq. en ') : tr('Right in ', 'Dcha. en ')) + metres(bend.metres)
+              : instr.text,
       )
       const exit = circle && instr.exiting ? tr('Exit ', 'Salida ') : ''
       this.text(
@@ -279,7 +296,22 @@ export class Hud {
     if (!g.walking && !trial && Math.abs(c.speed) > 0.2) this.tutorial += dt
     let hint = ''
     const entryKey = pad ? 'X' : 'E'
-    if (job)
+    if (g.walking) {
+      const walkingControls = pad
+        ? tr('RT Walk · Left stick Turn · Hold RB to run', 'RT Andar · Stick izq. Girar · Mantén RB para correr')
+        : touchMode
+          ? this.walkHint
+          : this.manual
+      if (msg?.text === tr('On foot', 'A pie')) hint = walkingControls
+      else if (g.target !== undefined && g.trail?.length) hint = spotNote(g.target)
+      else if (g.carInReach) hint = '<kbd>' + entryKey + '</kbd> ' + tr('Get in', 'Subir al coche')
+      else if (g.returnToCar || (!g.destination && (pad || touchMode)))
+        hint = touchMode
+          ? tr('Tap ', 'Toca ') + icon('reset', 14) + tr(' to return to the car', ' para volver al coche')
+          : (pad ? tr('Press LS', 'Pulsa LS') : 'R') + tr(' · Return to the car', ' · Volver al coche')
+      else if (g.target !== undefined) hint = spotNote(g.target)
+      else hint = walkingControls
+    } else if (job)
       hint = arriving
         ? ''
         : tr('Drop ', 'Entrega ') +
@@ -289,28 +321,10 @@ export class Hud {
           ' &nbsp; · &nbsp; ' +
           this.points.format(job.score) +
           ' pts'
-    else if (g.walking && msg?.text === tr('On foot', 'A pie'))
-      hint = pad
-        ? tr('RT Walk · Left stick Turn · Right stick Look', 'RT Andar · Stick izq. Girar · Der. Mirar')
-        : touchMode
-          ? tr('Orange pedal to walk · Drag to look', 'Pedal naranja para andar · Arrastra para mirar')
-          : this.manual
-    else if (g.walking && g.target !== undefined && g.trail?.length) hint = spotNote(g.target)
-    else if (g.walking && distance(g.car, g.walker) < 4.8)
-      hint = '<kbd>' + entryKey + '</kbd> ' + tr('Get in', 'Subir al coche')
-    else if (g.nearBeach && !g.walking)
+    else if (g.nearBeach)
       hint = '<kbd>' + entryKey + '</kbd> ' + tr('Get out · Walk to the beach', 'Bajar · Ve a pie a la playa')
     else if (g.walkToPin)
       hint = '<kbd>' + entryKey + '</kbd> ' + tr('Get out · Walk to the marker', 'Bajar · Ve a pie a la marca')
-    else if (g.returnToCar || (g.walking && !g.destination && (pad || touchMode)))
-      hint = touchMode
-        ? tr('Tap reset to return to the car', 'Toca Recolocar para volver al coche')
-        : (pad ? tr('Press LS', 'Pulsa LS') : 'R') + tr(' · Return to the car', ' · Volver al coche')
-    else if (g.walking && g.target !== undefined) hint = spotNote(g.target)
-    else if (!touchMode && !trial && g.walking)
-      hint = pad
-        ? tr('RT / LT Walk · Right stick Look · LS Return', 'RT / LT Andar · Stick der. Mirar · LS Volver')
-        : this.manual
     else if (trial?.challenge && trial.time < 2)
       hint = tr('Time to beat · ', 'Tiempo a batir · ') + formatTime(trial.challenge.time)
     else if (trial && trial.time < 0.8)

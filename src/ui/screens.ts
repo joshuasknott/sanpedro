@@ -254,6 +254,7 @@ function map(g: Session, pin?: MapPin) {
     : label
   const custom = tr('Custom route', 'Ruta personalizada')
   const wholeMap = tr('Show the whole map', 'Ver el mapa completo')
+  const locate = tr('My location', 'Mi ubicación')
   const found = g.save.found.has(index)
   const title = pin?.name
     ? `<p class="eyebrow">${escapeText(pin.area ?? custom)}</p><h2 class="streetName">${escapeText(pin.name)}</h2>`
@@ -264,13 +265,14 @@ function map(g: Session, pin?: MapPin) {
   const detail =
     !pin && found
       ? `<button data-act="album" class="openAlbum">${icon('album', 17)}${tr('View postcard', 'Ver postal')}</button>`
-      : `<p class="description">${pin ? tr('Follow the route to this point.', 'Sigue la ruta hasta este punto.') : spotNote(index)}</p>`
+      : `<p class="description">${pin?.parking ? tr('Walk back to the Riviera.', 'Vuelve a pie al Riviera.') : pin ? tr('Follow the route to this point.', 'Sigue la ruta hasta este punto.') : spotNote(index)}</p>`
   return `<section class="panel mapPane">
     <div class="panelHead">${back()}<span class="crumb">${tr('Explore', 'Mapa')}</span>${streetSearch()}<div class="crumbEnd">${collection}</div></div>
     <div class="split"><div class="locationList">
-      <div class="mapFrame"><canvas data-atlas role="img" aria-label="${tr('Map of San Pedro and Guadalmina. Tap a road to set a destination.', 'Mapa de San Pedro y Guadalmina. Toca una calle para elegir tu destino.')}"></canvas>
+      <div class="mapFrame"><canvas data-atlas role="img" aria-label="${g.walking ? tr('Tap to mark a walking destination or choose P to find the car.', 'Toca un destino para ir a pie o pulsa P para buscar el coche.') : tr('Map of San Pedro and Guadalmina. Tap a road to set a destination.', 'Mapa de San Pedro y Guadalmina. Toca una calle para elegir tu destino.')}"></canvas>
         <div class="atlasTools"><button data-act="aerial">${tr('Aerial', 'Vista aérea')}</button>
-        <button data-act="all" aria-label="${wholeMap}" title="${wholeMap}">${icon('full', 15)}</button></div>
+        <button data-act="all" aria-label="${wholeMap}" title="${wholeMap}">${icon('full', 15)}</button>
+        ${g.started ? `<button type="button" data-act="locate" aria-label="${locate}" title="${locate}">${icon('locate', 19)}</button>` : ''}</div>
         <div class="atlasScale"><button data-act="enlarge" aria-label="${tr('Zoom in', 'Acercar')}">+</button><button data-act="reduce" aria-label="${tr('Zoom out', 'Alejar')}">−</button></div>
         <div class="north">${icon('marker', 14)} N</div>
       </div>
@@ -279,7 +281,7 @@ function map(g: Session, pin?: MapPin) {
       <div class="mapChoose">${button('navigate', 'arrow', tr('Set route', 'Marcar ruta'), true)}${!pin ? button('travel', 'pin', tr('Travel here', 'Viajar aquí')) : ''}</div>
       </div>
     </div>
-    <nav class="locations" aria-label="${tr('Locations', 'Lugares')}">${spots
+    <nav class="locations" aria-label="${tr('Locations', 'Lugares')}">${g.walking ? `<button data-act="parked" class="spot ${pin?.parking ? 'selected' : ''}"><b>P</b><span>${g.parkedPin.name}</span></button>` : ''}${spots
       .map(
         (spot, i) => `
       <button data-act="spot-${i}" class="spot ${!pin && i === index ? 'selected' : ''}"><b>${i + 1}</b>
@@ -362,7 +364,7 @@ function controls() {
     [tr('Look behind', 'Mirar atrás'), 'Q', tr('Press RS', 'Pulsar RS')],
     [tr('Horn', 'Claxon'), 'H', 'LB'],
     [tr('Skim stones at the beach', 'Rebotar piedras en la playa'), 'K', 'LB'],
-    [tr('Return to road', 'Volver a la carretera'), 'R', tr('Press LS', 'Pulsar LS')],
+    [tr('Return to car or road', 'Volver al coche o la carretera'), 'R', tr('Press LS', 'Pulsar LS')],
     [tr('Explore map', 'Mapa'), 'M', tr('View', 'Vista')],
     [tr('Pause', 'Pausa'), 'Esc', tr('Menu', 'Menú')],
     [tr('Race events', 'Carreras'), 'G', tr('Menu → Events', 'Menú → Carreras')],
@@ -378,6 +380,7 @@ function controls() {
     <div class="grid">${rows.map(([text, k, pad]) => `<div class="keyrow"><span>${text}</span><kbd>${k}</kbd><small>${pad}</small></div>`).join('')}</div>
     <p class="annotation">${tr('D-pad to move between menu items · A to select · B to go back.', 'Muévete con la cruceta · A para elegir · B para volver.')}</p>
     <p class="annotation">${tr('On touch screens, steer with the arrows and drag to look. Hold the brake at a stop to reverse.', 'En pantalla táctil, gira con las flechas y arrastra para mirar. Con el coche parado, mantén el freno para dar marcha atrás.')}</p>
+    <p class="annotation">${tr('On foot, hold the orange pedal to move. Tap the bolt to switch between walking and running. In the car, hold it to boost.', 'A pie, mantén pulsado el pedal naranja para avanzar. Toca el rayo para alternar entre andar y correr. En el coche, mantenlo pulsado para usar el turbo.')}</p>
     <p class="annotation">${tr('Chain handbrake slides to recharge boost. Cross the flags in order to set a time.', 'Encadena derrapes con el freno de mano para recargar el turbo. Pasa por los controles en orden para marcar un tiempo.')}</p>
     </section>`
 }

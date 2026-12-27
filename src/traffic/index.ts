@@ -30,13 +30,14 @@ export function createTraffic({ streets }: Assets) {
     detail: number,
     now?: number,
     closed = false,
+    clearance = 0,
   ) {
     const elapsed = clamp(dt, 0, 0.25)
     time = now ?? time + elapsed
     distance = range
     quality = detail
     dusk = evening
-    if (!closed) traffic.update(x, z, elapsed, time)
+    if (!closed) traffic.update(x, z, elapsed, time, clearance)
     else traffic.moving.length = 0
     view.update(x, z, closed ? [] : traffic.drivers, range, detail, evening, time)
   }

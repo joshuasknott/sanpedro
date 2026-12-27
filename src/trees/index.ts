@@ -156,6 +156,7 @@ function breeze(source: THREE.MeshLambertMaterial) {
 
 function distantMaterial(source: THREE.MeshLambertMaterial) {
   const material = source.clone()
+  material.defines = { ...material.defines, DISTANT_CROWNS: 1 }
   material.onBeforeCompile = (shader) => {
     const varyings = 'varying vec2 overheadUv; varying float overheadAmount;\n'
     shader.vertexShader =

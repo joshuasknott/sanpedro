@@ -779,6 +779,7 @@ h2 {
   grid-template-columns: 1fr 29%;
 }
 .locationList .mapFrame {
+  container-type: inline-size;
   min-height: 190px;
   flex-basis: 46vh;
 }
@@ -805,6 +806,11 @@ h2 {
   flex: none;
   aspect-ratio: 1;
   border-radius: 50%;
+}
+.spot[data-act='parked']:not(.selected) b {
+  border-radius: 5px;
+  background: #1354ad;
+  border: 1px solid #fff;
 }
 .spot.selected b {
   background: var(--hot);
@@ -1571,6 +1577,14 @@ kbd {
 .atlasTools button:hover,
 .atlasScale button:hover {
   background: #38505f;
+}
+@container (max-width: 245px) {
+  .atlasTools button:first-child {
+    padding-inline: 6px;
+  }
+  .north {
+    display: none;
+  }
 }
 @media (max-height: 485px) {
   .atlasTools,

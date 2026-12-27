@@ -346,6 +346,12 @@
 .pad button[data-key='ShiftLeft'] {
   color: var(--mint);
 }
+.onFoot .pad button[data-key='ShiftLeft'][aria-pressed='true'] {
+  color: #101a24;
+  background: var(--mint);
+  border-color: white;
+  box-shadow: 0 0 0 2px #101a24cc;
+}
 .pad button[data-key='Space'] svg {
   display: none;
 }

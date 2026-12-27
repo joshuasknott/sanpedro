@@ -40,6 +40,7 @@ const modes = [
   'result',
   'job',
   'walk',
+  'walk-map',
   'album',
   'beach',
   'skim',
@@ -101,6 +102,7 @@ async function prepare() {
     },
     empty,
     () => ui.focusTolerance,
+    () => g.active && g.walking,
   )
   window.qa = {
     orbit,
@@ -149,6 +151,17 @@ function exerciseAtlas() {
   ui.handle('back')
   qa.g.save.found.delete(1)
   ui.command('map')
+  qa.g.exitOrEnter()
+  ui.command('map')
+  ui.handle('locate')
+  const canvas = document.querySelector('[data-atlas]')
+  const box = canvas.getBoundingClientRect()
+  const [x, y] = map.parkedAt
+  const point = map.pick(canvas, { clientX: box.left + x, clientY: box.top + y })?.point
+  if (!point?.parking || point.x !== qa.g.car.x || point.z !== qa.g.car.z)
+    throw Error('The offset P must select the real position of the car')
+  ui.command('map')
+  qa.g.exitOrEnter()
   // Leave the canvases in place for the remaining layout checks.
   map.draw = map.mini = () => {}
   return { bytes, flushed, retained, rebuilt, released }
@@ -404,6 +417,64 @@ async function exerciseBeach(page, mobile) {
   assert.ok(await page.evaluate(() => qa.g.screen === 'drive' && !qa.g.walking))
 }
 
+async function exerciseLocation(page, mobile) {
+  await page.evaluate(() => {
+    const { g, ui, searchPlaces } = qa
+    g.title()
+    g.roam()
+    g.exitOrEnter()
+    g.navigate(undefined, searchPlaces(g.streets, 'Pueblo de Guadalmina')[0])
+    ui.show()
+    ui.command('map')
+    ui.map.viewport.zoom = 9
+    ui.map.viewport.scale = 1.4
+    ui.map.viewport.center(g.destination)
+  })
+  const locate = page.locator('[data-act=locate]')
+  if (mobile) await locate.tap()
+  else await locate.click()
+  assert.ok(
+    await page.evaluate(() => {
+      const { g, ui } = qa
+      const v = ui.map.viewport
+      return (
+        v.x === g.walker.x &&
+        v.z === g.walker.z &&
+        v.zoom === 9 &&
+        ui.pin?.name === 'Pueblo de Guadalmina' &&
+        ui.pin === g.destination &&
+        g.trail?.length > 3
+      )
+    }),
+    'Recentering must preserve the selected pin, zoom and walking route',
+  )
+  const parked = page.locator('[data-act=parked]')
+  if (mobile) await parked.tap()
+  else await parked.click()
+  assert.ok(
+    await page.evaluate(() => {
+      const { g, ui } = qa
+      return (
+        ui.pin?.parking &&
+        ui.pin.x === g.car.x &&
+        ui.pin.z === g.car.z &&
+        g.destination?.name === 'Pueblo de Guadalmina' &&
+        document.querySelector('[data-act=parked].selected') &&
+        document.querySelector('.mapInfo .streetName')?.textContent === g.parkedPin.name
+      )
+    }),
+    'Previewing the car must leave the active route intact',
+  )
+  const confirm = page.locator('[data-act=navigate]')
+  if (mobile) await confirm.tap()
+  else await confirm.click()
+  assert.ok(await page.evaluate(() => qa.g.active && qa.g.destination?.parking))
+  await page.evaluate(() => {
+    qa.g.rescue()
+    qa.ui.show()
+  })
+}
+
 async function exercisePostcard(page, mobile) {
   const url = '**/postcards/5.webp*'
   let requests = 0
@@ -465,6 +536,13 @@ function display([mode, lang]) {
     g.navigate(undefined, searchPlaces(g.streets, 'hotel')[0])
     g.open('map')
     ui.pin = g.destination
+  }
+  if (mode === 'walk-map') {
+    g.roam()
+    g.exitOrEnter()
+    g.open('map')
+    ui.show()
+    ui.handle('parked')
   }
   if (mode === 'album') {
     g.save.found = new Set([0, 1, 2, 5, 6, 8])
@@ -594,6 +672,7 @@ for (const mobile of [true, false]) {
     await exercise(page)
     await exerciseBeach(page, mobile)
     await exercisePostcard(page, mobile)
+    await exerciseLocation(page, mobile)
     console.log(
       'Passed input, focus, language, race, route, golf, stone skipping and postcard retry',
       mobile ? 'touch' : 'desktop',

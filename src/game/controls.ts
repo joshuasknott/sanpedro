@@ -64,6 +64,11 @@ type Touch = { id: number; key: string; start: number; end: number; sampled: boo
 export class Controls {
   private keys = new Set<string>()
   private touches: Touch[] = []
+  private walking: () => boolean
+  private onFoot = false
+  private bolt?: HTMLElement | null
+  private runPointer?: number
+  private touchRun = false
   private gamepad: boolean[] = []
   private menuConfirm = false
   private gamepadAllowed = true
@@ -90,10 +95,13 @@ export class Controls {
     look: (x: number, y: number) => void,
     zoom: (value: number) => void,
     tapThreshold: () => number = () => 0,
+    walking?: () => boolean,
   ) {
     this.command = command
     this.look = look
     this.gameLayer = gameLayer
+    this.walking = walking ?? (() => false)
+    if (walking) this.bolt = pad.querySelector('[data-key="ShiftLeft"]')
     window.addEventListener('keydown', (e) => {
       if (!this.enabled || e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.code
@@ -139,6 +147,11 @@ export class Controls {
       e.preventDefault()
       cell.setPointerCapture(e.pointerId)
       cell.classList.add('held')
+      this.syncWalking()
+      if (this.onFoot && cell === this.bolt && e.pointerType === 'touch') {
+        this.runPointer = e.pointerId
+        return
+      }
       if (this.touches.length >= 16) this.touches = this.touches.filter((t) => t.end === Infinity)
       this.touches.push({
         id: e.pointerId,
@@ -149,9 +162,12 @@ export class Controls {
       })
     })
     const release = (e: PointerEvent) => {
+      const runTap = this.runPointer === e.pointerId
+      if (runTap && e.type === 'pointerup') this.setRun(this.walking() && !this.touchRun)
       // Capture loss after a normal up is harmless. Cancellation discards
       // only this contact, even if another finger already completed a tap.
       const touch = this.touches.find((t) => t.id === e.pointerId && t.end === Infinity)
+      if (e.type === 'pointercancel' || (e.type === 'lostpointercapture' && (touch || runTap))) this.setRun(false)
       if (touch) {
         if (e.type === 'pointerup') touch.end = e.timeStamp
         else this.touches.splice(this.touches.indexOf(touch), 1)
@@ -161,6 +177,12 @@ export class Controls {
     }
     for (const evt of ['pointercancel', 'pointerup', 'lostpointercapture'] as const)
       pad.addEventListener(evt, release)
+    // Assistive activation can dispatch a click without any pointer events.
+    this.bolt?.addEventListener('click', (e) => {
+      if (e.detail !== 0 || !this.enabled) return
+      this.syncWalking()
+      if (this.onFoot) this.setRun(!this.touchRun)
+    })
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.enabled || e.button !== 0) return
       if (this.gesture.size >= 2) return
@@ -189,6 +211,7 @@ export class Controls {
     canvas.addEventListener('lostpointercapture', (e) => {
       this.gesture.delete(e.pointerId)
     })
+    canvas.addEventListener('pointercancel', () => this.setRun(false))
     canvas.addEventListener(
       'wheel',
       (e) => {
@@ -202,6 +225,7 @@ export class Controls {
   setEnabled(enabled: boolean) {
     this.enabled = enabled
     if (enabled) return
+    this.setRun(false)
     this.keys.clear()
     this.touches.length = 0
     this.gesture.clear()
@@ -210,6 +234,25 @@ export class Controls {
     this.padInput = neutral()
     this.resetInput(neutral())
     document.querySelectorAll('.held').forEach((el) => el.classList.remove('held'))
+  }
+
+  private setRun(run: boolean) {
+    this.runPointer = undefined
+    this.touchRun = run
+    if (this.onFoot) this.bolt?.setAttribute('aria-pressed', String(run))
+    else this.bolt?.removeAttribute('aria-pressed')
+  }
+
+  private syncWalking(reset = false) {
+    const walking = this.walking()
+    if (this.onFoot === walking) {
+      if (reset) this.setRun(false)
+      return
+    }
+    this.onFoot = walking
+    this.setRun(false)
+    // A held driving boost must not become a run when stepping out.
+    this.touches = this.touches.filter((t) => t.key !== 'ShiftLeft')
   }
 
   private requireNeutralPad() {
@@ -235,6 +278,11 @@ export class Controls {
 
   // A reset or vehicle change invalidates old taps, not continuous holds.
   flush(input = this.current()) {
+    this.syncWalking(true)
+    this.syncInput(input)
+  }
+
+  private syncInput(input: Input) {
     this.resetInput(input)
     if (this.touches.length) this.touches = this.touches.filter((t) => t.end === Infinity)
   }
@@ -253,6 +301,8 @@ export class Controls {
         if (touch.end <= time) this.touches.splice(i, 1)
       }
     }
+    // Only touch pedals inherit the toggle. Keyboard and gamepad still require a hold.
+    if (this.touchRun && (keys.has('KeyW') || keys.has('KeyS'))) keys.add('ShiftLeft')
     return this.current(keys, input)
   }
 
@@ -360,7 +410,8 @@ export class Controls {
     const input = this.current()
     if (cancelSlide && !input.slide) input.slideCancelled = true
     // Direct reads (e.g. scripted captures) use the instantaneous state.
-    if (frameTime === undefined || !this.gameLayer()) this.flush(input)
+    this.syncWalking()
+    if (frameTime === undefined || !this.gameLayer()) this.syncInput(input)
     else {
       // The physics window is clamped, but a device report can belong to
       // the full interval between polls. Reject stale or future timestamps.

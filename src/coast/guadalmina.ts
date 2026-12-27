@@ -1,47 +1,117 @@
-import { random, TAU } from '../math.ts'
+import { ease, mix, random, TAU } from '../math.ts'
 import type { V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
 import type { Model, Site, Strand } from './model.ts'
 import { access, marker, rescue, shower } from './access.ts'
 import { beds, terrace } from './lidos.ts'
 
-const slate = [0x9a9283, 0x847e72, 0x82776d, 0xa19887, 0x736e69, 0xaaa18e, 0x756e64]
+const slate = [0x746f67, 0x605f5c, 0x70625a, 0x837868, 0x565859, 0x8c8171, 0x635e57, 0x797573]
 const gravel = [0x968574, 0x91806e, 0x75706a, 0xad9d91, 0x665f57, 0xa59079]
 
-// Angular stone armour with partly buried toes, a darker tideline and
-// individually split caps. Rock tips alone extend below the surf.
-function boulder(m: Model, s: Site, u: number, v: number, radius: number, crown: number, rng: () => number) {
-  const p = s.floor(u, 0, v),
-    angle = rng() * TAU,
-    color = slate[Math.floor(rng() * slate.length)]
-  const h = Math.max(-0.11, p[1] - 0.25) + crown
-  const lower: V[] = [],
-    upper: V[] = []
-  for (let i = 0; i < 5; i++) {
-    const a = (i * TAU) / 5 + angle + rng() * 0.33
-    const r = radius * (0.83 + rng() * 0.44),
-      x = Math.sin(a) * r,
-      z = Math.cos(a) * r
-    lower.push([p[0] + x, p[1] - 0.46, p[2] + z])
-    const scale = 0.46 + rng() * 0.42
-    upper.push([p[0] + x * scale, h - rng() * radius * 0.32, p[2] + z * scale])
+// Work in the stone's own axes. Share normals across worn edges, splitting
+// only at a few radial fractures. Each split gets its own strip of atlas.
+function rock(m: Model, p: V, radius: number, top: number, rng: () => number) {
+  const large = radius > 0.5
+  const angle = TAU * rng(),
+    c = Math.cos(angle),
+    s = Math.sin(angle)
+  const color = slate[Math.floor(rng() * slate.length)]
+  const length = radius * (1 + 0.21 * rng()),
+    width = radius * (0.61 + 0.36 * rng()),
+    cut = length * (0.57 + 0.44 * rng())
+  const tilt = TAU * rng(),
+    pitch = 0.13 + rng() * 0.44,
+    lean = 0.1 + 0.24 * rng()
+  const dx = Math.sin(tilt) * lean * length,
+    dz = Math.cos(tilt) * lean * width
+  // Finish below the trough offshore. On land let the sand swallow the toe.
+  const seat = Math.min(top - 0.04, Math.max(-0.13, p[1]))
+  const height = top - seat,
+    toe = seat - radius * 0.16 - 0.025
+  const count = large ? 7 + Math.floor(rng() * 3) : 5
+  const columns: V[][] = []
+  for (let i = 0; i < count; i++) {
+    const a = ((i + 0.47 * rng()) * TAU) / count
+    const r = 0.84 + 0.28 * rng()
+    const x = Math.min(cut, Math.sin(a) * length * r),
+      z = Math.cos(a) * width * r
+    const rim = top - height * (0.04 + 0.14 * rng() + pitch * (0.5 - 0.5 * Math.cos(a - tilt)))
+    const scale = 0.36 + rng() * 0.41
+    const edge: V = [mix(dx, x, scale), rim, mix(dz, z, scale)]
+    const column: V[] = [edge]
+    if (large) {
+      const shoulder = 0.8 + rng() * 0.19
+      const foot = 0.75 + 0.32 * rng()
+      const knee = mix(seat, rim, 0.06 + rng() * 0.2)
+      column.push([mix(dx, x, shoulder), mix(seat, rim, 0.55 + rng() * 0.33), mix(dz, z, shoulder)])
+      // No need for the extra undercut below the water on the deep rows.
+      if (p[1] > -0.04) column.push([x, knee, z], [x * foot, toe, z * foot])
+      else column.push([x, toe, z])
+    } else column.push([x, toe, z])
+    columns.push(column)
   }
+
   m.skin = 'stone'
-  const peak: V = [p[0] - radius * 0.16, h + radius * 0.06, p[2] + radius * 0.12]
-  // Bake one disc per exposed stone as we build the mesh. The lower ring
-  // is buried, so use the narrower shoulder. Skip steps and offshore rows
-  // beyond the walker's reach even at the wading limit.
-  if (v < 3 && peak[1] - Math.max(0, p[1]) > 0.28) s.hit(u, v, radius * 0.73)
-  for (let i = 0; i < 5; i++) {
-    const j = (i + 1) % 5
-    m.quad(lower[i], lower[j], upper[j], upper[i], color, 1, 1, 0, 0, 0.19, 0.88)
-    m.triangle(
-      m.vertex(upper[i], color, 0, 0),
-      m.vertex(upper[j], color, 1, 0),
-      m.vertex(peak, color, 0.5, 1, 1.14),
-    )
+  const vertex = ([x, y, z]: V, u: number, v: number) => {
+    const wet = 0.42 + 0.58 * ease((y - 0.21) / 0.31)
+    const contact = 0.26 + 0.74 * ease((y - seat) / (0.08 + radius * 0.19))
+    return m.vertex([p[0] + x * c - z * s, y, p[2] + x * s + z * c], color, u, v, wet * contact)
+  }
+  // Unfold the stone in short strips. Measure across each shoulder and down
+  // the slope, tapering the grain towards the summit. Reserve a 2% gutter.
+  const peak: V = [dx, top, dz]
+  const span = (a: V, b: V) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+  let depth = 0
+  const drops = columns[0].map((_, j) => {
+    for (const column of columns) depth += span(column[j], j ? column[j - 1] : peak) / count
+    return depth
+  })
+  // About 90 texels per metre, limited by the 99 x 82 stone patch.
+  const dv = Math.min(1.1, 0.96 / depth)
+  let start = 0
+  while (start < count) {
+    const remaining = count - start
+    const end = remaining <= 3 ? count : start + (remaining > 4 && rng() < 0.5 ? 3 : 2)
+    const across = [0]
+    for (let i = start; i < end; i++) {
+      across.push(across[i - start] + span(columns[i][1], columns[(i + 1) % count][1]))
+    }
+    const breadth = across[end - start]
+    const du = Math.min(0.91, 0.96 / breadth)
+    const u = 0.5 + (rng() - 0.5) * (0.96 - breadth * du)
+    const v = 0.98 - rng() * (0.96 - depth * dv)
+    const tip = vertex(peak, u, v)
+    for (let i = start; i <= end; i++) {
+      const column = columns[i % count]
+      const offset = (across[i - start] - breadth * 0.5) * du
+      for (let j = 0; j < column.length; j++) {
+        const d = drops[j]
+        const b = vertex(column[j], u + offset * (0.58 + (0.42 * d) / depth), v - d * dv)
+        if (i === start) continue
+        const a = b - column.length
+        if (!j) m.triangle(a, b, tip)
+        else {
+          m.triangle(a, b, a - 1)
+          m.triangle(a - 1, b, b - 1)
+        }
+      }
+    }
+    start = end
   }
   m.skin = 'paint'
+}
+
+function boulder(m: Model, s: Site, u: number, v: number, radius: number, crown: number, rng: () => number) {
+  const p = s.floor(u, 0, v)
+  const top = Math.max(-0.11, p[1] - 0.25) + crown + radius * 0.06
+  if (v < 3 && top - Math.max(0, p[1]) > 0.28) s.hit(u, v, radius * 0.73)
+  // The original five-sided blocks consumed 22 draws between placements.
+  // Keep every subsequent collision disc fixed, independent of mesh detail.
+  const shape = random((rng() * 0x100000000) ^ 0x3f371d)
+  for (let i = 1; i < 22; i++) rng()
+  if (top < p[1] - radius * 0.12) return
+  rock(m, p, radius, top, shape)
+  if (p[1] > 0.03 && top > p[1]) s.shadow(u, v, radius * 3.3, radius * 3.1)
 }
 
 // The western four groynes off the golf course and hotel are mostly
@@ -66,6 +136,21 @@ function groyne(s: Site, length: number, low: boolean) {
       for (let i = 0; i < 42; i++) {
         const u = (i % 2 ? -1 : 1) * (1.13 + rng() * 1.23)
         boulder(m, s, u, rng() * (length + 4) - 4, 0.14 + rng() * 0.34, 0.13 + rng() * 0.27, rng)
+      }
+      // Chips shed from the landward end and the flanks collect in small
+      // fans. Keep these below step height and in the existing trim batch.
+      for (let i = 0; i < 9; i++) {
+        const u = i < 3 ? i - 1 : (i % 2 ? -1 : 1) * (1.25 + rng() * 0.68)
+        const v = i < 3 ? -3.5 - rng() * 0.41 : rng() * 5.8 - 3.1
+        const size = 0.12 + rng() * 0.18
+        for (let j = 0; j < 4; j++) {
+          const a = u + (rng() - 0.5) * size * 4,
+            b = v + (rng() - 0.5) * size * 4
+          const p = s.floor(a, 0, b)
+          const r = size * (1 - j * 0.23)
+          rock(m, p, r, p[1] + r * (0.31 + 0.45 * rng()), rng)
+          if (r > 0.12) s.shadow(a, b, r * 3.4, r * 3.2)
+        }
       }
     },
   )

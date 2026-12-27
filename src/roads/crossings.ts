@@ -1,6 +1,6 @@
 import { distance, Grid } from '../math.ts'
 import { ink } from './atlas.ts'
-import { bike, signals, zebra } from './survey.ts'
+import { bike, nodeKey, signals, zebra } from './survey.ts'
 import { facing, shift } from './path.ts'
 import type { Frame, Track } from './path.ts'
 import type { Paint } from './paint.ts'
@@ -32,6 +32,8 @@ function clearStation(t: Track, s: number, half: number, drift: number) {
   }
 }
 
+const lagasca = nodeKey(-115.47, -272.86)
+
 export function crossings(tracks: Track[], paint: Paint, sites: Sites) {
   const used = new Grid<Frame>(10)
   // Road crossings may share a node with a crossing cycleway. Give the
@@ -47,7 +49,11 @@ export function crossings(tracks: Track[], paint: Paint, sites: Sites) {
       for (const p of t.path) {
         if (!kind.has(p.key) || claimed.has(p.key)) continue
         const length = cycle ? 3.05 : width >= 7.5 ? 4 : road.rank ? 3.35 : 2.75
-        const s = clearStation(t, p.s, length / 2 + 0.18, cycle ? 3.6 : 8.4)
+        // Footway 610032638 crosses at the shared end of three ways. Use
+        // the narrow southbound arm once, without drifting past the junction.
+        const atLagasca = kind === zebra && p.key === lagasca
+        if (atLagasca && road.id !== 230991221) continue
+        const s = atLagasca ? p.s : clearStation(t, p.s, length / 2 + 0.18, cycle ? 3.6 : 8.4)
         if (s === undefined) continue
         const f = t.tangent(s, 1, length / 2)
         if (used.at(f.x, f.z).some((q) => distance(q, f) < 3.8)) continue

@@ -1,5 +1,7 @@
 import { random } from '../math.ts'
+import { chopoBridge } from '../game/paths/chopo.ts'
 import type { Batch, V } from '../world/batch.ts'
+import { placeChopo } from './chopo.ts'
 import type { Sites } from './course.ts'
 import { shingle } from './survey.ts'
 
@@ -141,6 +143,7 @@ function crossings(site: Sites) {
     [-1058.89, 152.86, -1061.74, 146.94],
     [-1027.93, 297.89, -1024.93, 292.58],
     [-678.08, 806.23, -670.38, 805.66],
+    chopoBridge,
   ]) {
     const len = Math.hypot(xx - x, zz - z),
       nx = (z - zz) / len,
@@ -199,8 +202,9 @@ function pebble(b: Batch, x: number, y: number, z: number, r: number, rand: () =
   }
 }
 
-export function placeBanks(site: Sites) {
+export function placeBanks(site: Sites, bed = site.main) {
   crossings(site)
+  placeChopo(site, pebble, bed)
   // South 11: timber fence to the sea and a low capped planter on Calle 9A.
   // The west return ends before the public beach access, way 614282765.
   rail(

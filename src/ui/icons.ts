@@ -7,6 +7,8 @@ const paths = {
     '<circle cx="12" cy="12" r="9.5"/><path d="M3 10q9-4 18 0M4 13q6 0 6 8m10-8q-6 0-6 8"/><circle cx="12" cy="12" r="1.3"/>',
   flag: '<path d="M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0"/><path fill="currentColor" stroke="none" d="M6 3.4 11 4v5L6 8zm5 5.5 4 1v5l-4-1zm4-4.1 4-.5v5l-4 .6z"/>',
   map: '<path d="m3 5 6-2 6 2.2L21 3v16l-6 2-6-2-6 2zM9 3v16m6 2V5"/>',
+  locate:
+    '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><path d="M12 1v3.5m0 15V23M1 12h3.5m15 0H23"/>',
   pin: '<path d="M19.5 10c0 5-7.5 12-7.5 12S4.5 15 4.5 10a7.5 7.5 0 1 1 15 0Z"/><circle cx="12" cy="10" r="2.5"/>',
   car: '<path d="M2.5 13 5 9l2-4h10l2 4 2.5 4v6H19v-2H5v2H2.5zM5 9h14M5 13h2m10 0h2M2 9h2m16 0h2"/>',
   garage: '<path d="M2 21V8L12 3l10 5v13M6 21V10h12v11M6 14h12M6 18h12"/>',

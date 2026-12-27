@@ -17,7 +17,7 @@ const landmarks: MapPlace[] = [
   { name: 'Pueblo de Guadalmina', area: baja, x: -1353.97, z: 1581.49 },
   { name: hotel, area: baja, x: -1419.66, z: 1777.89 },
   // The southern frontage lane passes the restored factory sign.
-  { name: 'La Fábrica de Hielo', area: baja, x: -1551.26, z: 771.77 },
+  { name: 'La Fábrica de Hielo', area: baja, x: -1550.3, z: 776.8 },
   { name: 'Centro Comercial Guadalmina', area: baja, x: -1352.99, z: 661.8 },
   { name: 'Real Club de Golf Guadalmina', area: 'Guadalmina Alta', x: -1561.33, z: 7.06 },
   { name: 'Avenida Marqués del Duero', area: 'Casco Antiguo', x: -85.64, z: -361.93 },

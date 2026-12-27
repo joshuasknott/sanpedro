@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial } from '../world/batch.ts'
+import { chopoMaterial } from './chopo.ts'
 import { createCarts } from './carts.ts'
 import { flagMaterial, placeCourse, signMaterial } from './course.ts'
 import type { Builder, Sites } from './course.ts'
@@ -44,6 +45,7 @@ export function createGolf(assets: Assets, air?: Air) {
   const carts = createCarts(assets.streets, solids)
   const wind = new THREE.Uniform(0)
   const main = models(220, flagMaterial(wind), true)
+  const bed = models(210, chopoMaterial(assets.textures, wind), false)
   const close = models(156, colorMaterial(), true)
   const text = models(215, signMaterial(), false)
   const site: Sites = {
@@ -54,14 +56,15 @@ export function createGolf(assets: Assets, air?: Air) {
     text: text.add,
   }
   placeCourse(site)
-  placeBanks(site)
-  for (const layer of [main, close, text]) layer.finish()
-  root.add(turf.root, main.root, close.root, text.root, carts.root)
+  placeBanks(site, bed.add)
+  for (const layer of [main, bed, close, text]) layer.finish()
+  root.add(turf.root, main.root, bed.root, close.root, text.root, carts.root)
 
   function update(x: number, z: number, timeSeconds: number, range: number, _evening?: boolean, detail = 125) {
     wind.value = timeSeconds
     turf.update(x, z, timeSeconds, range)
     main.update(x, z, Math.min(range, 335))
+    bed.update(x, z, Math.min(range, 335))
     close.update(x, z, detail)
     text.update(x, z, Math.min(175, detail + 25))
     carts.update(x, z, Math.min(range, detail + 97))
