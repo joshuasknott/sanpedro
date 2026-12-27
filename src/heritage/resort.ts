@@ -3,6 +3,7 @@ import type { Batch, V } from '../world/batch.ts'
 import { arch, bar, frame, tri } from './site.ts'
 import type { Frame, P, Site } from './site.ts'
 import { threshold } from './threshold.ts'
+import { northernWorks } from './northern.ts'
 
 const chalk = 0xeee3d2,
   sand = 0xd5bca0,
@@ -589,4 +590,5 @@ export function hotel(site: Site) {
   pavilion(site)
   crane(site)
   stores(site)
+  northernWorks(site)
 }
