@@ -1,14 +1,16 @@
 import * as THREE from 'three'
+import type { Session } from '../game/session.ts'
 import { clamp, Grid } from '../math.ts'
 import { benches, east, south } from '../parque/sites.ts'
 import type { Assets } from '../world/assets.ts'
 import { blouse, figure, golf, linen, outfit, straw, wardrobe, type Rainwear } from './figures.ts'
 import { gulls } from './gulls.ts'
 import { Cast } from './mesh.ts'
+import { pass } from './passing.ts'
 import { animate, sit } from './pose.ts'
 import { paths, travel, travellers } from './routes.ts'
 
-export function createPeople(assets: Assets) {
+export function createPeople(assets: Assets, game?: Session) {
   const { streets } = assets,
     cast = new Cast()
   const flocks = gulls(cast, streets)
@@ -58,6 +60,7 @@ export function createPeople(assets: Assets) {
     }
     const near = clamp(detail * 0.24, 15, 29),
       mid = clamp(detail * 0.63, 42, 81)
+    const walker = game?.walking && !game.skim && !game.golf && game.deck === undefined ? game.walker : undefined
     for (const actor of actors) {
       const point = travel(actor, time)
       const dx = point.x - x,
@@ -66,6 +69,7 @@ export function createPeople(assets: Assets) {
       if (d2 > radius * radius) continue
       const lod = d2 < near * near ? 0 : d2 < mid * mid ? 1 : 2
       const { scale, girth, mode, seed, palette } = actor
+      if (game && walker) pass(actor, point, walker, game.physics, wet && actor.umbrella)
       const { x: px, z: pz, yaw, distance, turning } = point
       const bike = mode === 'ride'
       let y = streets.surface(px, pz),
@@ -99,7 +103,7 @@ export function createPeople(assets: Assets) {
         )
       }
       if (cast.start(batch, matrix, palette, carrying ? 1.04 : undefined)) {
-        animate(cast, mode, style, seed, distance / scale, time, grade, turning, carrying)
+        animate(cast, mode, style, seed, distance / scale, time, grade, turning, carrying, actor, point, streets)
       }
     }
     if (!wet) {

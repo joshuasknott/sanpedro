@@ -365,6 +365,34 @@ export function neighbours() {
   )
   // On Calle 6A the wall leaves no room to pass the first lamp.
   outing('jog', 2.76, 0.4, 22, [-608.79, 1286.43, -591.54, 1310.51])
+
+  // Public pavement outside the Calle 10 works. Follow the inside of
+  // both bends and turn short of the apartment parking entrance.
+  outing(
+    'walk',
+    1.16,
+    0.52,
+    46,
+    [
+      -1386.85, 1704.26, -1364.6, 1713.26, -1362.33, 1714.09, -1360.44, 1715.53, -1351.6, 1722.73, -1349.83,
+      1724.17, -1348.6, 1726.02, -1345.99, 1730.93, -1341.15, 1739.18,
+    ],
+    0.16,
+  )
+  // The west pavement of Calle 3 continues uninterrupted across the bend.
+  outing('walk', 1.36, 0.24, 55, [-759.71, 963.39, -704.39, 1038.88], 0.16)
+  // South side of Calle 6. Bow out towards the garden to pass the lamp.
+  outing(
+    'walk',
+    1.28,
+    0.56,
+    13,
+    [
+      -766.39, 1306.67, -786.18, 1301.87, -788.72, 1301.48, -790.86, 1301.37, -794.39, 1300.7, -806.42, 1300.03,
+      -807.61, 1300.01, -814.18, 1302.02,
+    ],
+    0.16,
+  )
   return locals
 }
 

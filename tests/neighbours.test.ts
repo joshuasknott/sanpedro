@@ -5,6 +5,7 @@ import { generate, loadMap } from '../scripts/map/placements.ts'
 import { layout } from '../src/estates/layout.ts'
 import { pools } from '../src/estates/pools.ts'
 import { Collision, type Disc } from '../src/game/collision.ts'
+import { Session } from '../src/game/session.ts'
 import { coastalPaths } from '../src/game/paths/index.ts'
 import { distance, edges, Grid, type Point } from '../src/math.ts'
 import { createParque } from '../src/parque/index.ts'
@@ -13,6 +14,7 @@ import { createPatio } from '../src/patio/index.ts'
 import { benches, east, south } from '../src/parque/sites.ts'
 import { wardrobe } from '../src/people/figures.ts'
 import { createPeople } from '../src/people/index.ts'
+import { pass } from '../src/people/passing.ts'
 import { Cast, head, hip, leg } from '../src/people/mesh.ts'
 import { sit } from '../src/people/pose.ts'
 import { neighbours, travel, travellers } from '../src/people/routes.ts'
@@ -59,7 +61,7 @@ test('Guadalmina outings stay on the pavement past lamps, gardens and both turns
   for (const path of new Set(all.filter((a) => !a.singleFile).map((a) => a.path)))
     for (const p of path.nodes) occupied.add(p.x, p.z, p, 3)
   const hit = { kind: 0 }
-  assert.equal(locals.filter((a) => a.mode === 'walk').length, 8)
+  assert.equal(locals.filter((a) => a.mode === 'walk').length, 11)
   assert.equal(locals.filter((a) => a.mode === 'jog').length, 4)
   // Reuse the second Calle 15 slot. Each beach approach should pass one
   // walker within sight from the opposite pavement, even at the far turn.
@@ -76,6 +78,18 @@ test('Guadalmina outings stay on the pavement past lamps, gardens and both turns
       (a) => a.mode === 'walk' && a.path.nodes.every((p) => distance(p, point) < 35),
     )
     assert.equal(passing.length, 1, name)
+  }
+  // One short outing per residential approach. Count the whole street to
+  // catch duplicate trips even if a new walker starts at the far end.
+  for (const [name, view] of [
+    ['Calle 10', { x: -1359.394, z: 1716.191 }],
+    ['Calle 3', { x: -744.962, z: 979.042 }],
+    ['Calle 6', { x: -740.427, z: 1307.603 }],
+  ] as const) {
+    const residents = onStreet(name)
+    assert.equal(residents.length, 1, name)
+    assert.equal(residents[0].mode, 'walk')
+    assert.ok(distance(travel(residents[0], 0), view) < 48, name)
   }
   for (const actor of locals) {
     const { speed, path } = actor
@@ -146,4 +160,77 @@ test('the park spectator sits on the slats with both feet planted and leaves in 
       const sole = new Vector3(0, -0.081, tip).applyMatrix4(joints[foot])
       assert.ok(Math.abs(sole.y - streets.surface(sole.x, sole.z) - 0.018) < 0.003)
     }
+})
+
+test('a Calle 16 walker passes the avatar smoothly at the pier and splay, independent of camera and seek order', () => {
+  const { streets } = loadMap()
+  const game = new Session(streets)
+  game.roam()
+  game.exitOrEnter()
+  assert.ok(game.walking)
+  const people = createPeople({ streets } as Assets, game)
+  const actor = neighbours().find((a) => a.seed === 0.44)!
+  const hit = { kind: 0 }
+  const matrix = new Matrix4()
+  for (const [x, z, closest] of [
+    [-1413.136, 967.426, 44.117],
+    [-1409.024, 973.091, 38.95],
+  ]) {
+    const player = Object.assign(game.walker, { x, z })
+    assert.ok(distance(travel(actor, closest), player) < 0.04)
+    const sample = (time: number) => {
+      const p = travel(actor, time)
+      pass(actor, p, player, game.physics, false)
+      return p
+    }
+    const before = sample(closest)
+    let prev = sample(closest - 3)
+    for (let frame = -179; frame <= 180; frame++) {
+      const p = sample(closest + frame / 60)
+      assert.ok(distance(p, player) > 0.72)
+      assert.ok(distance(p, prev) < 1.6 / 60)
+      assert.ok(Math.abs(p.yaw - prev.yaw) < 0.02)
+      for (const d of [-0.19, 0.19]) {
+        streets.index!.sample(p.x + d * Math.cos(p.yaw), p.z - d * Math.sin(p.yaw), hit)
+        assert.equal(hit.kind, 5)
+      }
+      prev = p
+    }
+    assert.deepEqual(sample(closest), before)
+    // Blocking the preferred line forces the kerb-side pass, still on
+    // the paving. Keep the synthetic lamp out of the shared scene.
+    const blocked = new Collision(streets)
+    blocked.add([{ x: before.x, z: before.z, r: 0.14 }])
+    const alternative = travel(actor, closest)
+    pass(actor, alternative, player, blocked, false)
+    assert.ok(distance(alternative, player) > 0.45)
+    assert.ok(distance(alternative, before) > 1.2)
+    assert.ok(!blocked.test(alternative.x, alternative.z, 0.38))
+    // Crossing the centreline at walking speed must not flip the
+    // pedestrian to the opposite side of the player in a single frame.
+    for (const speed of [-2.3, 2.3]) {
+      let prior: Point | undefined
+      for (let frame = -90; frame <= 90; frame++) {
+        const t = frame / 60
+        const p = travel(actor, closest + t)
+        const yaw = -0.935
+        const crossing = { x: x - speed * t * Math.sin(yaw), z: z - speed * t * Math.cos(yaw), yaw, speed }
+        pass(actor, p, crossing, game.physics, false)
+        assert.ok(distance(crossing, p) > 0.72)
+        if (prior) assert.ok(distance(prior, p) < 2.6 / 60)
+        prior = p
+      }
+    }
+    // Keep the camera away from the actual avatar. Replaying this frame
+    // while driving must restore the unmodified world-space trajectory.
+    for (const walking of [true, false, true]) {
+      game.walking = walking
+      people.update(x + 8, z, closest, 160)
+      const batch = people.root.children.find((b) => b.name === 'Paseantes 2 / 0') as InstancedMesh
+      assert.equal(batch.count, 1)
+      batch.getMatrixAt(0, matrix)
+      const expected = walking ? before : travel(actor, closest)
+      assert.ok(distance({ x: matrix.elements[12], z: matrix.elements[14] }, expected) < 0.001)
+    }
+  }
 })

@@ -1,8 +1,10 @@
 import * as THREE from 'three'
-import { clamp, ease, TAU } from '../math.ts'
+import type { Streets } from '../world/town.ts'
+import type { Pose } from '../math.ts'
+import { clamp, ease, heading, mix, TAU } from '../math.ts'
 import { arm, chest, crank, frame, front, head, hip, leg, rear, umbrella } from './mesh.ts'
 import type { Cast } from './mesh.ts'
-import type { Activity } from './routes.ts'
+import type { Activity, Traveller } from './routes.ts'
 import { blouse, golf, straw, vest } from './figures.ts'
 
 const euler = new THREE.Euler(),
@@ -13,6 +15,8 @@ function joint(cast: Cast, bone: number, x: number, y: number, z: number, pitch 
   return transform
 }
 
+type Resident = Traveller & { scale: number; girth: number }
+
 const thigh = 0.438,
   shin = 0.423,
   upper = 0.312,
@@ -21,6 +25,10 @@ class Step {
   y = 0
   z = 0
   pitch = 0
+  lift = 0
+  strideZ = 0
+  x = 0
+  yaw = 0
   set(p: number, stride: number, jog: boolean, slope: number) {
     // Stance is measured in metres. The sole stays locked to the ground
     // while the hip moves past, then rolls off the toe before recovery.
@@ -33,15 +41,112 @@ class Step {
       (jog ? 0.11 : 0.19) * ease((swing - 0.76) / 0.24)
     const s = Math.sin(roll),
       c = Math.cos(roll)
-    this.z = stride * (p - stance * 0.5 - ease(swing)) + s * 0.081 + (1 - c) * (s < 0 ? -0.198 : 0.074)
-    this.y = 0.081 * c + Math.max(0.074 * s, -0.198 * s) + (jog ? 0.177 : 0.047) * lift - this.z * slope
+    this.strideZ = stride * (p - stance * 0.5 - ease(swing))
+    this.z = this.strideZ + s * 0.081 + (1 - c) * (s < 0 ? -0.198 : 0.074)
+    this.lift = (jog ? 0.177 : 0.047) * lift
+    this.y = 0.081 * c + Math.max(0.074 * s, -0.198 * s) + this.lift - this.z * slope
     this.pitch = roll + Math.atan(slope)
+  }
+  // Use the incoming tangent as a fixed frame. During stance, progress
+  // and strideZ advance equally, so the target stays put while the body
+  // turns. In swing, ease to the next footprint along the same curve.
+  plant(side: number, stride: number, slope: number, turn: Reversal) {
+    const { arc, progress, originX, originZ, tangent, weight, girth } = turn
+    const target = progress - this.strideZ
+    const bend = clamp(target / (arc + stride))
+    const delta = tangent + bend * Math.PI
+    const straight = Math.max(-target, target - arc - stride, 0)
+    // A little more toe-out keeps the shoes clear on the inside of the arc.
+    const tight = ease(1 - arc / 1.5)
+    const track = arc / Math.PI + side * (0.088 + 0.026 * tight) * girth
+    const roll = this.z - this.strideZ
+    this.yaw = delta - side * (0.086 + 0.18 * tight)
+    this.x = (originX + track * Math.cos(delta) + straight * Math.sin(tangent) + roll * Math.sin(this.yaw)) / girth
+    const z = originZ - track * Math.sin(delta) + straight * Math.cos(tangent) + roll * Math.cos(this.yaw)
+    this.y += ((this.z - z) * slope - this.x * girth * turn.lean) * weight
+    this.z = mix(this.z, z, weight)
+  }
+  // Sample under the actual heel and toe when they turn across a camber.
+  // Fade back to the centre grade as the foot lifts or the turn ends.
+  ground(turn: Reversal, streets: Streets, point: Pose, base: number, turning: number) {
+    const blend = ease(turning / 0.1) * ease(1 - this.lift / 0.035)
+    if (!blend) return
+    const c = Math.cos(this.pitch),
+      s = Math.sin(this.pitch)
+    const heel = turn.height(streets, point, this, base, 0.074 * c - 0.081 * s)
+    const toe = turn.height(streets, point, this, base, -0.198 * c - 0.081 * s)
+    const support = 0.081 * c + Math.max(heel + 0.074 * s, toe - 0.198 * s)
+    this.y = mix(this.y, support + this.lift, blend)
   }
   ceiling() {
     return this.y + Math.sqrt(Math.max(0, (thigh + shin - 0.004) ** 2 - this.z ** 2))
   }
 }
 
+// All calculations are in model metres. Transform the actual route endpoint
+// into the current body frame so lateral drift and yaw don't move the sole.
+class Reversal {
+  arc = 0
+  progress = 0
+  originX = 0
+  originZ = 0
+  tangent = 0
+  girth = 1
+  weight = 0
+  lean = 0
+  scale = 1
+  cos = 1
+  sin = 0
+
+  height(streets: Streets, point: Pose, foot: Step, base: number, tip: number) {
+    const side = (foot.x + tip * Math.sin(foot.yaw)) * this.girth
+    const along = foot.z + tip * Math.cos(foot.yaw)
+    const h = streets.surface(
+      point.x + this.scale * (side * this.cos + along * this.sin),
+      point.z + this.scale * (along * this.cos - side * this.sin),
+    )
+    return (h - base) / this.scale - side * this.lean
+  }
+
+  prepare(actor: Resident, point: Pose, metres: number, stride: number) {
+    const { scale, path } = actor
+    const arc = (Math.PI * actor.lane) / scale
+    const length = path.length / scale
+    const lap = Math.round((metres - length - arc / 2) / (length + arc))
+    const d = metres - (length + lap * (length + arc))
+    this.weight = ease(1.6 - Math.max(-d, d - arc))
+    if (!this.weight) return 0
+
+    const n = path.nodes.length
+    const end = path.nodes[lap % 2 ? 0 : n - 1]
+    const prev = path.nodes[lap % 2 ? 1 : n - 2]
+    const x = (end.x - point.x) / scale,
+      z = (end.z - point.z) / scale
+    this.scale = scale
+    this.cos = Math.cos(point.yaw)
+    this.sin = Math.sin(point.yaw)
+    this.originX = x * this.cos - z * this.sin
+    this.originZ = x * this.sin + z * this.cos
+    const angle = heading(end.x - prev.x, end.z - prev.z) - point.yaw
+    // Unwrap around the incoming tangent throughout the half circle.
+    this.tangent = angle - TAU * Math.round((angle + Math.PI / 2) / TAU)
+    this.arc = arc
+    this.girth = actor.girth
+    const bend = clamp(d / arc)
+    const radius = arc / Math.PI
+    // The passing controller may shift the whole turn sideways. Move the
+    // footprints with it once the endpoint would pull the leg out of reach.
+    const line = Math.min(d, 0) + Math.max(0, d - arc)
+    const off = ease((Math.hypot(this.originX + radius, this.originZ - line) - 0.105) / 0.1)
+    this.originX = mix(this.originX, -radius, off)
+    this.originZ = mix(this.originZ, line, off)
+    this.tangent = mix(this.tangent, -Math.PI * bend, off)
+    this.lean = 0.033 * Math.sin(Math.PI * bend)
+    this.progress = d + bend * stride
+    return bend
+  }
+}
+const reversal = new Reversal()
 const feet = [new Step(), new Step()]
 const pivot = new THREE.Vector3(),
   body = new THREE.Matrix4(),
@@ -51,18 +156,26 @@ function angle(a: number, b: number, d: number) {
 }
 
 // The hip socket is in pivot. Solve to the ankle and roll the shoe at contact.
-function placeLeg(cast: Cast, b: number, y: number, z: number, pitch: number, yaw: number) {
-  const dy = pivot.y - y,
+function placeLeg(cast: Cast, b: number, y: number, z: number, pitch: number, yaw: number, x = pivot.x) {
+  const lateral = x - pivot.x
+  const lean = lateral ? Math.atan2(lateral, pivot.y - y) : 0
+  const dy = lateral ? Math.hypot(lateral, pivot.y - y) : pivot.y - y,
     dz = pivot.z - z,
     d = Math.hypot(dy, dz)
   const axis = Math.atan2(dz, dy)
   const thighPitch = axis + angle(thigh, shin, d),
     shinPitch = axis - angle(shin, thigh, d)
-  const kneeY = pivot.y - thigh * Math.cos(thighPitch)
+  // Rotate the whole knee plane into line with the planted ankle.
+  const drop = thigh * Math.cos(thighPitch)
+  const kneeX = lean ? pivot.x + drop * Math.sin(lean) : pivot.x
+  const kneeY = pivot.y - (lean ? drop * Math.cos(lean) : drop)
   const kneeZ = pivot.z - thigh * Math.sin(thighPitch)
-  joint(cast, b, pivot.x, pivot.y, pivot.z, thighPitch)
-  joint(cast, b + 1, pivot.x, kneeY, kneeZ, shinPitch)
-  joint(cast, b + 2, pivot.x, y, z, pitch, yaw)
+  cast.joint(b, transform.makeRotationFromEuler(euler.set(thighPitch, 0, lean, 'ZXY')).setPosition(pivot))
+  cast.joint(
+    b + 1,
+    transform.makeRotationFromEuler(euler.set(shinPitch, 0, lean, 'ZXY')).setPosition(kneeX, kneeY, kneeZ),
+  )
+  joint(cast, b + 2, x, y, z, pitch, yaw)
 }
 
 export function animate(
@@ -75,11 +188,21 @@ export function animate(
   slope: number,
   turning: number,
   carrying = false,
+  actor?: Resident,
+  point?: Pose,
+  streets?: Streets,
 ) {
   const ride = mode === 'ride',
     jog = mode === 'jog'
   const stride = (jog ? 1.88 : 1.29) + seed * (jog ? 0.17 : 0.11)
-  const cycles = metres / (ride ? 3.87 : stride) + seed * 11
+  let cycles = metres / (ride ? 3.87 : stride) + seed * 11
+  // Fit one extra left/right pair into a tight reversal. A whole cycle
+  // rejoins the original distance clock on exit, even after a time jump.
+  let plant = 0
+  if (!ride && actor && point && actor.lane < 0.5) {
+    cycles += reversal.prepare(actor, point, metres, stride)
+    plant = reversal.weight
+  }
   const p = cycles - Math.floor(cycles),
     phase = p * TAU
   const swing = Math.cos(phase - 0.12),
@@ -106,6 +229,15 @@ export function animate(
   } else {
     feet[0].set(p, stride, jog, slope)
     feet[1].set((p + 0.5) % 1, stride, jog, slope)
+    if (plant && actor && point) {
+      feet[0].plant(-1, stride, slope, reversal)
+      feet[1].plant(1, stride, slope, reversal)
+      if (streets && turning > 0 && Math.min(feet[0].lift, feet[1].lift) < 0.035) {
+        const base = streets.surface(point.x, point.z)
+        feet[0].ground(reversal, streets, point, base, turning)
+        feet[1].ground(reversal, streets, point, base, turning)
+      }
+    }
     const bob = jog ? 0.903 - 0.051 * Math.cos(2 * phase - 2.1) : 0.888 - 0.024 * Math.cos(2 * phase - 0.55)
     y = Math.min(bob, feet[0].ceiling(), feet[1].ceiling())
   }
@@ -144,7 +276,16 @@ export function animate(
       foot = feet[i],
       b = leg + 3 * i
     pivot.set(side * (ride ? 0.116 : 0.088), 0, 0).applyMatrix4(hips)
-    placeLeg(cast, b, foot.y, foot.z, foot.pitch, ride ? 0 : -side * 0.086)
+    const yaw = ride ? 0 : -side * 0.086
+    placeLeg(
+      cast,
+      b,
+      foot.y,
+      foot.z,
+      foot.pitch,
+      plant ? mix(yaw, foot.yaw, plant) : yaw,
+      plant ? mix(pivot.x, foot.x, plant) : pivot.x,
+    )
     pivot.set(side * (slim ? 0.167 : 0.19), 0.488, 0).applyMatrix4(body)
     const a = arm + 2 * i
     if (carrying && i === 1) {

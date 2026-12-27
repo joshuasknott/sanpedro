@@ -172,6 +172,7 @@ export class WorldView {
     this.winter = createInvierno(assets)
     this.scene.add(this.winter.root)
     game.physics.add(this.traffic.solids)
+    const pedestrians = () => createPeople(assets, game)
     for (const module of [
       createRoads,
       createRoadwear,
@@ -179,7 +180,7 @@ export class WorldView {
       createStrand,
       createUrban,
       () => trees,
-      createPeople,
+      pedestrians,
       createEstates,
       () =>
         createGolf(assets, this.sky.air, () => (this.rig.cockpit.root.visible ? undefined : this.camera.position)),
@@ -206,7 +207,7 @@ export class WorldView {
       createClearing,
     ]) {
       const system = module(assets)
-      if (module === createPeople || module === createPueblo || module === createUrban || module === createBajada)
+      if (module === pedestrians || module === createPueblo || module === createUrban || module === createBajada)
         this.roadMaterials.push(system.root)
       game.physics.add(system.solids)
       this.scene.add(system.root)
