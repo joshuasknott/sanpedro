@@ -202,6 +202,92 @@ function pebble(b: Batch, x: number, y: number, z: number, r: number, rand: () =
   }
 }
 
+// RCGG competition guide (2025, p.20): garden containers and piled cuttings
+// right of South 10. PNOA MA places the collection strip at the west fork
+// into Calle 9A. Set back behind the pavement, in front of the hedge.
+function gardenWaste(site: Sites) {
+  const x = -1483.8,
+    z = 1903.14
+  const ux = 0.58517,
+    uz = -0.81091
+  const y = site.streets.surface(x, z)
+  const at = (u: number, h: number, v: number): V => [x + ux * u - uz * v, y + h, z + uz * u + ux * v]
+  const centres = [-0.74, 0.74]
+  for (const u of centres) {
+    for (const side of [-0.31, 0.31]) {
+      const [px, , pz] = at(u + side, 0, 0)
+      site.solid(px, pz, 0.47)
+    }
+  }
+  for (const u of [-1.97, -2.66]) {
+    const [px, , pz] = at(u, 0, 0)
+    site.solid(px, pz, 0.36)
+  }
+  site.close(x, z, (b) => {
+    for (const u of centres) {
+      const green = u < 0 ? 0x305443 : 0x375e50
+      const bin = (du: number, h: number, v: number) => at(u + du, h, v)
+      // Tapered shell, shaded at the foot. A raised lip and sun-faded lid
+      // keep the two profiles legible against the hedge.
+      const corners = [
+        [-1, 1],
+        [1, 1],
+        [1, -1],
+        [-1, -1],
+      ]
+      const foot = corners.map(([a, c]) => bin(a * 0.51, 0.13, c * 0.35))
+      const rim = corners.map(([a, c]) => bin(a * 0.63, 1, c * 0.44))
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4
+        b.quad(foot[i], foot[j], rim[j], rim[i], green, 1, 1, 0, 0, 0.43)
+      }
+      b.quad(foot[3], foot[2], foot[1], foot[0], 0x233e35)
+      for (const s of [-1, 1]) {
+        for (const v of [-0.29, 0.29]) {
+          const [px, , pz] = bin(s * 0.43, 0, v)
+          b.cylinder(px, y - 0.025, pz, 0.078, 0.078, 0.17, 5, 0x262b27, false)
+        }
+        const rib = s * 0.415
+        b.quad(
+          bin(rib - 0.022, 0.24, 0.366),
+          bin(rib + 0.022, 0.24, 0.366),
+          bin(rib + 0.022, 0.95, 0.443),
+          bin(rib - 0.022, 0.95, 0.443),
+          0x547363,
+        )
+      }
+      const [px, , pz] = bin(0, 0, 0)
+      b.box(px, y + 0.997, pz, 1.335, 0.087, 0.971, 0x233e35, ux, uz)
+      b.box(px, y + 1.075, pz, 1.29, 0.083, 0.929, u < 0 ? 0x466853 : 0x547867, ux, uz)
+      const [hx, , hz] = bin(0, 0, 0.483)
+      b.box(hx, y + 1.063, hz, 0.34, 0.045, 0.078, 0x859080, ux, uz)
+    }
+    // Short, crossed forks with a few sprays of olive and drying leaves.
+    const rng = random(109)
+    for (let i = 0; i < 5; i++) {
+      const v = (i - 2) * 0.14
+      const h = 0.058 + (2 - Math.abs(i - 2)) * 0.081
+      const cut = at(-1.54 - rng() * 0.18, 0.031, v)
+      const fork = at(-2.3, h, -v * 0.65)
+      const tip = at(-2.89 - rng() * 0.15, h + 0.034, v * 0.83)
+      beam(b, cut, fork, 0.058, 0.056, i % 2 ? 0x80603f : 0x9d8058)
+      beam(b, fork, tip, 0.04, 0.038, 0x75613f)
+      const twig = at(-2.8, h + 0.14, -v)
+      beam(b, fork, twig, 0.033, 0.031, 0x75613f)
+      for (const s of [-1, 1]) {
+        const d = v * 0.83 + s * 0.14
+        b.quad(
+          tip,
+          at(-3.1, h + 0.07, d),
+          at(-3.27 - rng() * 0.13, h * 0.61, d + s * 0.09),
+          at(-3.19, h + 0.02, d - s * 0.08),
+          i % 2 ? 0x8b8040 : 0x586438,
+        )
+      }
+    }
+  })
+}
+
 export function placeBanks(site: Sites, bed = site.main) {
   crossings(site)
   placeChopo(site, pebble, bed)
@@ -228,6 +314,8 @@ export function placeBanks(site: Sites, bed = site.main) {
       }
     })
   }
+
+  gardenWaste(site)
 
   // White out-of-bounds stakes where 10 crosses Calle 9. Red marks the
   // penalty areas beside 8, 12 and the split pond in front of the 13th.

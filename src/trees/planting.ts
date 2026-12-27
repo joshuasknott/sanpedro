@@ -70,7 +70,7 @@ const squareTrees = [
 // IGN PNOA MA, July 2025 (scne.es, CC BY 4.0), Catastro parcel edges.
 // Overlapping broad crowns opposite 135B where the coarse cover grid
 // placed two palms, plus the low pair set back from the next drive.
-const calle16 = [
+const roadsideGardens = [
   ['carob', -1418.5, 953.7, 1.13, 1.05, 0.43, 0.23],
   ['carob', -1414.8, 957.7, 1.06, 0.97, 3.36, 0.4],
   ['carob', -1409.8, 961.25, 1.24, 1.2, 2.1, 0.33],
@@ -79,6 +79,23 @@ const calle16 = [
   ['carob', -1395.6, 982.05, 1.2, 1.08, 3.57, 0.39],
   ['hedge', -1402.4, 999.9, 0.92, 2.35, 1.38, 0.37],
   ['hedge', -1401.1, 1001.7, 0.98, 2.87, 2.19, 0.62],
+
+  // IGN PNOA MA (CC BY 4.0 scne.es), 20 cm tiles from scripts/map/ortho.py.
+  // Calle 8, tile -1660_890. Split the east canopy around the recessed
+  // drive at z=1193. The broader crown beyond the next drive sits higher.
+  ['carob', -1582.1, 1186.38, 1.22, 1.24, 3.58, 0.36],
+  ['carob', -1580.62, 1198.19, 1.12, 1.35, 5.06, 0.2],
+  ['pine', -1576.31, 1213.78, 0.9, 0.96, 4.54, 0.3],
+  ['hedge', -1584.2, 1186.62, 0.72, 2.11, 1.83, 0.3],
+  ['oleander', -1583.86, 1187.75, 0.8, 1.38, 2.17, 0.45],
+  // Calle 10, tile -1660_1390. The grass wedge between the service yard
+  // and the diagonal wall is separate from the existing apartment garden.
+  // Trunk locations, species and the low planting are interpretations.
+  ['carob', -1364.72, 1757.2, 1.43, 1.29, 1.02, 0.23],
+  ['hedge', -1366.9, 1756.22, 0.83, 0.95, 2.31, 0.37],
+  ['hedge', -1367.15, 1757.55, 0.68, 0.72, 1.29, 0.41],
+  ['oleander', -1366.13, 1758.48, 0.74, 0.86, 3.9, 0.45],
+  ['hedge', -1364.9, 1758.85, 0.56, 0.8, 4.12, 0.56],
 ] as const
 
 type Visit = (x: number, z: number, nx: number, nz: number, i: number) => void
@@ -255,18 +272,22 @@ export function plantings(streets: Streets) {
   const { fits, reserve, limits } = sites
   // Check the fitted groups against the real buildings, walls and drives
   // before automatic planting reserves space in the same beds.
-  const fitted = calle16.filter(([kind, x, z, width]) =>
-    sites.free(x, z, spacing[kind] * width, kind === 'hedge', false, kind === 'hedge' ? 1.4 * width : 0),
-  )
+  const fitted = roadsideGardens.filter(([kind, x, z, width]) => {
+    const shrub = !trunks[kind]
+    return sites.free(x, z, spacing[kind] * width, shrub, false, shrub ? 1.4 * width : 0)
+  })
   function replaced(x: number, z: number) {
-    if (x < -1422 || x > -1375 || z < 950 || z > 1004) return false
+    const on16 = x >= -1422 && x <= -1375 && z >= 950 && z <= 1004
+    const on8 = x >= -1587 && x <= -1572 && z >= 1183 && z <= 1218
+    const on10 = x >= -1369 && x <= -1361 && z >= 1753 && z <= 1761
+    if (!on16 && !on8 && !on10) return false
     // Allow 1.6 m for foliage around the tilted 11.2 × 5 m solar shelter.
     const dx = x - solarCanopy.x,
       dz = z - solarCanopy.z
     if (Math.abs(dx * 0.67 - dz * 0.74236) < 7.2 && Math.abs(dx * 0.74236 + dz * 0.67) < 4.1) return true
     return fitted.some(
       ([kind, cx, cz, width]) =>
-        (x - cx) ** 2 + (z - cz) ** 2 < ((kind === 'hedge' ? 1.4 : spacing[kind]) * width) ** 2,
+        (x - cx) ** 2 + (z - cz) ** 2 < ((trunks[kind] ? spacing[kind] : 1.4) * width) ** 2,
     )
   }
   const plants: Planting[] = []
