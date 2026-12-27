@@ -7,6 +7,7 @@ import { bounds, keepOpen, plantingSites } from './siting.ts'
 import { treeRows } from './survey.ts'
 import canopies from './canopies.json' with { type: 'json' }
 import { openGround } from '../estates/fronts.ts'
+import { solarCanopy } from '../estates/solar.ts'
 import { gardenPlot, world } from '../azahar/site.ts'
 import { laneClearance } from '../playa/lane.ts'
 import { garden } from '../azahar/garden.ts'
@@ -65,6 +66,20 @@ const squareTrees = [
   [-165, -775],
   [-158, -776],
 ]
+
+// IGN PNOA MA, July 2025 (scne.es, CC BY 4.0), Catastro parcel edges.
+// Overlapping broad crowns opposite 135B where the coarse cover grid
+// placed two palms, plus the low pair set back from the next drive.
+const calle16 = [
+  ['carob', -1418.5, 953.7, 1.13, 1.05, 0.43, 0.23],
+  ['carob', -1414.8, 957.7, 1.06, 0.97, 3.36, 0.4],
+  ['carob', -1409.8, 961.25, 1.24, 1.2, 2.1, 0.33],
+  ['carob', -1408.6, 965.7, 1.01, 1.07, 5.25, 0.49],
+  ['carob', -1399.7, 978.55, 1.15, 1.24, 0.21, 0.24],
+  ['carob', -1395.6, 982.05, 1.2, 1.08, 3.57, 0.39],
+  ['hedge', -1402.4, 999.9, 0.92, 2.35, 1.38, 0.37],
+  ['hedge', -1401.1, 1001.7, 0.98, 2.87, 2.19, 0.62],
+] as const
 
 type Visit = (x: number, z: number, nx: number, nz: number, i: number) => void
 
@@ -238,6 +253,22 @@ export function plantings(streets: Streets) {
   const { data } = streets
   const sites = plantingSites(streets)
   const { fits, reserve, limits } = sites
+  // Check the fitted groups against the real buildings, walls and drives
+  // before automatic planting reserves space in the same beds.
+  const fitted = calle16.filter(([kind, x, z, width]) =>
+    sites.free(x, z, spacing[kind] * width, kind === 'hedge', false, kind === 'hedge' ? 1.4 * width : 0),
+  )
+  function replaced(x: number, z: number) {
+    if (x < -1422 || x > -1375 || z < 950 || z > 1004) return false
+    // Allow 1.6 m for foliage around the tilted 11.2 × 5 m solar shelter.
+    const dx = x - solarCanopy.x,
+      dz = z - solarCanopy.z
+    if (Math.abs(dx * 0.67 - dz * 0.74236) < 7.2 && Math.abs(dx * 0.74236 + dz * 0.67) < 4.1) return true
+    return fitted.some(
+      ([kind, cx, cz, width]) =>
+        (x - cx) ** 2 + (z - cz) ** 2 < ((kind === 'hedge' ? 1.4 : spacing[kind]) * width) ** 2,
+    )
+  }
   const plants: Planting[] = []
   const solids: { x: number; z: number; r: number }[] = []
   const vary = random(16871)
@@ -482,29 +513,17 @@ export function plantings(streets: Streets) {
   // structures, leaving the central water jets and church approach open.
   for (const [x, z] of squareTrees) plant(x, z, 'orange', 0.94, true)
   gardens(streets, sites, plants, plant)
-  // IGN PNOA MA, July 2025 (scne.es, CC BY 4.0), Catastro parcel edges.
-  // Two merged crowns opposite the entrance and a lower pair set back
-  // from the next drive. Fill gaps after the automatic pass to keep its seeds.
-  for (const [kind, x, z, width, height, yaw, tone] of [
-    ['carob', -1418.5, 953.7, 1.13, 1.05, 0.43, 0.23],
-    ['carob', -1414.8, 957.7, 1.06, 0.91, 2.28, 0.4],
-    ['hedge', -1402.4, 999.9, 0.92, 2.35, 1.38, 0.37],
-    ['hedge', -1401.1, 1001.7, 0.98, 2.87, 2.19, 0.62],
-  ] as const) {
-    const radius = spacing[kind] * width
-    const trunk = trunks[kind] * width
-    if (!sites.free(x, z, radius, !trunk, false, trunk ? 0 : 1.4 * width)) continue
-    plants.push({ kind, x, z, width, height, yaw, tone })
-    if (trunk) solids.push({ x, z, r: trunk })
-    reserve(x, z, radius, trunk * 1.45)
-  }
-  // The detailed garden replaces the automatic canopy pass. Cull after
-  // placement to retain the exact same spacing and seeds on adjoining lots.
+  // Replace plants and their trunk collisions together after scattering.
+  // This keeps the same spacing and seeds on adjoining lots.
   for (const entries of [plants, solids]) {
     for (let i = entries.length - 1; i >= 0; --i) {
       const { x, z } = entries[i]
-      if (gardenPlot(x, z) || laneClearance(x, z)) entries.splice(i, 1)
+      if (gardenPlot(x, z) || laneClearance(x, z) || replaced(x, z)) entries.splice(i, 1)
     }
+  }
+  for (const [kind, x, z, width, height, yaw, tone] of fitted) {
+    plants.push({ kind, x, z, width, height, yaw, tone })
+    if (trunks[kind]) solids.push({ x, z, r: trunks[kind] * width })
   }
   garden(streets, plants, solids)
   for (const [v, height, yaw] of [

@@ -10,9 +10,10 @@ import { layout } from './layout.ts'
 import type { Plot, Solid } from './layout.ts'
 import { court, poolDetails, pools, waterMaterial } from './pools.ts'
 import type { Pool } from './pools.ts'
+import { poolShade, solarCanopy } from './solar.ts'
 import { walls } from './walls.ts'
 
-type Feature = Plot | Pool
+type Feature = Plot | Pool | typeof solarCanopy
 
 export function createEstates({ streets }: Assets) {
   const root = new THREE.Group()
@@ -46,7 +47,8 @@ export function createEstates({ streets }: Assets) {
         if ('points' in row) {
           walls(streets, row, work, fine)
           if (row.gate) entrance(streets, row.gate, row.style, work, fine)
-        } else if (fine) poolDetails(streets, row, work)
+        } else if ('posts' in row) poolShade(streets, work)
+        else if (fine) poolDetails(streets, row, work)
         else court(streets, row, work, blue)
       }
       // Let the solid frontage hide the garden and ground before their
@@ -64,6 +66,9 @@ export function createEstates({ streets }: Assets) {
     main.add(row.x, row.z, row)
     near.add(row.x, row.z, row)
   }
+
+  solids.push(...solarCanopy.posts)
+  main.add(solarCanopy.x, solarCanopy.z, solarCanopy)
 
   function update(x: number, z: number, timeSeconds: number, range: number, evening = false, detail = 105) {
     main.update(x, z, range)
