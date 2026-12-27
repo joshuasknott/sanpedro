@@ -1,0 +1,80 @@
+// Rotated from the long Catastro wall, metres east and south in the town grid.
+export const east = -1423.25
+export const south = 973.494
+export const angle = Math.atan2(-5.301, 7.351)
+export const cos = Math.cos(angle)
+export const sin = Math.sin(angle)
+export const level = 25.1
+
+export function world(u: number, v: number) {
+  return { x: east + u * cos - v * sin, z: south + u * sin + v * cos }
+}
+
+export function local(x: number, z: number) {
+  return { x: (x - east) * cos + (z - south) * sin, z: (z - south) * cos - (x - east) * sin }
+}
+
+export function isAzahar(b: number[]) {
+  return b[2] === -1456.3 && b[3] === 992.25
+}
+
+// Catastro's footprint includes both open porticos. The inset walls are
+// solid, the individual pillars are separate, and the verandas are walkable.
+export const walls: [number, number][] = [
+  [-37.86, 1.82],
+  [-25.14, 1.82],
+  [-25.14, 4.96],
+  [-33.39, 4.96],
+  [-33.4, 10.96],
+  [-28.07, 10.96],
+  [-28.07, 10.3],
+  [-20.24, 10.28],
+  [-20.24, 9.67],
+  [-15.73, 9.67],
+  [-15.73, 9.78],
+  [-7.68, 9.89],
+  [-7.68, 21.06],
+  [-0.03, 21.07],
+  [0, 0],
+  [-9.06, 0],
+  [-11.52, -2.94],
+  [-11.52, -3.93],
+  [-12.55, -4.98],
+  [-16, -4.97],
+  [-16.97, -4],
+  [-16.97, -0.77],
+  [-18.79, 1.04],
+  [-19.66, 0.15],
+  [-19.66, -4.11],
+  [-37.76, -4.11],
+]
+
+const outline = walls.flatMap(([u, v]) => {
+  const { x, z } = world(u, v)
+  return [x, z]
+})
+
+export function occupiedOutline(b: number[]) {
+  return isAzahar(b) ? outline : b.slice(2)
+}
+
+// The public pavement takes a metre from the mapped eastern boundary.
+export function gardenPlot(x: number, z: number) {
+  if (x < -1464 || x > -1400 || z < 962 || z > 1026) return false
+  const p = local(x, z)
+  return (
+    p.z > -10.21 + 0.017 * p.x && p.z < 31.19 - p.x * 0.006 && p.x < 3.28 + p.z * 0.01 && p.x > -41.95 - 0.087 * p.z
+  )
+}
+
+// Feather a level lawn into the survey behind the retaining walls. Keep the
+// native surface and junction grades on both streets and the neighbouring lots.
+export function lawn(x: number, z: number, height: number) {
+  if (x < -1464 || x > -1400 || z < 962 || z > 1026) return height
+  const p = local(x, z)
+  const fade = Math.min(1, (p.x + 40.6) / 5, (p.z + 7.9) / 5, (3.05 - p.x) / 2.3, (31.05 - p.z) / 2.1)
+  if (fade <= 0) return height
+  // The town mesh raises this block by one 135 mm kerb.
+  const grade = level - 0.135 - 0.123
+  return height + (grade - height) * fade * fade * (3 - 2 * fade)
+}

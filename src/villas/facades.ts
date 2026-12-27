@@ -1,4 +1,5 @@
 import type { Batch } from '../world/batch.ts'
+import { fittedWindows } from './neighbours.ts'
 import { at } from './plan.ts'
 import type { Side, Villa } from './plan.ts'
 
@@ -111,6 +112,7 @@ function elevation(v: Villa, sides: Side[], y: number, count: number, ground: bo
   const height = v.floor * count
   for (const s of sides) {
     if (ground) panel(solid, s, s.w / 2, y - 4.9, 0, s.w, 4.9, v.stone, 0.38, 0.82, true)
+    if (v.neighbour && fittedWindows(v, s, y, solid, atlas)) continue
     if (garage(v)) {
       panel(solid, s, s.w / 2, y, 0, s.w, height, v.lime, 0.64, 0.96)
       if (s === v.entry) {
@@ -171,6 +173,10 @@ function elevation(v: Villa, sides: Side[], y: number, count: number, ground: bo
 
 export function elevations(v: Villa, atlas: Batch, solid: Batch) {
   if (v.pueblo) return townhouses(v, solid, atlas)
+  if (v.tiers) {
+    for (const t of v.tiers) elevation(v, t.sides, v.base + v.floor * t.start, t.count, !t.start, atlas, solid)
+    return
+  }
   elevation(v, v.sides, v.base, v.upper ? 1 : v.floors, true, atlas, solid)
   if (v.upper) elevation(v, v.upper.sides, v.base + v.floor, 1, false, atlas, solid)
 }
@@ -291,6 +297,7 @@ function jambs(v: Villa, s: Side, solid: Batch, u: number, w: number, foot: numb
 
 function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
   for (const s of sides) {
+    if (v.neighbour && fittedWindows(v, s, y, solid)) continue
     if (plain(v, s)) {
       if (v.modern && s.w > 1 && (v.seed + s.id) % 3 === 0) {
         const courses = Math.ceil((v.floor * count) / 0.54)
@@ -346,6 +353,10 @@ export function reveals(v: Villa, solid: Batch) {
   if (v.pueblo) return townhouses(v, solid)
   entrance(v, solid)
   if (v.annex) return
+  if (v.tiers) {
+    for (const t of v.tiers) trim(v, t.sides, v.base + v.floor * t.start, t.count, solid)
+    return
+  }
   trim(v, v.sides, v.base, v.upper ? 1 : v.floors, solid)
   if (v.upper) trim(v, v.upper.sides, v.base + v.floor, 1, solid)
 }

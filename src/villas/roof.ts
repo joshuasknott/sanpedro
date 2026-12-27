@@ -2,16 +2,24 @@ import type { Tiles } from './material.ts'
 import { ShapeUtils, Vector2 } from 'three'
 import { inside } from '../math.ts'
 import type { Batch, V } from '../world/batch.ts'
+import { roofDetails } from './neighbours.ts'
 import { hip } from './hip.ts'
 import type { Hip } from './hip.ts'
-import { at } from './plan.ts'
+import { at, roofPitch, overhang } from './plan.ts'
 import type { Side, Villa } from './plan.ts'
 
 function deck(batch: Batch, p: number[], y: number, color: number) {
   const path: Vector2[] = []
   for (let i = 0; i < p.length; i += 2) path.push(new Vector2(p[i], p[i + 1]))
   const index = path.map((q) => batch.vertex([q.x, y, q.y], color))
-  for (const [a, b, c] of ShapeUtils.triangulateShape(path, [])) batch.triangle(index[c], index[b], index[a])
+  for (const [a, b, c] of ShapeUtils.triangulateShape(path, [])) {
+    // Decimetre floor plates may retain a vertex exactly on a common edge.
+    const u = path[a],
+      v = path[b],
+      w = path[c]
+    if (Math.abs((v.x - u.x) * (w.y - u.y) - (v.y - u.y) * (w.x - u.x)) > 1e-7)
+      batch.triangle(index[c], index[b], index[a])
+  }
 }
 
 function raised(v: V, height: number): V {
@@ -45,17 +53,21 @@ function joint(batch: Batch, a: V, b: V, color: number) {
   batch.quad(offset(a, -1), offset(b, -1), offset(b, 0), offset(a, 0), color, 1, 1, 0, 0, 0.39, 0.64)
 }
 
-function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles) {
-  const { top, clay, seed } = v
-  const pitch = 0.32 + (seed % 8) * 0.012
+function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, top = v.top, rim?: Side[]) {
+  const { clay, seed } = v
+  // Shallow cross-wings tuck below the first-floor stone sills.
+  const pitch = rim ? 0.215 : roofPitch(v)
   const surface = (p: V): V => [p[0], top + p[1] * pitch, p[2]]
   const value = 3.85 + (seed % 5) * 0.23
   const vertex = (p: V, ux: number, uz: number) =>
     tiles.vertex(surface(p), clay, (p[0] * ux + p[2] * uz) * 0.32, p[1] * 0.235, value)
   for (const { a, b, c, d, ux, uz } of shape.faces) {
     const rise = d[1] - a[1]
-    const start = (Math.abs(a[0] - b[0]) + Math.abs(a[2] - b[2])) * rise > 1e-6
-    const end = (Math.abs(c[0] - d[0]) + Math.abs(c[2] - d[2])) * rise > 1e-6
+    // A hipped roof narrows to a point. Test the actual precision used
+    // by the GPU before emitting either half of the last tile strip.
+    const start =
+      rise > 1e-5 && (Math.fround(a[0]) !== Math.fround(b[0]) || Math.fround(a[2]) !== Math.fround(b[2]))
+    const end = rise > 1e-5 && (Math.fround(c[0]) !== Math.fround(d[0]) || Math.fround(c[2]) !== Math.fround(d[2]))
     if (!start && !end) continue
     const i = vertex(a, ux, uz),
       k = vertex(c, ux, uz)
@@ -72,15 +84,30 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles) 
       surface(cap[0])[1],
       0xb69a82,
     )
-  const width = v.annex ? 0.26 : 0.37 + (seed % 4) * 0.036
+  const width = overhang(v)
   const outer = offsets(sides, width, -width)
-  for (let i = 0; i < sides.length; i++) {
-    const s = sides[i],
-      n = (i + 1) % sides.length
-    const a = outer[i],
-      b = outer[n],
-      c: V = [sides[n].x, 0, sides[n].z],
+  // A lower eave terminates against the taller wing. Keep the mitres at
+  // exposed corners and square off the cut end where it meets the wall.
+  const eaves = rim ?? sides
+  for (let i = 0; i < eaves.length; i++) {
+    const s = eaves[i]
+    const n = (i + 1) % sides.length
+    let a = outer[i],
+      b = outer[n]
+    let c: V = [sides[n].x, 0, sides[n].z],
       d: V = [s.x, 0, s.z]
+    if (rim) {
+      // The exposed edges are rounded to decimetres. Snap both edges of
+      // the overhang to the original polygon to avoid slivers of sky.
+      const end = (u: number): [V, V] => {
+        const [x, , z] = at(s, u, 0, 0)
+        const j = sides.findIndex((q) => Math.hypot(q.x - x, q.z - z) < 0.1)
+        if (j >= 0) return [outer[j], [sides[j].x, 0, sides[j].z]]
+        return [at(s, u, -width, width), at(s, u, 0, -0.055)]
+      }
+      ;[a, d] = end(0)
+      ;[b, c] = end(s.w)
+    }
     const left = vertex(a, s.ux, s.uz),
       right = vertex(b, s.ux, s.uz)
     const end = vertex(c, s.ux, s.uz),
@@ -95,7 +122,19 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles) 
     const l = surface(a),
       r = surface(b),
       bottom = -0.17
-    solid.quad(raised(l, bottom), raised(r, bottom), r, l, v.seed % 3 ? clay : v.timber, 1, 1, 0, 0, 0.41, 0.75)
+    solid.quad(
+      raised(l, bottom),
+      raised(r, bottom),
+      r,
+      l,
+      !v.neighbour && seed % 3 ? clay : v.timber,
+      1,
+      1,
+      0,
+      0,
+      0.41,
+      0.75,
+    )
     solid.quad(
       raised(r, bottom),
       raised(l, bottom),
@@ -110,6 +149,10 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles) 
       0.48,
     )
   }
+  if (v.neighbour) {
+    roofDetails(v, solid, sides, top, pitch, !!rim)
+    return
+  }
   if (!v.annex && shape.peak[1] > 1.12 && seed % 6 !== 0) {
     const [x, y, z] = surface(shape.peak),
       s = sides[0]
@@ -121,9 +164,8 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles) 
   }
 }
 
-function flat(v: Villa, p: number[], sides: Side[], solid: Batch) {
-  const y = v.top,
-    h = 0.31 + (v.seed % 5) * 0.05
+function flat(v: Villa, p: number[], sides: Side[], solid: Batch, y = v.top) {
+  const h = 0.31 + (v.seed % 5) * 0.05
   deck(solid, p, y, v.modern ? 0xd9d5cb : 0xc3a583)
   const inner = offsets(sides, 0, y),
     outer = offsets(sides, v.modern ? 0.29 : 0.19, y)
@@ -154,7 +196,53 @@ function flat(v: Villa, p: number[], sides: Side[], solid: Batch) {
   }
 }
 
+// Terrace caps only run along the portions of the lower perimeter left
+// uncovered by the next storey. A continuous slab seals the whole joint.
+function surveyedTerrace(v: Villa, solid: Batch, p: number[], exposed: Side[], y: number) {
+  deck(solid, p, y, v.modern ? 0xd9cbb9 : 0xb9866b)
+  const cap = v.modern ? 0xeee9dc : v.clay
+  for (const s of exposed) {
+    const lip = v.modern ? 0.23 : 0.13
+    const a = at(s, -0.055, y - 0.13, lip),
+      b = at(s, s.w + 0.055, y - 0.13, lip)
+    const c = at(s, s.w + 0.055, y + 0.06, -0.17),
+      d = at(s, -0.055, y + 0.06, -0.17)
+    solid.quad(a, b, raised(b, 0.19), raised(a, 0.19), v.lime, 1, 1, 0, 0, 0.67, 1)
+    solid.quad(raised(a, 0.19), raised(b, 0.19), c, d, cap)
+    if (s.w < 1.1) continue
+    // Split the longer whitewashed balustrades with stone-capped pilasters.
+    const half = s.w * 0.5
+    const [x, , z] = at(s, half, y, -0.066)
+    const high = v.modern ? 0.69 : 0.85
+    solid.box(x, y + high * 0.5, z, s.w + 0.08, high, 0.17, v.lime, s.ux, s.uz)
+    solid.box(x, y + high + 0.031, z, s.w + 0.13, 0.075, 0.23, cap, s.ux, s.uz)
+    if (!v.modern && s.w > 4.1) {
+      const n = Math.ceil(s.w / 4.3)
+      for (let j = 1; j < n; j++) {
+        const [px, , pz] = at(s, (j * s.w) / n, y, -0.07)
+        solid.box(px, y + 0.46, pz, 0.31, 0.92, 0.29, v.lime, s.ux, s.uz)
+        solid.box(px, y + 0.96, pz, 0.37, 0.08, 0.35, cap, s.ux, s.uz)
+      }
+    }
+  }
+}
+
 export function roof(v: Villa, solid: Batch, tiles: Tiles) {
+  if (v.tiers) {
+    for (const t of v.tiers) {
+      const y = v.base + (t.start + t.count) * v.floor
+      if (t.rim) {
+        const wing = v.neighbour && hip(t.p, 3.85)
+        if (wing) tiled(v, t.sides, wing, solid, tiles, y, t.rim)
+        else surveyedTerrace(v, solid, t.p, t.rim, y)
+      } else {
+        const form = !v.modern && hip(t.p, 4.8 + (v.seed % 9) * 0.24)
+        if (form) tiled(v, t.sides, form, solid, tiles, y)
+        else flat(v, t.p, t.sides, solid, y)
+      }
+    }
+    return
+  }
   const { p, sides } = v.upper ?? v
   const form = !v.modern && hip(p, 4.8 + (v.seed % 9) * 0.24)
   if (form) tiled(v, sides, form, solid, tiles)

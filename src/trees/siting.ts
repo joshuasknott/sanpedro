@@ -5,6 +5,8 @@ import { isLandmarkArea } from '../landmarks/sites.ts'
 import { Grid, clamp, edges, inside } from '../math.ts'
 import { puebloClearance } from '../pueblo/sites.ts'
 import { parkFootprint } from '../parque/sites.ts'
+import { parkingClearance } from '../parque/parkingSite.ts'
+import { patioClearance } from '../patio/sites.ts'
 import { passageClear } from '../pasaje/sites.ts'
 import { nodeKey, signals, zebra } from '../roads/survey.ts'
 import { banks, bridges, stops } from '../urban/sites.ts'
@@ -61,7 +63,13 @@ interface Area {
 }
 
 export function keepOpen(x: number, z: number, radius: number) {
-  return puebloClearance(x, z, radius) || parkFootprint(x, z, radius) || passageClear(x, z, radius)
+  return (
+    puebloClearance(x, z, radius) ||
+    parkFootprint(x, z, radius) ||
+    parkingClearance(x, z, radius) ||
+    patioClearance(x, z, radius) ||
+    passageClear(x, z, radius)
+  )
 }
 
 export function plantingSites(streets: Streets) {

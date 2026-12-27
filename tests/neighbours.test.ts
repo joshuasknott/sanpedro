@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Matrix4, Vector3, type InstancedMesh } from 'three'
+import { Matrix4, Texture, Vector3, type InstancedMesh } from 'three'
 import { generate, loadMap } from '../scripts/map/placements.ts'
 import { layout } from '../src/estates/layout.ts'
 import { pools } from '../src/estates/pools.ts'
@@ -8,6 +8,8 @@ import { Collision, type Disc } from '../src/game/collision.ts'
 import { coastalPaths } from '../src/game/paths/index.ts'
 import { distance, edges, Grid, type Point } from '../src/math.ts'
 import { createParque } from '../src/parque/index.ts'
+import { createParking } from '../src/parque/parking.ts'
+import { createPatio } from '../src/patio/index.ts'
 import { benches, east, south } from '../src/parque/sites.ts'
 import { wardrobe } from '../src/people/figures.ts'
 import { createPeople } from '../src/people/index.ts'
@@ -32,6 +34,8 @@ test('Guadalmina outings stay on the pavement past lamps, gardens and both turns
     garden,
     parking(streets).solids,
     createParque({ streets } as Assets).solids,
+    createParking({ streets } as Assets).solids,
+    createPatio({ streets, textures: { stone: new Texture() } } as Assets).solids,
   ])
     physics.add(solids)
   // Reserve the player's marked routes, including the outer edge of Calle 16.

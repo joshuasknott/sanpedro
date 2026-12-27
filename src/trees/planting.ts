@@ -5,6 +5,10 @@ import { cover } from './canopy.ts'
 import type { Species } from './crowns.ts'
 import { bounds, keepOpen, plantingSites } from './siting.ts'
 import { treeRows } from './survey.ts'
+import canopies from './canopies.json' with { type: 'json' }
+import { openGround } from '../estates/fronts.ts'
+import { gardenPlot, world } from '../azahar/site.ts'
+import { garden } from '../azahar/garden.ts'
 
 export interface Planting {
   kind: Species
@@ -89,6 +93,68 @@ function grove(f: number): Species {
   return f < 0.37 ? 'pine' : f < 0.57 ? 'gum' : f < 0.72 ? 'carob' : f < 0.84 ? 'date' : f < 0.93 ? 'fan' : 'orange'
 }
 
+// Crown diameters are approximate. Give the individual PNOA observations
+// first choice of garden space, after fixed civic and landmark trees.
+// The separate stream keeps the rest of town stable when a crown changes.
+function measuredGardens(
+  sites: ReturnType<typeof plantingSites>,
+  plants: Planting[],
+  solids: { x: number; z: number; r: number }[],
+) {
+  for (const [x, z, d, hint] of canopies) {
+    const r = random(Math.imul(Math.round(x * 10), 29347) ^ Math.round(z * 10))
+    const q = r()
+    const kind =
+      hint === 1
+        ? 'orange'
+        : hint === 2
+          ? d < 6.4
+            ? 'fan'
+            : 'date'
+          : d > 7.2
+            ? q < 0.55
+              ? 'pine'
+              : q < 0.73
+                ? 'gum'
+                : 'carob'
+            : d < 4.3
+              ? q < 0.53
+                ? 'orange'
+                : 'carob'
+              : q < 0.15
+                ? 'pine'
+                : q < 0.33
+                  ? 'gum'
+                  : 'carob'
+    const diameter =
+      kind === 'pine'
+        ? 9.72
+        : kind === 'carob'
+          ? 6.22
+          : kind === 'orange'
+            ? 3.88
+            : kind === 'gum'
+              ? 8.02
+              : kind === 'date'
+                ? 9.9
+                : 7.0
+    const width = Math.min(1.49, Math.max(hint === 1 ? 0.32 : 0.59, d / diameter))
+    const radius = spacing[kind] * width
+    if (!sites.free(x, z, radius, false, false)) continue
+    const trunk = trunks[kind] * width
+    const height =
+      (hint === 1 ? 0.3 + 0.51 * width : hint === 2 ? 0.64 + 0.34 * width : 0.32 + 0.66 * width) *
+      (0.87 + r() * 0.26)
+    plants.push({ x, z, kind, width, height, yaw: r() * TAU, tone: r() })
+    solids.push({ x, z, r: trunk })
+    sites.reserve(x, z, radius, trunk * 1.45)
+  }
+}
+
+function inOpenGround(x: number, z: number) {
+  return x > -1450 && x < -1010 && z > 980 && z < 1210 && openGround.some((p) => inside(x, z, p))
+}
+
 // The aerial gives canopy density, not individual garden boundaries. Follow the
 // wooded side of each street, leaving breaks at open lawns and golf frontages.
 function gardens(
@@ -153,7 +219,7 @@ function gardens(
               pz = b + nz * d + nx * along
             const width = (skirt ? 0.67 : 1.04) + rand() * 0.36
             const radius = width * 0.59
-            if (!sites.free(px, pz, radius, true, false, 1.4 * width)) continue
+            if (inOpenGround(px, pz) || !sites.free(px, pz, radius, true, false, 1.4 * width)) continue
             const kind =
               !skirt && bloom < 0.16 && i < 3 ? 'bougainvillea' : !skirt && bloom < 0.58 ? 'oleander' : 'hedge'
             const h = skirt ? 0.59 + rand() * 0.67 : tall * (0.58 + fullness * 0.48) + rand() * 0.44
@@ -178,7 +244,7 @@ export function plantings(streets: Streets) {
     const width = scale * (0.91 + vary() * 0.2)
     const radius = spacing[kind] * width
     const shrub = !trunks[kind]
-    if (!fits(x, z, radius, shrub, plaza)) return false
+    if (inOpenGround(x, z) || !fits(x, z, radius, shrub, plaza)) return false
     const height = scale * (0.87 + vary() * (kind === 'fan' ? 0.42 : 0.29))
     const yaw = vary() * TAU,
       tone = vary()
@@ -260,6 +326,8 @@ export function plantings(streets: Streets) {
       if (i % 4 < 3) strip(9.6 + rand() * 1.65, i % 6 ? 'oleander' : 'bougainvillea', 1, 2.9)
     })
   }
+
+  measuredGardens(sites, plants, solids)
 
   // Mature villa streets, avenues and short runs of clipped planting.
   // Leave deliberate openings for driveways rather than walling in a block.
@@ -413,5 +481,22 @@ export function plantings(streets: Streets) {
   // structures, leaving the central water jets and church approach open.
   for (const [x, z] of squareTrees) plant(x, z, 'orange', 0.94, true)
   gardens(streets, sites, plants, plant)
+  // The detailed garden replaces the automatic canopy pass. Cull after
+  // placement to retain the exact same spacing and seeds on adjoining lots.
+  for (const entries of [plants, solids]) {
+    for (let i = entries.length - 1; i >= 0; --i) {
+      if (gardenPlot(entries[i].x, entries[i].z)) entries.splice(i, 1)
+    }
+  }
+  garden(streets, plants, solids)
+  for (const [v, height, yaw] of [
+    [2.5, 0.87, 1.2],
+    [14.6, 0.78, 4.95],
+    [25.35, 0.73, 3.1],
+  ]) {
+    const { x, z } = world(5.1, v)
+    plants.push({ kind: 'fan', x, z, height, width: 0.76, yaw, tone: 0.39 })
+    solids.push({ x, z, r: 0.22 })
+  }
   return { plants, solids }
 }

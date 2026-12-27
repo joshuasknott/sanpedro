@@ -4,6 +4,7 @@ import type { V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
 import { finish, Work } from './finishes.ts'
 import { canopy } from './gates.ts'
+import { neighbourPier, gardenTrim } from './neighbours.ts'
 import { hinge } from './layout.ts'
 import type { Palette, Plot } from './layout.ts'
 
@@ -16,6 +17,18 @@ interface Section extends Point {
 // Choose once for the whole frontage, independently of the layout RNG.
 function masonry(plot: Plot) {
   const { style, points } = plot
+  if (style.frontage) {
+    const rail = style.frontage === 'railings'
+    return {
+      screen: rail ? 0.61 : 0,
+      stone: finish.stone,
+      pitched: false,
+      edge: rail ? 0.018 : 0.048,
+      cap: rail ? style.leaf : style.cap,
+      band: false,
+      cabinet: false,
+    }
+  }
   const r = random(Math.round(points[0].x * 3191) ^ Math.round(points[0].z * 17077))
   const modern = style.profile === finish.louvre
   const screen = style.height > 1.45 && !style.stone && r() < (style.hedge ? 0.29 : 0.48)
@@ -55,6 +68,28 @@ function section(streets: Streets, points: Point[], i: number, start: number, en
 function pier(m: Work, p: Section, style: Palette, height: number, size: number, fine: boolean) {
   const { x, z, y, nx, nz } = p,
     norm = Math.hypot(nx, nz)
+  if (style.frontage) {
+    const { frontage } = style
+    const top =
+      frontage === 'pyramids'
+        ? 2.02
+        : frontage === 'railings'
+          ? 2.13
+          : frontage === 'portico'
+            ? 1.88
+            : frontage === 'courtyard'
+              ? height
+              : 2.12
+    neighbourPier(
+      m,
+      style,
+      (u, h, d) => [x + (nz * u + nx * d) / norm, y + h, z + (nz * d - nx * u) / norm],
+      size,
+      top,
+      fine,
+    )
+    return
+  }
   const post = (h: number, w: number, high: number, tint: number) =>
     m.box(x, y + h, z, w, high, w, tint, nz / norm, -nx / norm)
   if (!fine) {
@@ -74,7 +109,11 @@ function pier(m: Work, p: Section, style: Palette, height: number, size: number,
   }
 }
 
-const crown = (s: Section, h: number) => Math.max(h + 0.48, 2.05) + 0.12 * Math.sin(s.x * 0.61 + s.z * 0.28)
+function crown(s: Section, style: Palette) {
+  const base =
+    style.frontage === 'ochre' ? 2.9 : style.frontage === 'planter' ? 2.42 : Math.max(style.height + 0.48, 2.05)
+  return base + 0.12 * Math.sin(s.x * 0.61 + s.z * 0.28)
+}
 
 // A few untrimmed shoots grow from inside the clipped hedge. Keep all the
 // foliage on the garden side and away from posts and splayed gate returns.
@@ -83,8 +122,8 @@ function shoots(m: Work, a: Section, b: Section, w: number, style: Palette) {
   const r = random(Math.round(a.x * 531) ^ Math.round(a.z * 3409))
   if (r() < 0.39) return
   const centre = 1.28 + r() * (w - 2.56)
-  const p = crown(a, style.height),
-    q = crown(b, style.height)
+  const p = crown(a, style),
+    q = crown(b, style)
   function point(u: number, height: number, depth: number): V {
     const t = u / w
     return [
@@ -136,6 +175,7 @@ function panel(
   const cap = cheek ? style.cap : trim.cap
   const edge = trim.edge
   if (fine) {
+    if (!cheek && style.frontage) gardenTrim(m, style, A, B, w)
     if (screen) {
       m.quad(A(sill - 0.05, 0.163), B(sill - 0.05, 0.163), B(sill, 0.163), A(sill, 0.163), style.wall)
       m.quad(A(sill, 0.163), B(sill, 0.163), B(sill, 0.145), A(sill, 0.145), style.wall)
@@ -145,6 +185,7 @@ function panel(
       m.quad(A(h - 0.254, 0.176), B(h - 0.254, 0.176), B(h - 0.16, 0.176), A(h - 0.16, 0.176), style.wall)
       m.quad(A(h - 0.16, 0.176), B(h - 0.16, 0.176), B(h - 0.127, 0.144), A(h - 0.127, 0.144), style.wall)
     }
+    if (screen && style.frontage === 'railings') return
     if (style.stone) m.quad(A(ha - 0.052, 0.149), B(hb - 0.052, 0.149), B(hb, 0.149), A(ha, 0.149), 0xa89b88)
     m.course(
       A(ha - 0.01, 0.196),
@@ -247,6 +288,33 @@ function panel(
     // Set the openwork back from the rendered sill. Use a single double-sided
     // surface so oblique views through it don't produce two crossing grids.
     m.quad(A(sill, 0.145), B(sill, 0.145), B(sill, -0.145), A(sill, -0.145), style.wall)
+    if (style.frontage === 'railings') {
+      m.course(
+        A(sill, 0.065),
+        B(sill, 0.065),
+        B(h, 0.065),
+        A(h, 0.065),
+        cap,
+        finish.iron,
+        w / 2.3,
+        offset / 2.3,
+        27,
+        98,
+      )
+      m.course(
+        A(sill, 0.077),
+        B(sill, 0.077),
+        B(sill + 0.17, 0.077),
+        A(sill + 0.17, 0.077),
+        cap,
+        finish.screen,
+        w / 1.14,
+        offset / 1.14,
+        4,
+        24,
+      )
+      return
+    }
     m.course(
       A(sill, 0.065),
       B(sill, 0.065),
@@ -274,8 +342,8 @@ function panel(
   const right = last
     ? (y: number, d: number) => corner({ ...b, x: b.x - cut * b.nz, z: b.z + cut * b.nx }, y, d)
     : B
-  const p = crown(a, h),
-    q = crown(b, h)
+  const p = crown(a, style),
+    q = crown(b, style)
   m.face(
     left(sill - 0.26, -0.21),
     right(sill - 0.26, -0.21),
@@ -418,7 +486,65 @@ function sideDoor(streets: Streets, plot: Plot, m: Work, fine: boolean) {
   }
 }
 
+// Shared lot lines have one two-sided wall, with a thin coping. The
+// orchard and bare earth enclosures instead use tensioned wire on
+// galvanised posts. Both follow the grade beneath the garden, including
+// at the lower end of a sloping plot.
+function division(streets: Streets, plot: Plot, m: Work, fine: boolean) {
+  const mesh = plot.boundary === 'mesh'
+  if (!mesh && fine) return
+  const { points, style } = plot
+  const h = mesh ? 1.68 : Math.min(1.77, Math.max(1.31, style.height - 0.1))
+  const iron = 0x425343
+  const last = points.length - 1
+  let a = section(streets, points, 0, 0, last)
+  for (let i = 1; i <= last; i++) {
+    const end = section(streets, points, i, 0, last)
+    const n = Math.ceil(distance(a, end) / (mesh ? 3.38 : 5.7))
+    const start = a
+    const face = normal(start, end)
+    for (let j = 1; j <= n; j++) {
+      const x = mix(start.x, end.x, j / n)
+      const z = mix(start.z, end.z, j / n)
+      const b = j === n ? end : { x, z, y: streets.height(x, z) + 0.135, nx: face.x, nz: face.z }
+      const width = distance(a, b)
+      if (!fine) {
+        m.face(
+          corner(a, -0.24, 0),
+          corner(b, -0.24, 0),
+          corner(b, h, 0),
+          corner(a, h, 0),
+          mesh ? iron : style.wall,
+          mesh ? finish.mesh : finish.lime,
+          width / (mesh ? 3.46 : 4.2),
+          0,
+          0.68,
+        )
+        if (mesh) {
+          m.box(a.x, a.y + h / 2 - 0.04, a.z, 0.062, h + 0.17, 0.062, iron)
+          if (i === last && j === n) m.box(b.x, b.y + h / 2 - 0.04, b.z, 0.072, h + 0.17, 0.072, iron)
+        } else {
+          m.quad(corner(a, h, -0.108), corner(b, h, -0.108), corner(b, h, 0.108), corner(a, h, 0.108), style.cap)
+        }
+      } else if (width > 0.05) {
+        m.quad(corner(a, h - 0.03, 0), corner(b, h - 0.03, 0), corner(b, h, 0), corner(a, h, 0), iron)
+        m.face(
+          corner(a, -0.28, 0.02),
+          corner(b, -0.28, 0.02),
+          corner(b, 0.17, 0.02),
+          corner(a, 0.17, 0.02),
+          0xb5ac99,
+          finish.ledge,
+          width / 3.6,
+        )
+      }
+      a = b
+    }
+  }
+}
+
 export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
+  if (plot.boundary) return division(streets, plot, m, fine)
   const { points, style, gate, entry, endPost } = plot
   const trim = masonry(plot)
   function run(path: Point[], start: number, end: number, cheek = 0) {
@@ -429,7 +555,8 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
     for (let i = start; i < end; i++) {
       const origin = a,
         dest = section(streets, path, i + 1, start, end)
-      const count = Math.ceil(distance(a, dest) / (style.hedge ? 6.8 : 8))
+      const spacing = style.frontage === 'pyramids' ? 3.9 : style.hedge ? 6.8 : 8
+      const count = Math.ceil(distance(a, dest) / spacing)
       const normalAtEdge = normal(a, dest)
       for (let j = 1; j <= count; j++) {
         const t = j / count,
@@ -450,7 +577,10 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
         offset += distance(a, b)
         if (fine && !cheek && last && start === 0 && trim.cabinet)
           cabinet(m, a, b, style, style.height - trim.screen)
-        if (fine && trim.screen && !cheek) {
+        if (style.frontage && !cheek) {
+          if (!last && (style.frontage === 'pyramids' || style.frontage === 'portico'))
+            pier(m, b, style, style.height, 0.32, fine)
+        } else if (fine && trim.screen && !cheek) {
           // Divide the lattice into short bays. Keep the pedestrian opening clear.
           const length = distance(a, b)
           const bays = Math.ceil(length / 3.8)
@@ -511,9 +641,43 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
   }
   if (!gate) return run(points, 0, points.length - 1)
   const rise = style.profile === finish.louvre ? 0.042 : Math.min(0.77, (gate.height - style.height + 0.08) * 0.87)
-  run(points, 0, entry)
+  // The small closed pedestrian leaves take the place of the last 1.4 m
+  // of wall. Both jambs stay on the existing collision line. The surveyed
+  // ends of the driveway and its splayed returns never move.
+  let path = points
+  const kind = style.frontage
+  const right = kind === 'pyramids' || kind === 'fluted'
+  if (right || kind === 'railings' || kind === 'planter' || kind === 'ochre') {
+    const i = right ? entry + 1 : entry
+    const a = points[i],
+      b = points[i + (right ? 1 : -1)]
+    if (b && distance(a, b) > 2.7) {
+      const t = 1.4 / distance(a, b)
+      path = points.slice()
+      path[i] = { x: mix(a.x, b.x, t), z: mix(a.z, b.z, t) }
+      const start = right ? i : i - 1
+      const inner = section(streets, path, i, start, start + 1)
+      const end = section(streets, points, i, start, start + 1)
+      pier(m, end, style, 2.12, 0.386, fine)
+      if (!fine) {
+        const [l, r] = right ? [end, inner] : [inner, end]
+        m.face(
+          corner(l, -0.02, 0),
+          corner(r, -0.02, 0),
+          corner(r, 1.96, 0),
+          corner(l, 1.96, 0),
+          style.leaf,
+          style.profile,
+          0.62,
+          0,
+          0.66,
+        )
+      }
+    }
+  }
+  run(path, 0, entry)
   run([points[entry], hinge(gate, -1)], 0, 1, rise)
   run([hinge(gate, 1), points[entry + 1]], 0, 1, -rise)
-  run(points, entry + 1, points.length - 1)
-  sideDoor(streets, plot, m, fine)
+  run(path, entry + 1, points.length - 1)
+  if (!style.frontage) sideDoor(streets, plot, m, fine)
 }

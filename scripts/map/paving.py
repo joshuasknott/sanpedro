@@ -6,6 +6,7 @@ walls agree on vertices. The binary record is documented in ground.ts.
 from array import array
 import gzip
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -22,6 +23,14 @@ LIMITS = (-20, 8, -10, 18)
 data = json.loads((ROOT / "town.json").read_text(encoding="utf-8"))
 profile = json.loads(Path("src/roads/tables.json").read_text(encoding="utf-8"))
 roads = road_area(data["roads"])
+# The new grass-grid bays are flush with the aisle at the chapel. Both
+# walkways retain the normal kerb. Keep this frame aligned with parkingSite.ts.
+if any(road["id"] == -17 for road in data["roads"]):
+    angle = math.atan2(20.46, 34.98)
+    dx, dz = math.cos(angle), math.sin(angle)
+    apron = Polygon([(-1418.74 + u * dx + v * dz, 863.98 + u * dz - v * dx)
+                     for u, v in [(-18, 5.55), (18, 5.55), (18, 21.55), (-18, 21.55)]])
+    roads = geo.union(roads, apron)
 shapes = []
 
 
@@ -114,6 +123,20 @@ def table_faces(table):
 tables = [table_faces(t) for t in profile["tables"]]
 
 
+def garden_grades():
+    # Sample both shoulders of the graded garden at the white villa. The
+    # pavement keeps its original height, with no break across tile borders.
+    a = math.atan2(-5.301, 7.351)
+    dx, dz = math.cos(a), math.sin(a)
+    for u0, v0, u1, v1 in [(-40.6, -7.9, 3.05, 31.05), (-35.6, -2.9, 0.75, 28.95)]:
+        ring = [(-1423.25 + dx * u - dz * v, 973.494 + dz * u + dx * v)
+                for u, v in [(u0, v0), (u0, v1), (u1, v1), (u1, v0)]]
+        yield geo.set_precision(Polygon(ring), 1 / SCALE)
+
+
+grades = list(garden_grades())
+
+
 def cut_tables(tiles, bounds):
     # Only split affected asphalt cells. The kerb pass still uses the uncut
     # road outline so none of the interior creases acquire a vertical wall.
@@ -150,6 +173,13 @@ def tile(x0, z0):
             continue
         if kind == 1:
             tiles = cut_tables(tiles, bounds)
+        elif kind < 11:
+            for grade in grades:
+                if grade.intersects(bounds):
+                    split = geo.intersects(tiles, grade.boundary)
+                    parts = geo.get_parts(np.concatenate((geo.intersection(tiles[split], grade),
+                                                          geo.difference(tiles[split], grade))))
+                    tiles = np.concatenate((tiles[~split], parts[geo.area(parts) > 0.00001]))
         triangles = geo.get_parts(geo.constrained_delaunay_triangles(tiles))
         pts = geo.get_coordinates(triangles).reshape(-1, 4, 2)
         for tri in pts:

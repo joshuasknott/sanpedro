@@ -3,6 +3,7 @@ import { centroid, distance, inside, mix } from '../math.ts'
 import type { Point } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 import type { Batch, V } from '../world/batch.ts'
+import { basins } from './basins.ts'
 import { courtSpace } from './courts.ts'
 import { finish, Work } from './finishes.ts'
 import type { Solid } from './layout.ts'
@@ -23,8 +24,14 @@ function rim(a: Corner, d: number, y: number): V {
   return [a.x + a.nx * d, y, a.z + a.nz * d]
 }
 
+// Town owns the waterlines used by navigation, planting and the map. Only
+// the estate layer needs the checked widths and older OSM clipping overrides.
+const space = new Map<string, number[]>()
+for (const survey of [courtSpace, basins]) {
+  for (const row of survey) space.set(row[0] + ',' + row[1], row)
+}
+
 export function pools(streets: Streets, solids: Solid[]) {
-  const space = new Map(courtSpace.map((r) => [r[0] + ',' + r[1], r]))
   const result: Pool[] = []
   for (const shape of streets.data.pools) {
     const row = space.get(shape[0] + ',' + shape[1])

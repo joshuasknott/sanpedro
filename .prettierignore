@@ -2,10 +2,12 @@
 src/estates/fronts.ts
 src/trees/survey.ts
 src/trees/canopy.ts
+src/trees/canopies.json
 src/roads/survey.ts
 src/golf/survey.ts
 src/groundcover/survey.ts
 src/villas/survey.ts
+src/villas/levels.json
 public/data/
 public/licenses/
 dist/

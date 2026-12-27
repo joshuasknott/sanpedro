@@ -1,0 +1,436 @@
+"""Fit Guadalmina street elevations to the cadastral parcel fabric.
+
+Keep kerbs, foot routes and landmark forecourts free. The survey fixes the
+divisions along the street. Aerial observations and mapped driveways guide
+the gates. A missing observation is never evidence for a separate dwelling.
+"""
+import json
+import math
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import numpy as np
+import shapely as geo
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import substring
+
+from baja import BASE, DISTRICT, compact, ortho_patch, polygon, read, ring
+from geometry import paths, polygons
+from pools import game_features, obstacles
+
+# Ground observations are fixed to the map, never to temporary WFS row numbers.
+OPEN = geo.points([(-1263.67, 1168.31), (-1335.22, 1157.43), (-1337.15, 1036.52),
+                   (-1161.48, 1167.91), (-1114.85, 1062.31)])
+
+
+def lines(g):
+    if g.is_empty:
+        return
+    if g.geom_type == "LineString":
+        yield g
+    else:
+        for part in getattr(g, "geoms", []):
+            yield from lines(part)
+
+
+def compounds(town, survey, game):
+    # Match paving.py, allowing room for the actual thickness of a pier.
+    # Include the lane at the first junction of Calle 16 even though
+    # the mapped way has no name.
+    road_lines, edges, protect = [], [], []
+    for r in town["roads"]:
+        path = LineString(paths(r["p"]))
+        if path.distance(DISTRICT) > 45:
+            continue
+        edge = 4.7 if r["id"] == 63225150 else r["width"]/2 + [.7, 1.7, 2.8, 2.2][r["rank"]]
+        protect.append(path.buffer(edge + .46, quad_segs=6))
+        if (r["name"].startswith("Calle ") and r["name"][6:7].isdigit()) or r["id"] in (625812447, 63225148):
+            road_lines.append(path)
+            edges.append((edge, r["name"] or "Calle 4"))
+    roads = geo.STRtree(road_lines)
+
+    # The same masks are used for pool fitting. The old, inferred gate
+    # positions are deliberately omitted while rebuilding these lines.
+    raw = dict(game, fronts=[])
+    nearby = DISTRICT.buffer(26)
+    geo.prepare(nearby)
+    # An OSM grass polygon often traces an entire private garden. It
+    # rules out a pool, but it needn't punch a hole through a perimeter.
+    reference = dict(town, green=[])
+    exclusion = [p for p in obstacles(reference, town, survey, raw) if nearby.intersects(p)]
+    for s in read(BASE/"paths.json"):
+        line = LineString(paths(s))
+        if nearby.intersects(line):
+            # Retract the frontage to the back of the walking line.
+            # Cutting just the wall would erase long runs on narrow streets.
+            protect.append(line.buffer(.99, quad_segs=4))
+    for row in survey["pools"]:
+        p = polygon(row)
+        if nearby.intersects(p):
+            exclusion.append(p.buffer(1.1, quad_segs=3))
+    for p in town["pools"]:
+        pool = Polygon(paths(p))
+        if nearby.intersects(pool):
+            exclusion.append(pool.buffer(.75, quad_segs=3))
+    hard = geo.STRtree(exclusion)
+    streets = geo.union_all(protect)
+    homes = defaultdict(list)
+    for b in survey["buildings"]:
+        if b["use"] == "1_residential":
+            homes[b["lot"]].append(b)
+
+    # Vacant land visible in PNOA. Retain its low fencing and open
+    # aspect rather than treating the orchard as a building vacancy.
+    for lot in survey["parcels"]:
+        p = polygon(lot)
+        if lot.get("clipped") or not 225 < p.area < 36000 or not DISTRICT.contains(p.centroid):
+            continue
+        if p.distance(road_lines[roads.nearest(p)]) > 12:
+            continue
+        houses = homes[lot["lot"]]
+        if not houses and not geo.contains(p, OPEN).any():
+            continue
+        # Do not include an entire golf course or a public right of way
+        # when clipping the outlines of larger apartment complexes.
+        garden = p.difference(streets)
+        clips = hard.query(p.buffer(3))
+        avoid = geo.union_all(hard.geometries.take(clips))
+        geo.prepare(avoid)
+        runs = []
+        for piece in polygons(garden):
+            if piece.area < 65:
+                continue
+            for name, ln in frontage(piece, roads, edges):
+                free = ln.difference(avoid.buffer(.15))
+                for path in lines(free):
+                    if path.length >= 2.4 and path.is_simple:
+                        runs.append((name, path))
+        if runs:
+            yield lot["lot"], p, runs, houses, garden, avoid
+
+
+def frontage(parcel, roads, edges):
+    """Test the normal at two-metre intervals, including curved junctions."""
+    outline = ring(parcel.simplify(.16))
+    samples = []
+    for a, b in zip(outline, outline[1:]+outline[:1]):
+        x, z = a
+        dx, dz = b[0]-x, b[1]-z
+        reach = math.hypot(dx, dz)
+        n = math.ceil(reach/2)
+        for i in range(n):
+            mid = Point(x + dx*(i+.5)/n, z + dz*(i+.5)/n)
+            label, score = None, 9
+            for j in roads.query(mid, predicate="dwithin", distance=12):
+                edge, name = edges[j]
+                r = roads.geometries[j]
+                pt = r.interpolate(r.project(mid))
+                d = pt.distance(mid)
+                if not d or d > edge+4.25:
+                    continue
+                dot = ((pt.y-mid.y)*dx - (pt.x-mid.x)*dz)/(d*reach)
+                if dot > .62 and d-edge-dot < score:
+                    label, score = name, d-edge-dot
+            samples.append(((x + dx*i/n, z + dz*i/n), label))
+    # Deliberately keep the true corners at changes of street name.
+    cut = next((i for i, (_, v) in enumerate(samples) if v != samples[i-1][1]), 0)
+    samples = samples[cut:] + samples[:cut]
+    start = 0
+    for i in range(1, len(samples)+1):
+        label = samples[i-1][1]
+        if i < len(samples) and label == samples[i][1]:
+            continue
+        if label:
+            pts = [q for q, _ in samples[start:i]] + [samples[i % len(samples)][0]]
+            yield label, LineString(pts).simplify(.08)
+        start = i
+
+
+def observations():
+    # Use only anonymous measured points. The extra columns in the
+    # survey notes never reach the released game.
+    return [(Point(x, z), dx, dz, w)
+            for x, z, dx, dz, w in read(Path(__file__).with_name("entrances.json"))]
+
+
+def cover(p):
+    # A dark canopy backing the wall is different from a terracotta
+    # apron or a pale roof. Quantise the cover per plot, not per panel.
+    image, x, z = ortho_patch(p)
+    rgb = np.asarray(image, dtype=np.int16)
+    r, g, b = rgb.transpose(2, 0, 1)
+    shade = (g > r-3) & (g > b+3) & (g < 122)
+    pavement = (r > 116) & (g > 109) & (b > 86) & (r > g-6) & (r-b < 66)
+    def sample(pt, d, plane):
+        u, v = round(5*(pt.x-x)), round(5*(pt.y-z))
+        a = plane[max(0, v-d):v+d, max(0, u-d):u+d]
+        return a.mean() if a.size else 0.
+    return sample, shade, pavement
+
+
+def normal(line, s):
+    a, b = line.interpolate(max(s-.75, 0)), line.interpolate(min(s+.75, line.length))
+    length = a.distance(b) or 1
+    return (b.y-a.y)/length, (a.x-b.x)/length
+
+
+def move(pt, dx, dz, d):
+    return Point(pt.x + dx*d, pt.y + dz*d)
+
+def entrances(line, hints, garden, avoid, paving, houses, mapped):
+    """Prefer a reviewed opening. Otherwise try contiguous pale paving."""
+    values = []
+    for i, (pt, u, v, w) in enumerate(hints):
+        station = line.project(pt)
+        at = line.interpolate(station)
+        if at.distance(pt) > 5.55:
+            continue
+        x, z = normal(line, station)
+        if u*x+v*z > .66 and garden.distance(move(pt, u, v, 4)) < .75:
+            values.append((station, w, 200 - 4*pt.distance(at), i))
+    if not houses:
+        return []
+    for gate in mapped:
+        if line.distance(gate) < 3:
+            values.append((line.project(gate), 4, 22, -1))
+    # Reject lawns, canopies and terraces isolated behind another building.
+    if line.length >= 9:
+        for d in np.arange(4.2, line.length-3.7, 1.8):
+            pt = line.interpolate(d)
+            dx, dz = normal(line, d)
+            sample, _, pale = paving
+            prob = [sample(move(pt, dx, dz, k), 6, pale) for k in [1.8, 4.0, 6.6]]
+            score = 42*min(prob[0], prob[1]) + 8*prob[2] + 4*max(prob)
+            values.append((d, 3.9, score, -2))
+
+    def fit(t, width, score, identity, compact=False):
+        # The car leaves stay back from the property line, with room for
+        # full-height gateposts, splayed cheeks and the footway outside.
+        half = 2.39 if compact else max(2.96, min(3.64, width*.5+1.15))
+        if line.length < 2*half + 1.2:
+            return
+        s = min(max(half+.6, t), line.length-half-.6)
+        a, b = line.interpolate(s-half), line.interpolate(s+half)
+        chord = LineString([a, b])
+        pt = chord.centroid
+        if chord.length < (4.59 if compact else 5.78) or pt.distance(line.interpolate(s)) > .17:
+            return
+        dx, dz = (b.y-a.y)/chord.length, (a.x-b.x)/chord.length
+        corners = [move(a, dx, dz, .25), move(b, dx, dz, .25)]
+        for depth in ((3.1, 2.3, 1.55) if compact else (15, 12, 9, 7, 5.5, 4.3, 3.7)):
+            tail = move(pt, dx, dz, depth)
+            strip = Polygon(corners + [
+                (tail.x - dz*1.78, tail.y + dx*1.78),
+                (tail.x + dz*1.78, tail.y - dx*1.78),
+            ])
+            if not garden.covers(strip) or avoid.intersects(strip):
+                continue
+            # Secondary leaves and overhanging lamp housings occupy the
+            # inside corners of the entry, even on a very short drive.
+            apron = LineString([move(pt, dx, dz, .15), move(pt, dx, dz, 1 if compact else 2.23)])
+            if avoid.intersects(apron.buffer(2.02 if compact else 2.57, cap_style="flat")):
+                continue
+            return score + depth*.12 - abs(s-t)*2, identity, s, half, depth, width
+    results = []
+    for t, w, merit, i in sorted(values, key=lambda item: -item[2]):
+        if merit < 11:
+            break
+        if i < 0 and results:
+            break
+        for offset in ([0, -.85, .85, -1.55, 1.55, -2.3, 2.3] if i >= 0 else [0]):
+            result = fit(t+offset, w, merit-6*abs(offset), i)
+            if not result and i >= 0:
+                result = fit(t+offset, min(w, 3.2), merit-6*abs(offset)-2, i, True)
+            if result:
+                results.append(result)
+                break
+    return results
+
+
+def gate_row(line, gate, left, right):
+    _, _, pos, h, d, width = gate
+    before, after = substring(line, left, pos-h), substring(line, pos+h, right)
+    pts = list(before.coords) + list(after.coords)
+    return len(before.coords)-1, d, LineString(pts), round(width*10)
+
+
+def typeset(coords):
+    return [round(q, 2) for p in coords for q in p]
+
+
+def fit_lines(town, survey, game):
+    hints = observations()
+    counts = Counter()
+    used, dividers = set(), []
+    out = []
+    driveways = [LineString(paths(p[1:])) for p in town["paths"] if p[0] == 0]
+    for lot, p, runs, homes, garden, avoid in compounds(town, survey, game):
+        geo.prepare(garden)
+        mapped = [Point(end) for path in driveways if path.distance(p) < 3
+                  for end in (path.coords[0], path.coords[-1])]
+        paving = cover(p)
+        test, shadow, _ = paving
+        choices, ids = [], defaultdict(list)
+        for i, (_, path) in enumerate(runs):
+            for gate in entrances(path, hints, garden, avoid, paving, homes, mapped):
+                choices.append((gate, i))
+        accepted = []
+        for gate, i in sorted(choices, reverse=True):
+            _, hint, s, *_ = gate
+            if (hint < 0 and accepted) or (hint >= 0 and hint in used):
+                continue
+            pt = runs[i][1].interpolate(s)
+            if any(pt.distance(other) < 8.9 for other in accepted):
+                continue
+            accepted.append(pt)
+            counts["measured" if hint >= 0 else "mapped" if hint == -1 else "paving"] += 1
+            ids[i].append(gate)
+            if hint >= 0:
+                used.add(hint)
+        counts["lots"] += 1
+        counts["without entrance"] += int(not accepted and bool(homes))
+        seed = (round(-p.centroid.x*20) * 191 + round(p.centroid.y*20)) % 65521
+        year = max((b.get("year") or 0 for b in homes), default=0)
+        era = 0 if not homes else 3 if year >= 2014 else 2 if year >= 1993 else 1
+        for i, (name, path) in enumerate(runs):
+            gates = sorted(ids[i], key=lambda a: a[2])
+            intervals = []
+            if not gates:
+                intervals.append((-1, 0, path, 0))
+            else:
+                cut = 0
+                for j, current in enumerate(gates):
+                    end = (gates[j+1][2]+current[2])/2 if j+1 < len(gates) else path.length
+                    intervals.append(gate_row(path, current, cut, end))
+                    cut = end
+            for gate, depth, line, width in intervals:
+                greens = []
+                for s in np.arange(1, line.length, 2):
+                    x, z = normal(line, s)
+                    greens.append(test(move(line.interpolate(s), x, z, 1.7), 8, shadow))
+                density = int(np.clip(np.mean(greens)*10+.5, 0, 10))
+                out.append((name, [gate, depth, *typeset(line.coords)], [seed, era, density, width]))
+                counts["lines"] += 1
+                counts["metres"] += int(line.length)
+        # The two lots on opposite sides of a division share one line.
+        dividers.append((lot, p, garden, avoid, seed, era))
+    print("Frontages", counts, "of", len(hints), "reviewed entrances")
+    print("Unfitted", [list(pt.coords[0]) for i,(pt,*_) in enumerate(hints) if i not in used])
+    return out, dividers
+
+
+def old_stretches(out):
+    # The earlier map also includes sites that are outside the cadastral
+    # cut. Keep those intact, including the interruption for Pueblo.
+    current = [LineString(paths(row[2:])) for _, row, _ in out]
+    index = geo.STRtree(current)
+    previous = (BASE/"fronts.ts").read_text(encoding="utf8")
+    for line in previous.splitlines():
+        line = line.strip()
+        if line.startswith("// "):
+            label = line[3:]
+        if not line.startswith("["):
+            continue
+        row = json.loads(line.rstrip(","))
+        ln = LineString(paths(row[2:]))
+        candidates = index.query(ln, predicate="dwithin", distance=4.65)
+        if not len(candidates):
+            yield label, row
+            continue
+        mask = geo.union_all(index.geometries.take(candidates)).buffer(4.75)
+        for piece in lines(ln.difference(mask)):
+            if piece.length < 4:
+                continue
+            # Preserve the original splay if both hinges survived the cut.
+            i = row[0]
+            if i >= 0:
+                a, b = list(ln.coords)[i:i+2]
+                for j, v in enumerate(piece.coords):
+                    if v == a and j+1 < len(piece.coords) and piece.coords[j+1] == b:
+                        yield label, [j, row[1], *typeset(piece.coords)]
+                        break
+                else:
+                    yield label, [-1, 0, *typeset(piece.coords)]
+            else:
+                yield label, [-1, 0, *typeset(piece.coords)]
+
+
+def garden_divisions(lots, front, kept):
+    """A neighbour pair shares one wall. Never double up opposing faces."""
+    surfaces = [row for _, row, _ in front] + [row for _, row in kept]
+    bars = []
+    for gate, depth, *p in surfaces:
+        ln = LineString(paths(p))
+        bars.append(ln.buffer(.12))
+        if gate >= 0:
+            xy, uv = list(ln.coords)[gate:gate+2]
+            chord = LineString([xy, uv])
+            u, v = normal(chord, chord.length/2)
+            bars.append(LineString([chord.centroid, move(chord.centroid, u, v, depth)]).buffer(2.52))
+    blocks = geo.STRtree(bars)
+    neighbours = geo.STRtree([p for _,p,*_ in lots])
+    metres = 0
+    for i, (lot, p, yard, avoid, seed, era) in enumerate(lots):
+        for j in sorted(neighbours.query(p, predicate="intersects")):
+            if j >= i:
+                continue
+            _, other, _, _, _, kind = lots[j]
+            shared = geo.line_merge(p.boundary.intersection(other.boundary))
+            if shared.length < 4:
+                continue
+            impediments = blocks.query(shared, predicate="intersects")
+            protected = geo.union_all(blocks.geometries.take(impediments))
+            free = shared.intersection(yard).difference(avoid).difference(protected)
+            for line in lines(geo.line_merge(free)):
+                if line.length < 3.5 or not line.is_simple:
+                    continue
+                # A long diagonal across a garden also needs to load at
+                # either end when walking up to it from the opposite street.
+                n = math.ceil(line.length/48)
+                for t in range(n):
+                    part = substring(line, t/n, (t+1)/n, normalized=True)
+                    coords = part.simplify(.18).coords
+                    metres += part.length
+                    yield "Garden boundaries", [-1, 0, *typeset(coords)], [seed, -1 if era and kind else 0, 0, 0]
+    print(f"Shared garden boundaries {metres:.0f} m")
+
+
+HEADER = """// Street fronts in local metres. Geometry from © OpenStreetMap contributors
+// (ODbL), Dirección General del Catastro INSPIRE CP/BU and IGN PNOA MA.
+// Adapted to the pavement, pedestrian and landmark clearances. See CREDITS.md.
+// [gate edge (-1 for a blank return), safe drive length, ...east/south pairs].
+// Traversing a line, the normal (-dz, dx) faces the street.
+export const fronts: number[][] = ["""
+
+
+def write(town, survey, preview=False):
+    out, dividers = fit_lines(town, survey, game_features(town))
+    out.sort(key=lambda row: (row[0], row[1][2], row[1][3]))
+    kept = list(old_stretches(out))
+    out.extend(garden_divisions(dividers, out, kept))
+    text = [HEADER]
+    label = ""
+    for name, row in kept+[(n, r) for n, r, _ in out]:
+        if name != label:
+            text.append("  // " + name)
+            label = name
+        text.append("  " + compact(row) + ",")
+    text.extend(["]", "", "// Final surveyed rows: plot palette key, era (-1 divider, 0 open land),",
+                 "// foliage cover in tenths, estimated vehicle opening in decimetres.",
+                 "export const profiles: number[][] = ["])
+    text.extend("  " + compact(row) + "," for _, _, row in out)
+    text.extend(["]", "", "// Open land, including the small cultivated corner along Calle 16.",
+                 "export const openGround: number[][] = ["])
+    for lot in survey["parcels"]:
+        if geo.contains(polygon(lot), OPEN).any():
+            text.append("  " + compact(typeset(ring(polygon(lot).simplify(.18)))) + ",")
+    text.extend(["]", ""])
+    where = Path(".cache/newfronts.ts" if preview else "src/estates/fronts.ts")
+    where.write_text("\n".join(text), encoding="utf8")
+    print(f"Retained {len(kept)} previous stretches, fitted {len(out)}")
+    if preview:
+        Path(".cache/newfronts.json").write_text(compact(out), encoding="utf8")
+
+
+if __name__ == "__main__":
+    write(read("public/data/town.json"), read(".cache/cadastre/guadalmina.json"), True)

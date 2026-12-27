@@ -2,6 +2,7 @@ import { clamp, edges, inside, random } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 import type { V } from '../world/batch.ts'
 import { paleRoof } from './survey.ts'
+import plates from './levels.json' with { type: 'json' }
 import { puebloClearance } from '../pueblo/sites.ts'
 
 export interface Lot {
@@ -32,7 +33,37 @@ export interface Porch {
   spans: number
 }
 
+// A single house can split into two wings above the garage. The ground
+// floor remains the common footprint for movement, shadows and the map.
+export interface Tier {
+  start: number
+  count: number
+  p: number[]
+  sides: Side[]
+  rim?: Side[]
+}
+
+// Key the finishes to the same local corners as the floor plates. A
+// regeneration that moves a shell should retire its fitted details.
+const cream = ['cream', 0xf4e7c6, 0xdac7ab, 0x534235, 0x565c50, 0xae7956] as const
+const neighbours = {
+  '147410,95365': cream,
+  '146600,95815': cream,
+  '144745,95285': cream,
+  '140915,101630': ['solar', 0xfbf4e8, 0xc9b49e, 0x644132, 0x715647, 0xa96a4f],
+  '139800,105825': ['walnut', 0xfffcf1, 0xdbc8a5, 0x493429, 0xeee6d5, 0xb68a63],
+  '131000,113975': ['apricot', 0xf3c39e, 0xffeed6, 0x604333, 0x4e5645, 0xd5996c],
+  '143650,92160': ['cypress', 0xf7e4bf, 0xceb287, 0x6a4937, 0x53614a, 0xc69d7b],
+  '130770,107845': ['ivy', 0xfaf7e9, 0xe0d3bf, 0x48372a, 0x384e43, 0xaf7351],
+  '136585,98585': ['ochre', 0xfff8ea, 0xc9895b, 0x674433, 0xf6efdf, 0xd8a16c],
+  '140370,96595': ['court', 0xfffefa, 0xeae3d6, 0xece9df, 0xfaf9f1, 0xe0ba8e],
+} as const
+type Finish = (typeof neighbours)[keyof typeof neighbours]
+const finishes: Record<string, Finish | undefined> = neighbours
+
 export interface Villa {
+  neighbour?: Finish[0]
+  tiers?: Tier[]
   pueblo?: Map<Side, number[]>
   p: number[]
   sides: Side[]
@@ -87,6 +118,44 @@ function walls(p: number[], module: number): Side[] {
       a.push({ x, z, ux: (xx - x) / w, uz: (zz - z) / w, w, bays: Math.max(1, Math.round(w / module)), id })
   })
   return a
+}
+
+type Volume = [start: number, count: number, outline: number[], exposed: number[] | null]
+type Survey = [roof: number, levels: Volume[]]
+const survey = plates as unknown as Record<string, Survey | undefined>
+
+function cornerKey(p: number[]) {
+  return Math.round(-p[0] * 100) + ',' + Math.round(p[1] * 100)
+}
+
+export function houseSurvey(p: number[]) {
+  return survey[cornerKey(p)]
+}
+
+function readTiers(rows: Volume[], p: number[], sides: Side[], module: number): Tier[] {
+  const unpack = (d: number, i: number) => p[i % 2] + d * 0.1
+  return rows.map(([start, count, offsets, edges]) => {
+    const outline = start ? offsets.map(unpack) : p
+    const rim: Side[] | undefined = edges ? [] : undefined
+    if (edges && rim) {
+      for (let i = 0; i < edges.length; i += 4) {
+        const x = unpack(edges[i], 0),
+          z = unpack(edges[i + 1], 1)
+        const dx = unpack(edges[i + 2], 0) - x,
+          dz = unpack(edges[i + 3], 1) - z
+        const w = Math.hypot(dx, dz)
+        rim.push({ x, z, ux: dx / w, uz: dz / w, w, bays: 1, id: i })
+      }
+    }
+    return { start, count, p: outline, sides: start ? walls(outline, module) : sides, rim }
+  })
+}
+
+export const roofPitch = (v: Villa) => 0.32 + (v.seed % 8) * 0.012
+export const overhang = (v: Villa) => (v.annex ? 0.26 : 0.37 + (v.seed % 4) * 0.036)
+
+export function porchLevels(v: Villa) {
+  return v.tiers?.[0].count ?? (v.upper ? 1 : v.floors)
 }
 
 // Cut an open terrace from the sea / garden side of the upper storey.
@@ -192,12 +261,12 @@ function separate(a: Porch, b: Porch) {
 
 // Deliberately local. Preserve the old town, shops, major hotels and tall
 // apartment blocks beyond the low estates on either side of the golf courses.
-export function estate({ x, z, style, area, floors }: Lot) {
+export function estate({ x, z, style, area, floors, p }: Lot) {
   if (style === 2 || style === 3 || area < 22 || (floors > 6 && area > 750)) return false
   if (x < -2110) return z > 900 && area < 3400
   if (x < -1050) return z > -120 && (z > 725 || area < 850)
   if (x < -780) return z > 525 && (z > 960 || area < 840)
-  return x < -396 && z > 900 && area < 1300
+  return x < -396 && ((z > 900 && area < 1300) || (z > 670 && !!houseSurvey(p)))
 }
 
 export function plan(h: Lot, streets: Streets): Villa {
@@ -210,26 +279,33 @@ export function plan(h: Lot, streets: Streets): Villa {
     x > -1410 && x < -1255 && z > 1563 && z < 1736 && inside(x, z, puebloBoundary)
       ? new Map<Side, number[]>()
       : undefined
-  const annex = !pueblo && area < 82
+  const key = cornerKey(p)
+  const record = !pueblo ? survey[key] : undefined
+  const finish = record ? finishes[key] : undefined
+  const roofTone = record?.[0]
+  const annex = !pueblo && area < 82 && (!record || h.floors === 1)
   const beachBlock = x > -1400 && x < -1110 && z > 1640 && area > 540
   const complex = beachBlock || area > 1190 || (area > 640 && (x < -2100 || z < 930))
-  const modern = !pueblo && (paleRoof(x, z) ?? (beachBlock || rand() < (annex ? 0.46 : 0.34)))
+  const modern =
+    !pueblo && (roofTone ? roofTone === 4 : (paleRoof(x, z) ?? (beachBlock || rand() < (annex ? 0.46 : 0.34))))
   const arched = !modern && !annex && rand() < 0.55
-  const floors = pueblo
-    ? 2
-    : annex
-      ? 1
-      : complex
-        ? h.floors < 3
-          ? h.floors
-          : beachBlock
-            ? 4
-            : h.floors >= 4 && area > 1550
+  const floors = record
+    ? h.floors
+    : pueblo
+      ? 2
+      : annex
+        ? 1
+        : complex
+          ? h.floors < 3
+            ? h.floors
+            : beachBlock
               ? 4
-              : 3
-        : h.floors === 1 && (!modern || area < 215)
-          ? 1
-          : 2
+              : h.floors >= 4 && area > 1550
+                ? 4
+                : 3
+          : h.floors === 1 && (!modern || area < 215)
+            ? 1
+            : 2
   const floor = (annex ? 2.76 : modern ? 3.26 : 3.09) + 0.21 * rand()
   const module = (modern ? 4.25 : 3.53) + rand() * 0.47
   const sides = walls(p, module)
@@ -254,7 +330,8 @@ export function plan(h: Lot, streets: Streets): Villa {
       // villa porches. Reserve 3D joinery for the visible street fronts.
       const [ax, , az] = at(s, s.w / 2, 0, 1)
       if ((road && road.edge < 19 && facing > 0.04) || puebloClearance(ax, az)) pueblo.set(s, [])
-    } else if (!annex && s.w >= 5.55) gardens.push({ side: s, score: Math.min(18, s.w) + 5 * s.ux - 4 * facing })
+    } else if (!annex && !finish && s.w >= 5.55)
+      gardens.push({ side: s, score: Math.min(18, s.w) + 5 * s.ux - 4 * facing })
   }
   gardens.sort((a, b) => b.score - a.score)
   const porches: Porch[] = []
@@ -321,11 +398,12 @@ export function plan(h: Lot, streets: Streets): Villa {
     }
   }
   const garden = porches[0]?.side ?? gardens[0]?.side
+  const tiers = record?.[1].length ? readTiers(record[1], p, sides, module) : undefined
   const upper =
-    !complex && floors === 2 && area >= 155 && garden && rand() < (modern ? 0.9 : 0.63)
+    !record && !complex && floors === 2 && area >= 155 && garden && rand() < (modern ? 0.9 : 0.63)
       ? setback(p, garden, area, module)
       : undefined
-  return {
+  const villa: Villa = {
     p,
     area,
     base,
@@ -336,6 +414,7 @@ export function plan(h: Lot, streets: Streets): Villa {
     entry,
     porches,
     upper,
+    tiers,
     floor,
     floors,
     top: base + floor * floors,
@@ -348,6 +427,16 @@ export function plan(h: Lot, streets: Streets): Villa {
     stone: pick(stone),
     timber: pick(wood),
     shutter: pick(shutters),
-    clay: pick(clay),
+    clay:
+      roofTone === 1
+        ? pick([0xb3785c, 0xab6746, 0xb77850, 0x994f35])
+        : roofTone === 2
+          ? pick([0xda8152, 0xc66d4b, 0xdb8f60])
+          : roofTone === 3
+            ? pick([0xd9a579, 0xeac49b, 0xcc9974, 0xd09b76])
+            : pick(clay),
   }
+  if (!finish) return villa
+  const [neighbour, plaster, trim, timber, shutter, tile] = finish
+  return { ...villa, neighbour, lime: plaster, stone: trim, timber, shutter, clay: tile }
 }

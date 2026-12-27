@@ -1,10 +1,10 @@
 import type { Tiles } from './material.ts'
 import type { Batch } from '../world/batch.ts'
 import { beam } from './facades.ts'
-import { at } from './plan.ts'
+import { at, porchLevels } from './plan.ts'
 import type { Porch, Villa } from './plan.ts'
 
-const canopy = (v: Villa) => !v.modern && !v.complex && (v.floors === 1 || !!v.upper || v.seed % 4 === 0)
+const canopy = (v: Villa) => !v.modern && !v.complex && (porchLevels(v) === 1 || v.seed % 4 === 0)
 
 function arch(v: Villa, p: Porch, a: number, b: number, top: number, solid: Batch, inside = false) {
   const { side: s, depth } = p
@@ -127,7 +127,7 @@ export function terraces(v: Villa, solid: Batch, tiles: Tiles) {
     }
     const y = v.base + v.floor
     // Projecting white concrete, with a real shadow line along each floor.
-    const levels = v.upper ? 1 : v.floors
+    const levels = porchLevels(v)
     for (let i = 1; i <= levels; i++) {
       const high = v.base + v.floor * i
       const d = i === levels && !v.upper && i > 1 ? depth * 0.84 : depth
@@ -238,7 +238,7 @@ export function joinery(v: Villa, solid: Batch, panes: Batch) {
       }
       continue
     }
-    for (let f = 1; f < (v.upper ? 1 : v.floors); f++) rail(v, p, v.base + v.floor * f, solid, panes)
+    for (let f = 1; f < porchLevels(v); f++) rail(v, p, v.base + v.floor * f, solid, panes)
     if (v.modern) {
       const y = v.base + v.floor - 0.245
       // Set the timber soffit back from the fascia and articulate it with

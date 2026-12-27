@@ -1,0 +1,336 @@
+import { tri, type Site, type Solid } from '../heritage/site.ts'
+import { random, TAU } from '../math.ts'
+import { crowns, type Species } from '../trees/crowns.ts'
+import type { Planting } from '../trees/planting.ts'
+import type { V } from '../world/batch.ts'
+import type { Streets } from '../world/town.ts'
+import { island, pockets } from './basins.ts'
+import { angle, world } from './site.ts'
+
+// In the house frame, +X faces the street, +Z the water. Keep thin stems
+// in the shadow of the street wall, with a gap for the recessed entrance.
+// IGN PNOA MA, scne.es, adapted under CC BY 4.0. Crown sizes are estimates.
+export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
+  const rand = random(8217)
+  function plant(kind: Species, u: number, v: number, width: number, height: number, bearing = rand() * TAU) {
+    const { x, z } = world(u, v)
+    plants.push({ kind, x, z, width, height, yaw: -angle - bearing, tone: 0.12 + rand() * 0.77 })
+    const r =
+      kind === 'date' ? 0.42 : kind === 'fan' ? 0.28 : kind === 'orange' ? 0.18 : kind === 'carob' ? 0.28 : 0
+    if (r) solids.push({ x, z, r: width * r })
+  }
+
+  // Drive court. High canopies on the returns, below-sill planting on
+  // the long flank so the stepped roof reads from the street.
+  plant('carob', -4.5, -9.66, 0.97, 1.13)
+  plant('orange', -7.25, -9.83, 0.58, 0.72)
+  plant('orange', -21.2, -9.98, 0.55, 0.68)
+  plant('orange', -0.89, -0.74, 0.52, 0.91)
+  plant('orange', 2.58, 4.48, 0.62, 0.83)
+  plant('orange', 2.44, 11.06, 0.67, 0.86)
+  plant('orange', 2.06, 23.42, 0.87, 0.75)
+
+  // The west lawn opens out against the low wing. The larger trees
+  // gather beyond it in the south-west corner, above the boundary.
+  plant('fan', -39.88, -0.61, 0.86, 1.31)
+  plant('date', -37.46, 6.61, 0.82, 1.04)
+  plant('fan', -40.57, 9.23, 0.64, 0.78)
+  plant('carob', -40.58, 14.68, 1.21, 1.08)
+  plant('fan', -39.46, 19.07, 0.87, 1.43)
+  plant('carob', -40.07, 25.26, 1.61, 1.4)
+  plant('fan', -38.46, 28.83, 0.76, 1.34)
+  plant('fan', -36.48, 29.25, 0.66, 1.16)
+  plant('date', -33.17, 25.34, 1.07, 1.21)
+  plant('date', -31.96, 29.78, 1.09, 1.34)
+  plant('fan', -27.65, 28.56, 0.62, 1.29)
+  plant('fan', -26.08, 29.7, 0.73, 1.18)
+  plant('date', -20.76, 29.51, 0.88, 1.13)
+  plant('fan', -17.45, 28.94, 0.69, 0.79)
+  plant('fan', -12.74, 29.27, 0.76, 1.32)
+  plant('orange', -14.36, 29.72, 0.93, 0.87)
+  plant('fan', -9.23, 29.07, 0.92, 1.21)
+  plant('date', -3.04, 28.82, 0.87, 0.93)
+  plant('carob', 1.28, 28.95, 1.03, 1.14)
+  plant('date', pockets[0].x, pockets[0].z, 0.55, 0.7, 2.7)
+  plant('orange', pockets[1].x - 0.62, pockets[1].z - 0.06, 0.6, 0.62)
+
+  // Overlapping drifts follow the irregular perimeter. Short
+  // flowering ends soften the breaks between deep green masses.
+  function bed(
+    x: number,
+    z: number,
+    dx: number,
+    dz: number,
+    n: number,
+    size: number,
+    height: number,
+    flower: 'bougainvillea' | 'oleander',
+  ) {
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1)
+      const kind = i === 0 || (i === n - 2 && n > 5) ? flower : 'hedge'
+      const h = height * (0.69 + 0.25 * Math.sin(t * Math.PI) + rand() * 0.24)
+      plant(
+        kind,
+        x + t * dx + (rand() - 0.5) * size * 0.44,
+        z + t * dz + (rand() - 0.5) * size * 0.43,
+        size * (0.82 + rand() * 0.31),
+        h / (kind === 'hedge' ? 0.88 : kind === 'oleander' ? 1.71 : 2.51),
+      )
+    }
+  }
+  bed(2.64, 0.16, 0, 4.58, 5, 0.61, 1.65, 'oleander')
+  bed(2.68, 6.27, -0.09, 7.91, 8, 0.57, 1.12, 'oleander')
+  bed(2.67, 15.51, -0.19, 7.32, 7, 0.72, 1.88, 'bougainvillea')
+  bed(2.4, 24.21, -1.42, 5.21, 4, 1.04, 2.52, 'oleander')
+  bed(-0.34, 27.31, -7.43, 1.33, 5, 1.16, 1.9, 'oleander')
+  bed(-8.17, 29.23, -10.48, 0.28, 6, 1.29, 2.78, 'bougainvillea')
+  bed(-20.25, 29.73, -7.04, -0.06, 5, 1.07, 2.17, 'oleander')
+  bed(-29.91, 27.17, -7.46, 2.05, 5, 1.22, 2.3, 'oleander')
+  bed(-39.03, 29.2, -2.49, -10.52, 6, 1.42, 2.89, 'bougainvillea')
+  bed(-41, 17.47, 0.87, -10.6, 6, 1.21, 2.08, 'oleander')
+  bed(-39.87, 5.78, 0.04, -8.28, 6, 0.81, 1.81, 'oleander')
+  bed(-7.41, -9.83, 5.47, 0.04, 5, 0.54, 1.37, 'oleander')
+}
+
+// Three distinct axes share a small gravel opening. The normal fan instance
+// barely leans, so here the stems bow apart and carry separate crowns.
+function islandPalm(site: Site, y: number, u: number, v: number, dx: number, dz: number, h: number, yaw: number) {
+  const { main, fine } = site
+  const x = island.x + u,
+    z = island.z + v
+  site.solid(x, z, 0.22)
+  const stem = (t: number, a: number, r: number): V => {
+    const f = t * (1.35 - 0.35 * t)
+    return [x + dx * f + Math.cos(a) * r, y + t * h, z + dz * f + Math.sin(a) * r]
+  }
+  const n = 9
+  let last: number[] = []
+  const profile = [
+    [-0.013, 0.24],
+    [0.025, 0.195],
+    [0.18, 0.165],
+    [0.44, 0.153],
+    [0.71, 0.14],
+    [0.91, 0.145],
+    [0.976, 0.22],
+    [1.013, 0.16],
+  ]
+  for (const [t, r] of profile) {
+    const layer = []
+    for (let j = 0; j < n; j++) {
+      const a = (j * TAU) / n + yaw
+      layer.push(
+        main.vertex(
+          stem(t, a, r),
+          t > 0.91 ? 0x735539 : 0x827568,
+          0,
+          0,
+          (0.87 + 0.17 * Math.sin(a * 4)) * (t < 0 ? 0.53 : 1),
+        ),
+      )
+    }
+    if (last.length)
+      for (let j = 0; j < n; j++) {
+        const k = (j + 1) % n
+        main.triangle(last[j], layer[j], layer[k])
+        main.triangle(last[j], layer[k], last[k])
+      }
+    last = layer
+  }
+  // Wind-worn leaf scars follow the changing taper of each stem.
+  for (let i = 0; i < 23; i++) {
+    const t = 0.036 + i * 0.041
+    const k = profile.findIndex(([height]) => height > t)
+    const [lo, r0] = profile[k - 1],
+      [hi, r1] = profile[k]
+    const r = r0 + ((r1 - r0) * (t - lo)) / (hi - lo) + 0.005
+    for (let j = 0; j < 5; j++) {
+      const a = ((i * 4 + j) * TAU) / n + yaw,
+        b = a + TAU / n
+      fine.quad(
+        stem(t, a, r),
+        stem(t + 0.0007, b, r),
+        stem(t + 0.003, b, r + 0.003),
+        stem(t + 0.002, a, r + 0.003),
+        i % 3 ? 0x998878 : 0x66594b,
+      )
+    }
+  }
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw)
+  for (const [i, leaf] of crowns.fan.entries()) {
+    if (i % 3 === 1) continue
+    const point = (t: number, w: number): V => {
+      const [px, py, pz] = leaf.point(t, w)
+      return [
+        x + dx + (px * c - pz * s) * 0.85,
+        y + h + py * 0.89 - t ** 3 * 0.29 * leaf.age,
+        z + dz + (px * s + pz * c) * 0.85,
+      ]
+    }
+    const base = point(0, 0)
+    const hub = stem(1, 0, 0)
+    const midrib = 0x9a963f
+    main.quad(
+      [hub[0] - 0.04, hub[1], hub[2]],
+      [hub[0] + 0.04, hub[1], hub[2]],
+      [base[0] + 0.018, base[1], base[2]],
+      [base[0] - 0.018, base[1], base[2]],
+      midrib,
+    )
+    main.quad(
+      [hub[0], hub[1] - 0.05, hub[2]],
+      [hub[0], hub[1] + 0.05, hub[2]],
+      [base[0], base[1] + 0.023, base[2]],
+      [base[0], base[1] - 0.023, base[2]],
+      midrib,
+    )
+    const tint = leaf.age > 0.95 ? 0x9c833e : leaf.age < 0.21 ? 0xb0ba41 : i % 2 ? 0x829630 : 0x607d33
+    // The pleats radiate from the petiole, parting and drooping at the tips.
+    for (let j = 0; j < 8; j++) {
+      const w = j / 4 - 1
+      const a = point(0.62, w),
+        b = point(0.62, w + 0.25)
+      const tip = point(0.95 + 0.049 * Math.cos(i + j * 2.31), w + 0.12)
+      const l = leaf.brightness * (j % 2 ? 0.75 : 1)
+      const p = main.vertex(a, tint, 0, 0, l),
+        q = main.vertex(b, tint, 0, 0, l)
+      main.triangle(main.vertex(base, tint, 0, 0, 0.55 * l), p, q)
+      main.triangle(q, p, main.vertex(tip, tint, 0, 0, 1.18 * l))
+      const thread = point(1, w + 0.038)
+      thread[1] -= 0.24 + 0.23 * leaf.age
+      tri(fine, a, point(0.66, w + 0.11), thread, tint)
+    }
+  }
+}
+
+// Tapered evergreen columns punctuate the lower, softer hedges.
+function cypress(site: Site, x: number, z: number, h: number, r: number) {
+  const y = site.ground(x, z),
+    rand = random(Math.round(h * 143))
+  const { main, fine } = site
+  site.solid(x, z, 0.16)
+  main.cylinder(x, y - 0.1, z, 0.14, 0.08, 1.42, 7, 0x675442, false)
+  const profile = [0.23, 0.81, 0.96, 1, 0.92, 0.82, 0.63, 0.46, 0.24, 0.025]
+  let prev: number[] = []
+  for (const [j, width] of profile.entries()) {
+    const ring = []
+    const t = j / (profile.length - 1)
+    for (let i = 0; i < 9; i++) {
+      const a = ((i + 0.4 * (j % 2)) * TAU) / 9,
+        c = Math.cos(a),
+        s = Math.sin(a)
+      const radius = width * r * (0.88 + 0.21 * rand())
+      const p: V = [x + radius * c + t * 0.14, y + 0.68 + (h - 0.68) * t + 0.16 * rand(), z + radius * s]
+      ring.push(main.vertex(p, 0x2d492c, 0, 0, 0.54 + t * 0.53 + rand() * 0.56))
+      if (j > 0 && j < 9) {
+        const d = 0.14 * width
+        const tip: V = [p[0] + c * d, p[1] + h * (0.04 + 0.076 * rand()), p[2] + s * d]
+        tri(
+          fine,
+          [p[0] - s * d, p[1] - 0.16, p[2] + c * d],
+          tip,
+          [p[0] + s * d, p[1] - 0.16, p[2] - c * d],
+          i % 2 ? 0x355430 : 0x3f572c,
+        )
+      }
+    }
+    if (j)
+      for (let i = 0; i < 9; i++) {
+        const k = (i + 1) % 9
+        main.triangle(prev[i], ring[i], ring[k])
+        main.triangle(prev[i], ring[k], prev[k])
+      }
+    prev = ring
+  }
+}
+
+// Broad, ribbed leaves on upright sheaths. Split the older edges and
+// fold both halves down from the midrib as they arch over the boards.
+function banana(site: Site, x: number, y: number, z: number, h: number, turn: number) {
+  const { main, fine } = site
+  const top = y + h * 0.48
+  main.cylinder(x, y - 0.07, z, 0.039 * h, 0.025 * h, top - y + 0.08, 7, 0x76803b, false)
+  for (let i = 0; i < 10; i++) {
+    const a = turn + i * 2.4,
+      c = Math.cos(a),
+      s = Math.sin(a)
+    const old = i / 9
+    const tint = i < 2 ? 0x789836 : i % 2 ? 0x577a2d : 0x3e6226
+    const point = (t: number, w: number): V => {
+      // Wall-facing leaves grow more upright beside the glazing.
+      const d = h * (0.09 + old * 0.42) * (0.6 * t + 0.4 * t * t) * (s < 0 ? 1 + s * 0.56 : 1)
+      const spread = h * w * 0.064 * Math.sin(Math.PI * t) ** 0.58
+      return [
+        x + c * d - s * spread,
+        top +
+          h * (-0.25 * old ** 2 + (0.68 - 0.08 * old) * t - (0.13 + 0.52 * old) * t ** 3) -
+          Math.abs(spread) * 0.4,
+        z + s * d + c * spread,
+      ]
+    }
+    for (let j = 0; j < 6; j++) {
+      const t = j / 6,
+        u = (j + 1) / 6
+      const p = point(t, 0),
+        q = point(u, 0)
+      const rib: V = [p[0] + s * 0.023, p[1] + 0.009, p[2] - c * 0.023]
+      tri(fine, p, rib, q, 0xb1b844)
+      for (const w of [-1, 1]) {
+        const start = point(t + (j && i > 3 && (i + j) % 3 ? 0.02 : 0), w),
+          end = point(u, w)
+        if (!j) tri(main, p, end, q, tint)
+        else if (j === 5) tri(main, p, start, q, tint)
+        else main.quad(p, start, end, q, tint, 1, 1, 0, 0, 0.72 + t * 0.27, 0.83 + u * 0.34)
+      }
+    }
+  }
+}
+
+function yucca(site: Site, x: number, y: number, z: number, r: number) {
+  const rand = random(Math.round(712 * x))
+  for (let i = 0; i < 16; i++) {
+    const a = 2.4 * i,
+      c = Math.cos(a),
+      s = Math.sin(a)
+    const d = (0.28 + (0.7 * i) / 16) * r,
+      h = (1.63 - (1.29 * i) / 16 + 0.22 * rand()) * r
+    const tip: V = [x + c * d, y + h, z + s * d]
+    const l = 0.097 * r
+    const stem: V = [x, y, z]
+    const knee: V = [x + 0.35 * d * c, y + 0.63 * h + 0.11 * r, z + 0.35 * d * s]
+    for (const side of [-1, 1]) {
+      const edge: V = [knee[0] + s * l * side, knee[1] - 0.056 * r, knee[2] - c * l * side]
+      site.fine.quad(stem, edge, tip, knee, i % 3 ? 0x729050 : 0x91a95e, 1, 1, 0, 0, 0.37, 1.14)
+    }
+  }
+}
+
+export function details(site: Site, y: number) {
+  islandPalm(site, y, -0.33, -0.22, -1.02, -0.31, 9.42, 0.39)
+  islandPalm(site, y, 0.24, -0.34, 0.68, -0.86, 11.53, 2.25)
+  islandPalm(site, y, 0.15, 0.33, 1.47, 0.94, 10.34, 4.11)
+
+  cypress(site, 2.53, 19.04, 5.16, 0.54)
+  cypress(site, -39.87, 3.47, 6.85, 0.67)
+  const p = pockets[1]
+  site.solid(p.x + 0.27, p.z, 0.35)
+  banana(site, p.x + 0.14, y, p.z - 0.24, 3.84, 4.52)
+  banana(site, p.x + 0.63, y, p.z + 0.21, 2.65, 0.87)
+  yucca(site, p.x - 0.21, y, p.z + 0.59, 0.6)
+  yucca(site, p.x + 0.34, y, p.z + 0.72, 0.39)
+  site.solid(-6.52, 27.18, 0.17)
+  banana(site, -6.52, site.ground(-6.52, 27.18), 27.18, 3.68, 1.26)
+  for (const [x, z, r] of [
+    [-6.92, 26.82, 0.65],
+    [-5.27, 26.92, 0.92],
+    [1.46, 25.86, 0.83],
+    [2.41, 14.96, 0.54],
+    [2.33, 5.55, 0.65],
+    [-4.84, -9.39, 0.58],
+    [-5.73, -9.57, 0.72],
+    [-29.71, 26.1, 0.64],
+  ])
+    yucca(site, x, site.ground(x, z), z, r)
+}

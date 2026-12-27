@@ -21,6 +21,63 @@ function outside(cell: Point, x: number, z: number, limit: number) {
 }
 
 const identity = new THREE.Matrix4()
+const matrix = new THREE.Matrix4()
+const view = new THREE.Frustum()
+const point = new THREE.Vector3()
+
+// Bin static world-space batches by the first corner and enclose all three.
+// Keep visits to the same bin separate so we can skip whole runs at both
+// ends of the draw without reordering faces or rebuilding index buffers.
+export function trimBatch(mesh: THREE.Mesh | undefined, minTriangles = 0) {
+  if (!mesh) return
+  const geometry = mesh.geometry
+  const index = geometry.index!
+  const positions = geometry.attributes.position
+  const runs: { start: number; box: THREE.Box3 }[] = []
+  let previous = NaN,
+    next = 0,
+    x = 0,
+    z = 0
+  for (let i = 0; i < index.count; i += 3) {
+    point.fromBufferAttribute(positions, index.array[i])
+    const key = Math.floor(point.x / 24) * 65536 + Math.floor(point.z / 24)
+    if (key !== previous && (i >= next || Math.abs(point.x - x) > 24 || Math.abs(point.z - z) > 24)) {
+      next = i + 3 * minTriangles
+      x = point.x
+      z = point.z
+      runs.push({ start: i, box: new THREE.Box3() })
+      previous = key
+    }
+    const box = runs[runs.length - 1].box
+    box.expandByPoint(point)
+    box.expandByPoint(point.fromBufferAttribute(positions, index.array[i + 1]))
+    box.expandByPoint(point.fromBufferAttribute(positions, index.array[i + 2]))
+  }
+  for (const { box } of runs) box.expandByScalar(0.1)
+  mesh.intersectsFrustum = function (frustum) {
+    if (!frustum.intersectsObject(this)) return false
+    if (!this.matrixWorld.equals(identity)) return true
+    for (const { box } of runs) if (frustum.intersectsBox(box)) return true
+    return false
+  }
+  if (runs.length < 2) return
+  // Three collects the main render list before drawing shadows. Select
+  // the range at draw time using the camera for this specific pass.
+  const select = (camera: THREE.Camera) => {
+    if (!mesh.frustumCulled || !mesh.matrixWorld.equals(identity) || camera instanceof THREE.ArrayCamera) return
+    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    view.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth)
+    let first = 0,
+      last = runs.length - 1
+    while (first < last && !view.intersectsBox(runs[first].box)) first++
+    while (last > first && !view.intersectsBox(runs[last].box)) last--
+    const start = runs[first].start
+    geometry.setDrawRange(start, (runs[last + 1]?.start ?? index.count) - start)
+  }
+  mesh.onBeforeRender = (_renderer, _scene, camera) => select(camera)
+  mesh.onBeforeShadow = (_renderer, _scene, _camera, shadowCamera) => select(shadowCamera)
+  mesh.onAfterRender = mesh.onAfterShadow = () => geometry.setDrawRange(0, Infinity)
+}
 
 // The static building and estate batches are in world space. Their shader
 // hooks adjust lighting and UVs, never vertex positions. A block's sphere
@@ -35,10 +92,16 @@ function boundBlock(node: THREE.Object3D) {
     node.intersectsFrustum !== THREE.Mesh.prototype.intersectsFrustum
   )
     return
-  const { index, attributes, morphAttributes } = node.geometry
+  const { index, attributes, morphAttributes, drawRange } = node.geometry
   const p = attributes.position
   if (
     !index ||
+    drawRange.start !== 0 ||
+    drawRange.count !== Infinity ||
+    node.onBeforeRender !== THREE.Mesh.prototype.onBeforeRender ||
+    node.onAfterRender !== THREE.Mesh.prototype.onAfterRender ||
+    node.onBeforeShadow !== THREE.Mesh.prototype.onBeforeShadow ||
+    node.onAfterShadow !== THREE.Mesh.prototype.onAfterShadow ||
     !attributes.normal?.normalized ||
     morphAttributes.position ||
     !(p instanceof THREE.BufferAttribute) ||
@@ -46,30 +109,9 @@ function boundBlock(node: THREE.Object3D) {
   )
     return
 
-  // Bin by one corner, but enclose the entire triangle, even for long walls
-  // crossing several bins. No change to indices, draw order or GPU buffers.
-  const bins = new Map<number, THREE.Box3>()
-  const v = new THREE.Vector3()
-  for (let i = 0; i < index.count; i += 3) {
-    v.fromBufferAttribute(p, index.array[i])
-    const key = Math.floor(v.x / 24) * 65536 + Math.floor(v.z / 24)
-    let box = bins.get(key)
-    if (!box) {
-      box = new THREE.Box3()
-      bins.set(key, box)
-    }
-    box.expandByPoint(v)
-    box.expandByPoint(v.fromBufferAttribute(p, index.array[i + 1]))
-    box.expandByPoint(v.fromBufferAttribute(p, index.array[i + 2]))
-  }
-  const boxes = Array.from(bins.values(), (box) => box.expandByScalar(0.1))
-  // Three supplies each pass's own frustum, including mirrors and shadows.
-  node.intersectsFrustum = function (frustum) {
-    if (!frustum.intersectsObject(this)) return false
-    if (!this.matrixWorld.equals(identity)) return true
-    for (const box of boxes) if (frustum.intersectsBox(box)) return true
-    return false
-  }
+  // Repeated window details can straddle a bin edge hundreds of times.
+  // Merge short runs locally but still split immediately across a street.
+  trimBatch(node, 48)
 }
 
 /** Deterministic, lazy batches. Retain the last few blocks on reversals. */

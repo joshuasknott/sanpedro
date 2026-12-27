@@ -1,5 +1,6 @@
 import { mix, random } from '../math.ts'
 import { finish, Work } from './finishes.ts'
+import { gateTrim, neighbourPier } from './neighbours.ts'
 import { at } from './layout.ts'
 import type { Gate, Palette } from './layout.ts'
 import type { Streets } from '../world/town.ts'
@@ -285,11 +286,16 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
   const level = (u: number) => Math.max(left, right) - mix(left, right, 0.5 + u / (2 * g.half))
   const modern = style.profile === finish.louvre
   const r = random(Math.round(g.x * 14371) ^ Math.round(g.z * 3791))
-  const covered = r() < (modern ? 0.44 : style.profile === finish.timber ? 0.34 : 0.13)
-  const camera = r() < (modern ? 0.61 : 0.26)
-  const vertical = modern && r() < 0.42
+  const covered = style.frontage
+    ? style.frontage === 'portico'
+    : g.depth >= 3.7 && r() < (modern ? 0.44 : style.profile === finish.timber ? 0.34 : 0.13)
+  const camera = !style.frontage && r() < (modern ? 0.61 : 0.26)
+  const vertical = !style.frontage && modern && r() < 0.42
   const seat = covered ? Math.max(2.275, g.height + g.crown + 0.19) : g.height + 0.224
-  if (covered) canopy(m, (u, h, d) => local(u, seat + level(u) + h, d), g.half + g.post / 2 + 0.118, style, fine)
+  if (covered) {
+    const lintel = style.frontage === 'portico' ? { ...style, wall: 0x593a2c } : style
+    canopy(m, (u, h, d) => local(u, seat + level(u) + h, d), g.half + g.post / 2 + 0.118, lintel, fine)
+  }
   for (const sign of [-1, 1]) {
     const u = sign * g.half
     const postTop = seat + level(u)
@@ -297,7 +303,18 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
       const q = local(u, y, 0)
       m.box(q[0], q[1], q[2], w, height, w, tint, g.ux, g.uz)
     }
-    if (!fine) {
+    if (style.frontage) {
+      const [x, y, z] = local(u, 0, 0)
+      neighbourPier(
+        m,
+        style,
+        (v, h, d) => [x + g.ux * v - g.uz * d, y + h, z + g.uz * v + g.ux * d],
+        g.post,
+        postTop,
+        fine,
+        covered,
+      )
+    } else if (!fine) {
       post(postTop / 2 - 0.1, g.post, postTop + 0.2, style.stone ? limestone : style.wall)
       if (!covered) post(postTop + 0.04, g.post + 0.112, 0.084, style.cap)
     } else {
@@ -307,6 +324,8 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
         post(postTop - 0.079, g.post + 0.038, 0.105, style.plinth)
         post(postTop - 0.026, g.post + 0.072, 0.05, limestone)
       }
+    }
+    if (fine) {
       if (covered && !modern && style.lamps) {
         const d = g.post / 2
         const center = u - sign * 0.05
@@ -315,12 +334,13 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
         const pane = (x: number, y: number) => local(center + x, y, d + 0.108)
         m.glass(pane(-0.068, 1.714), pane(0.068, 1.714), pane(0.068, 1.908), pane(-0.068, 1.908))
       } else if (!covered && style.lamps) light(m, g, u, local(u, postTop + 0.082, 0)[1], modern)
-      else if (!covered && !modern) post(postTop + 0.113, g.post - 0.006, 0.071, limestone)
+      else if (!style.frontage && !covered && !modern) post(postTop + 0.113, g.post - 0.006, 0.071, limestone)
     }
   }
 
   const jamb = g.half - g.post / 2 + 0.012
   const top = (u: number) => g.height + level(u) + g.crown * (1 - (u / jamb) ** 2)
+  if (style.frontage) gateTrim(m, style, (u, h, d) => local(u, h + level(u), d), jamb, g.height, fine)
   const n = g.crown ? 8 : 2
   for (let i = 0; i < n; i++) {
     const a = jamb * ((2 * i) / n - 1),

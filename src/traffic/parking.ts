@@ -1,5 +1,7 @@
 import { clamp, edges, Grid, inside, random } from '../math.ts'
 import { isLandmarkArea } from '../landmarks/sites.ts'
+import { residents } from '../patio/parking.ts'
+import { parkingBays } from '../parque/parkingSite.ts'
 import type { Streets } from '../world/town.ts'
 import { bounds, vehicle } from './vehicles.ts'
 import type { Car, Disc } from './vehicles.ts'
@@ -125,5 +127,18 @@ export function parking(streets: Streets) {
       }
     }
   })
+  // The chapel bays are built into the street mesh, with permeable pavers
+  // in the park. Keep the motorcycle area and the way to the gate open.
+  const finish = random(172215)
+  for (const i of [1, 3, 8, 12, 17, 20]) {
+    const { x, z, dx, dz } = parkingBays[i]
+    const car = vehicle({ x, z, dx: i % 3 ? dx : -dx, dz: i % 3 ? dz : -dz }, finish, false)
+    cars.add(x, z, car, parkedRange)
+    bounds(solids, solids.length, car)
+  }
+  for (const car of residents) {
+    cars.add(car.pose.x, car.pose.z, car, parkedRange)
+    bounds(solids, solids.length, car)
+  }
   return { cars, solids }
 }

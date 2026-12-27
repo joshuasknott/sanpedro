@@ -15,10 +15,11 @@ export const finish = {
   privet: 7,
   screen: 8,
   ledge: 9,
+  mesh: 10,
 }
 const size = 256,
   height = 128,
-  strips = 10,
+  strips = 11,
   rowsTotal = height * strips,
   maskRows = strips * 8
 
@@ -106,6 +107,11 @@ function atlas() {
       const base = 209 + 36 * grain(brick >> 5, y >> 4) + dust
       pixel(finish.pavers, x, y, (brick & 31) === 0 || (y & 15) === 0 ? 133 : base)
       pixel(finish.privet, x, y, 83 + 85 * cloud + 34 * fleck + dust)
+      // Green-coated diamond wire on the orchard and fallow plots.
+      // One texel to either side of the diagonal softens the distant mip.
+      const wire = Math.min((x + y) & 7, (x - y) & 7)
+      const strand = wire === 0 || y === 11 || y === 117
+      pixel(finish.mesh, x, y, 195 + grain(x, y) * 60, undefined, undefined, strand ? 255 : 0)
 
       // Three courses of pierced concrete blocks. Four lobes meet around
       // each opening, with a shaded upper reveal and a sunlit lower edge.

@@ -1,4 +1,7 @@
 import { Grid, edges, inside, random } from '../math.ts'
+import { reserveEntrances } from '../estates/access.ts'
+import { parkingClearance } from '../parque/parkingSite.ts'
+import { neighbours } from '../people/routes.ts'
 import { isLandmarkArea } from '../landmarks/sites.ts'
 import { nodeKey, signals, zebra } from '../roads/survey.ts'
 import type { Streets, Road } from '../world/town.ts'
@@ -117,6 +120,12 @@ export function urbanLayout(streets: Streets) {
   function reserve(x: number, z: number, r: number) {
     space.add(x, z, { x, z, r }, r + 3)
   }
+  reserveEntrances(reserve)
+  // On a narrow pavement moving a lamp off a drive can put it in the
+  // pedestrian lane. Include enough space for both a turn and an umbrella.
+  for (const { path, lane } of neighbours()) {
+    for (const { x, z } of path.nodes) reserve(x, z, lane + 0.75)
+  }
   for (const [x, z] of trees) reserve(x, z, 1.25)
   for (const [x, z, r] of streets.data.fountains) reserve(x, z, r + 2.5)
   reserve(-59, -148, 9)
@@ -185,6 +194,7 @@ export function urbanLayout(streets: Streets) {
   function add(kind: Kind, x: number, z: number, ux: number, uz: number, stop?: number) {
     const [w, d] = bounds[kind]
     const r = Math.hypot(w, d)
+    if (parkingClearance(x, z, r)) return false
     const lamp = isLamp(kind)
     if (streets.shore(x) - z < (lamp ? 76 : 155) || isLandmarkArea(x, z, r + 1.4)) return false
     if (space.at(x, z).some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + r) ** 2)) return false
