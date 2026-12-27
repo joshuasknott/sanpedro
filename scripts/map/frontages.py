@@ -4,6 +4,7 @@ Keep kerbs, foot routes and landmark forecourts free. The survey fixes the
 divisions along the street. Aerial observations and mapped driveways guide
 the gates. A missing observation is never evidence for a separate dwelling.
 """
+import argparse
 import json
 import math
 from collections import Counter, defaultdict
@@ -21,6 +22,13 @@ from pools import game_features, obstacles
 # Ground observations are fixed to the map, never to temporary WFS row numbers.
 OPEN = geo.points([(-1263.67, 1168.31), (-1335.22, 1157.43), (-1337.15, 1036.52),
                    (-1161.48, 1167.91), (-1114.85, 1062.31)])
+
+
+# Reviewed kerb marks from entrances.json. On Calle 14 a second, smaller
+# mouth adjoins the main drive. The 7C frontage is only 5.79 m long.
+CALLE_14_MAIN = (-1470, 994)
+CALLE_14_SIDE = (-1473.5, 987.5)
+CALLE_7C = (-1227, 966.5)
 
 
 def lines(g):
@@ -142,6 +150,12 @@ def frontage(parcel, roads, edges):
             continue
         if label:
             pts = [q for q, _ in samples[start:i]] + [samples[i % len(samples)][0]]
+            # At the bend on Calle 5 the road turns away before the surveyed
+            # arch. Follow the parcel edge to its far jamb and wall return.
+            if label == "Calle 5" and Point(pts[-1]).distance(Point(-851.09, 1373.52)) < .1:
+                end = (-858.03, 1378.46)
+                if parcel.boundary.buffer(.04).covers(LineString([pts[-1], end])):
+                    pts.append(end)
             yield label, LineString(pts).simplify(.08)
         start = i
 
@@ -207,9 +221,12 @@ def entrances(line, hints, garden, avoid, paving, houses, mapped):
         # The car leaves stay back from the property line, with room for
         # full-height gateposts, splayed cheeks and the footway outside.
         half = 2.39 if compact else max(2.96, min(3.64, width*.5+1.15))
-        if line.length < 2*half + 1.2:
+        margin = .6
+        if compact and hints[identity][0].coords[0] == CALLE_7C:
+            half, margin = 2.34, .45
+        if line.length < 2*(half + margin):
             return
-        s = min(max(half+.6, t), line.length-half-.6)
+        s = min(max(half+margin, t), line.length-half-margin)
         a, b = line.interpolate(s-half), line.interpolate(s+half)
         chord = LineString([a, b])
         pt = chord.centroid
@@ -237,6 +254,13 @@ def entrances(line, hints, garden, avoid, paving, houses, mapped):
             break
         if i < 0 and results:
             break
+        # Keep these two short aprons on their measured axes. Never shift a
+        # blocked one along the wall in search of a more convenient opening.
+        if i >= 0 and hints[i][0].coords[0] in (CALLE_14_SIDE, CALLE_7C):
+            result = fit(t, min(w, 3.2), merit-2, i, True)
+            if result:
+                results.append(result)
+            continue
         for offset in ([0, -.85, .85, -1.55, 1.55, -2.3, 2.3] if i >= 0 else [0]):
             result = fit(t+offset, w, merit-6*abs(offset), i)
             if not result and i >= 0:
@@ -288,6 +312,11 @@ def overlaps_crossing(point, width, raised):
 
 def fit_lines(town, survey, game):
     hints = observations()
+    marks = [pt.coords[0] for pt, *_ in hints]
+
+    def paired(a, b):
+        return a[1] >= 0 and b[1] >= 0 and {marks[a[1]], marks[b[1]]} == {CALLE_14_MAIN, CALLE_14_SIDE}
+
     raised = read("src/roads/tables.json")
     counts = Counter()
     used, dividers = set(), []
@@ -310,14 +339,18 @@ def fit_lines(town, survey, game):
             if (hint < 0 and accepted) or (hint >= 0 and hint in used):
                 continue
             pt = runs[i][1].interpolate(s)
-            # Measured and mapped openings have their own evidence. For
-            # colour-only candidates, protect the zebra and both ramps.
-            if hint == -2 and overlaps_crossing(pt, gate[-1], raised):
+            # Keep inferred paving and both compact additions off raised tables.
+            protect = hint == -2 or (hint >= 0 and marks[hint] in (CALLE_14_SIDE, CALLE_7C))
+            if protect and overlaps_crossing(pt, gate[-1], raised):
                 counts["protected crossings"] += 1
                 continue
-            if any(pt.distance(other) < 8.9 for other in accepted):
+            # Only the reviewed pair on the same run may sit closer than
+            # 8.9 m. Reserve at least 1.1 m of wall between the two splays.
+            if any(pt.distance(other) < 8.9 and not (
+                i == run and paired(gate, prior) and abs(s-prior[2]) >= gate[3]+prior[3]+1.1
+            ) for other, run, prior in accepted):
                 continue
-            accepted.append(pt)
+            accepted.append((pt, i, gate))
             counts["measured" if hint >= 0 else "mapped" if hint == -1 else "paving"] += 1
             ids[i].append(gate)
             if hint >= 0:
@@ -335,7 +368,13 @@ def fit_lines(town, survey, game):
             else:
                 cut = 0
                 for j, current in enumerate(gates):
-                    end = (gates[j+1][2]+current[2])/2 if j+1 < len(gates) else path.length
+                    end = path.length
+                    if j+1 < len(gates):
+                        following = gates[j+1]
+                        end = (following[2]+current[2])/2
+                        if paired(current, following):
+                            # Split the intervening wall, clear of the wider mouth.
+                            end += (current[3]-following[3])/2
                     intervals.append(gate_row(path, current, cut, end))
                     cut = end
             for gate, depth, line, width in intervals:
@@ -442,7 +481,7 @@ HEADER = """// Street fronts in local metres. Geometry from © OpenStreetMap con
 export const fronts: number[][] = ["""
 
 
-def write(town, survey, preview=False):
+def write(town, survey, preview=False, *, preview_dir=None):
     out, dividers = fit_lines(town, survey, game_features(town))
     out.sort(key=lambda row: (row[0], row[1][2], row[1][3]))
     kept = list(old_stretches(out))
@@ -465,15 +504,21 @@ def write(town, survey, preview=False):
             text.append("  " + compact(typeset(ring(polygon(lot).simplify(.18)))) + ",")
     text.extend(["]", ""])
     where = Path(".cache/newfronts.ts" if preview else "src/estates/fronts.ts")
+    if preview_dir is not None:
+        preview_dir.mkdir(parents=True, exist_ok=True)
+        where = preview_dir / "fronts.ts"
     where.write_text("\n".join(text), encoding="utf8")
     print(f"Retained {len(kept)} previous stretches, fitted {len(out)}")
-    if preview:
+    if preview and preview_dir is None:
         Path(".cache/newfronts.json").write_text(compact(out), encoding="utf8")
 
 
 if __name__ == "__main__":
     # Preview the same stage as baja.py, before adding the chapel aisle
     # and replacing the original pools. The villa shells must already exist.
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--preview-dir", type=Path, help="write just fronts.ts to this directory")
+    args = parser.parse_args()
     town = read(BASE / "town.json")
     town["buildings"] = read("public/data/town.json")["buildings"]
-    write(town, read(".cache/cadastre/guadalmina.json"), True)
+    write(town, read(".cache/cadastre/guadalmina.json"), True, preview_dir=args.preview_dir)

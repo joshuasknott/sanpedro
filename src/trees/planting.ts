@@ -5,6 +5,7 @@ import { cover } from './canopy.ts'
 import type { Species } from './crowns.ts'
 import { bounds, keepOpen, plantingSites } from './siting.ts'
 import { treeRows } from './survey.ts'
+import { courtyardGardens, inCourtyardBed } from './courtyards.ts'
 import canopies from './canopies.json' with { type: 'json' }
 import { openGround } from '../estates/fronts.ts'
 import { solarCanopy } from '../estates/solar.ts'
@@ -72,6 +73,7 @@ const squareTrees = [
 // Overlapping broad crowns opposite 135B where the coarse cover grid
 // placed two palms, plus the low pair set back from the next drive.
 const roadsideGardens = [
+  ...courtyardGardens,
   ['carob', -1418.5, 953.7, 1.13, 1.05, 0.43, 0.23],
   ['carob', -1414.8, 957.7, 1.06, 0.97, 3.36, 0.4],
   ['carob', -1409.8, 961.25, 1.24, 1.2, 2.1, 0.33],
@@ -222,6 +224,24 @@ function inOpenGround(x: number, z: number) {
   return x > -1450 && x < -1010 && z > 980 && z < 1210 && openGround.some((p) => inside(x, z, p))
 }
 
+// Planting removed for the arch on Calle 5 and the short frontage on 7C.
+// Keep the old spacing and growth draws for these eight sites. Dropping a
+// whole drift would also change the next section of this street.
+const cleared = [
+  [-852.13, 1371.85],
+  [-853.73, 1371.45],
+  [-856.93, 1374.87],
+  [-855.57, 1372.99],
+  [-854.96, 1375.37],
+  [-853.05, 1376.51],
+  [-850.51, 1377.22],
+  [-1224.02, 961.28],
+]
+function removedForDrive(x: number, z: number) {
+  if (x < -1225 || x > -850 || (Math.abs(z - 1374) > 4 && Math.abs(z - 961) > 1)) return false
+  return cleared.some(([a, b]) => Math.abs(x - a) < 0.01 && Math.abs(z - b) < 0.01)
+}
+
 // The aerial gives canopy density, not individual garden boundaries. Follow the
 // wooded side of each street, leaving breaks at open lawns and golf frontages.
 function gardens(
@@ -286,12 +306,16 @@ function gardens(
               pz = b + nz * d + nx * along
             const width = (skirt ? 0.67 : 1.04) + rand() * 0.36
             const radius = width * 0.59
-            if (inOpenGround(px, pz) || !sites.free(px, pz, radius, true, false, 1.4 * width)) continue
+            const removed = removedForDrive(px, pz)
+            if (!removed && (inOpenGround(px, pz) || !sites.free(px, pz, radius, true, false, 1.4 * width)))
+              continue
             const kind =
               !skirt && bloom < 0.16 && i < 3 ? 'bougainvillea' : !skirt && bloom < 0.58 ? 'oleander' : 'hedge'
             const h = skirt ? 0.59 + rand() * 0.67 : tall * (0.58 + fullness * 0.48) + rand() * 0.44
             const height = h / (kind === 'bougainvillea' ? 2.51 : kind === 'oleander' ? 1.71 : 0.88)
-            plants.push({ x: px, z: pz, kind, width, height, yaw: rand() * TAU, tone: 0.68 * tone + 0.32 * rand() })
+            const yaw = rand() * TAU,
+              tint = 0.68 * tone + 0.32 * rand()
+            if (!removed) plants.push({ x: px, z: pz, kind, width, height, yaw, tone: tint })
             sites.reserve(px, pz, radius, 0)
           }
         }
@@ -311,6 +335,7 @@ export function plantings(streets: Streets) {
     return sites.free(x, z, spacing[kind] * width, shrub, false, shrub ? 1.4 * width : 0)
   })
   function replaced(x: number, z: number) {
+    if (inCourtyardBed(x, z)) return true
     const on16 = x >= -1422 && x <= -1375 && z >= 950 && z <= 1004
     const on8 = x >= -1587 && x <= -1572 && z >= 1183 && z <= 1218
     const on10 = x >= -1369 && x <= -1361 && z >= 1753 && z <= 1761
@@ -334,7 +359,8 @@ export function plantings(streets: Streets) {
     const width = scale * (0.91 + vary() * 0.2)
     const radius = spacing[kind] * width
     const shrub = !trunks[kind]
-    if (inOpenGround(x, z) || !fits(x, z, radius, shrub, plaza)) return false
+    const removed = removedForDrive(x, z)
+    if (!removed && (inOpenGround(x, z) || !fits(x, z, radius, shrub, plaza))) return false
     const height = scale * (0.87 + vary() * (kind === 'fan' ? 0.42 : 0.29))
     const yaw = vary() * TAU,
       tone = vary()
@@ -345,7 +371,7 @@ export function plantings(streets: Streets) {
     const px = byRamp ? -1437.201 : x,
       pz = byRamp ? 706.301 : z
     // Keep the same spacing and random sequence on the rest of the route.
-    if (!keepOpen(x, z, (shrub ? 1.4 * width : radius) + 0.55)) {
+    if (!removed && !keepOpen(x, z, (shrub ? 1.4 * width : radius) + 0.55)) {
       plants.push({ x: px, z: pz, kind, width, height, yaw, tone })
       if (!shrub) solids.push({ x: px, z: pz, r: trunks[kind] * width })
     }

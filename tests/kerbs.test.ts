@@ -34,6 +34,17 @@ test('fitted Baja driveways have a low lip, paired returns and a full-height inn
   }
 })
 
+test('the adjacent drives on Calle 14 share one continuous dropped kerb', () => {
+  const cuts = mouths.filter(([x, z]) => Math.hypot(x + 1469.7, z - 989.7) < 8)
+  assert.equal(cuts.length, 1)
+  const [x, z, dx, dz, half] = cuts[0]
+  assert.ok(half > 6.4 && half < 6.6)
+  for (let u = -6.4; u <= 6.4; u += 0.05) {
+    const y = flat.sample(x + u * dx + 0.06 * dz, z + u * dz - 0.06 * dx)
+    assert.ok(Math.abs(y - 0.0234) < 0.00001)
+  }
+})
+
 test('both wheel tracks cross the through plot without the original 135 mm step', () => {
   for (const [edge, v, side] of [
     [6.205, -5.84, 1],
@@ -59,7 +70,13 @@ test('streamed caps, walls and ramps agree with contact heights and retain the o
   for (let h = 0; h < ground.length; h += 4 + (ground[h + 2] + ground[h + 3]) * 3) {
     const x = ground[h],
       z = ground[h + 1]
-    if (!mouths.some(([a, b]) => a >= x - 7 && a < x + TILE + 7 && b >= z - 7 && b < z + TILE + 7)) continue
+    if (
+      !mouths.some(([a, b, , , half]) => {
+        const reach = half + kerbWing + 1.3
+        return a >= x - reach && a < x + TILE + reach && b >= z - reach && b < z + TILE + reach
+      })
+    )
+      continue
     const { position: p, kind, coords, elements: e } = groundTile(streets, ground, h)
     assert.ok(kind.length < 65536)
     extra += e.length / 3 - ground[h + 3]
