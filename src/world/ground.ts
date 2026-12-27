@@ -1,0 +1,395 @@
+import * as THREE from 'three'
+import { TILE } from './surface.ts'
+import { streetProfile } from './road-profile.ts'
+import type { Assets, Textures } from './assets.ts'
+import type { Streets } from './town.ts'
+import { streetUniforms, streetShader } from '../urban/night.ts'
+import { aerialShader, orthoBounds, type Air } from './region.ts'
+import type { Planting } from '../trees/planting.ts'
+
+function contactMap(streets: Streets, plants: Planting[], maxTextureSize: number) {
+  // Sky occlusion around foundations. Contact darkness also anchors buildings
+  // that are outside the near dynamic shadow cascade.
+  const canvas = document.createElement('canvas')
+  const size = Math.min(maxTextureSize, 3072)
+  const scale = size / 5120
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, size, size)
+  ctx.setTransform(scale, 0, 0, scale, 3520 * scale, 1760 * scale)
+  ctx.fillStyle = '#565656'
+  ctx.strokeStyle = '#adadad'
+  ctx.lineWidth = 3.4
+  ctx.lineJoin = 'round'
+  for (const b of streets.data.buildings) {
+    ctx.beginPath()
+    for (let i = 2; i < b.length; i += 2) ctx.lineTo(b[i], b[i + 1])
+    ctx.closePath()
+    ctx.stroke()
+    ctx.fill()
+  }
+  // Soft, baked contact underneath each canopy. The shadow follows the
+  // sun at runtime, but this low-frequency sky occlusion remains stationary.
+  const dab = document.createElement('canvas')
+  dab.width = dab.height = 32
+  const brush = dab.getContext('2d')!
+  const fall = brush.createRadialGradient(16, 16, 0, 16, 16, 16)
+  fall.addColorStop(0, '#111921bc')
+  fall.addColorStop(0.38, '#15202865')
+  fall.addColorStop(0.71, '#1924272e')
+  fall.addColorStop(1, '#19242700')
+  brush.fillStyle = fall
+  brush.fillRect(0, 0, 32, 32)
+  for (const p of plants) {
+    const r =
+      p.width *
+      (p.kind === 'pine'
+        ? 7.25
+        : p.kind === 'fan' || p.kind === 'date'
+          ? 3.77
+          : p.kind === 'carob' || p.kind === 'gum'
+            ? 5.1
+            : 2.41)
+    ctx.drawImage(dab, p.x - r, p.z - r, 2 * r, 2 * r)
+  }
+  // Only the red channel reaches the shader. Pack rows in strips to keep
+  // temporary storage small, including on browsers without OffscreenCanvas.
+  const values = new Uint8Array(size * size)
+  const strip = 64
+  for (let y = 0; y < size; y += strip) {
+    const { data } = ctx.getImageData(0, y, size, Math.min(strip, size - y))
+    for (let i = 0, j = y * size; i < data.length; i += 4) values[j++] = data[i]
+  }
+  canvas.width = canvas.height = 1
+  const texture = new THREE.DataTexture(values, size, size, THREE.RedFormat)
+  texture.magFilter = THREE.LinearFilter
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.generateMipmaps = true
+  texture.needsUpdate = true
+  return texture
+}
+
+function surfaceMaterial(
+  textures: Textures,
+  streets: Streets,
+  air: Air,
+  plants: Planting[],
+  maxTextureSize: number,
+) {
+  const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })
+  const ao = contactMap(streets, plants, maxTextureSize)
+  m.onBeforeCompile = (shader) => {
+    const maps = {
+      tAsphalt: textures.asphalt,
+      tWear: textures.worn,
+      tPaving: textures.stone,
+      tSoil: textures.soil,
+      tLawn: textures.lawn,
+      tBeach: textures.sand,
+      tPaseo: textures.paseo,
+      tContact: ao,
+    }
+    Object.assign(shader.uniforms, air, streetUniforms(streets))
+    const b = orthoBounds
+    shader.uniforms.orthoBounds = { value: new THREE.Vector4(b.x, b.z, b.w, b.h) }
+    for (const [name, value] of Object.entries(maps)) shader.uniforms[name] = { value }
+    shader.vertexShader =
+      'attribute float kind; attribute vec2 streetUV; varying vec2 gStreet; varying vec4 gFloor;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\ngFloor = vec4(position.xz,kind,position.y); gStreet=streetUV/64.;',
+      )
+    shader.fragmentShader =
+      streetShader +
+      aerialShader +
+      'uniform vec4 orthoBounds; uniform float tideClock; uniform vec3 tideSun; varying vec2 gStreet; varying vec4 gFloor; uniform sampler2D ' +
+      Object.keys(maps).join(',') +
+      ';\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `
+      vec2 p = gFloor.xy;
+      float k = floor(gFloor.z + 0.5);
+      vec3 surf;
+      float slick=0.;
+      float noiseA = texture2D(tSoil, p * 0.023).r;
+      vec2 coord=(p-orthoBounds.xy)/orthoBounds.zw;
+      // Capture gradients before the surface branches. Only vegetation
+      // needs the aerial colour, including at grazing camera angles.
+      vec2 townUV=vec2(coord.x,1.-coord.y);
+      vec2 townDx=dFdx(townUV), townDy=dFdy(townUV);
+      if (k == 1.0 || k == 6.0) {
+        // Fine aggregate, a larger repair pattern and uneven sun bleaching.
+        // A single large sample of the worn map makes aggregate look like gravel.
+        vec3 fresh = texture2D(tAsphalt, p * .46).rgb;
+        vec3 cracks = texture2D(tWear, mat2(.94,-.342,.342,.94)*p*.176).rgb;
+        float wear = smoothstep(.065,.185,noiseA);
+        float repairMask = texture2D(tSoil, p*.057).r;
+        vec3 binder = vec3(.074,.075,.078) * (.92+.71*repairMask);
+        surf = mix(fresh*vec3(1.18,1.19,1.21), cracks*vec3(.67,.69,.73), .22+.21*wear);
+        surf = mix(binder, surf, .75) * (.835+.91*repairMask+.54*noiseA);
+        if(rain>.5){
+          // Aggregate pokes through the water film. Shallow depressions in
+          // the patches collect smoother pools near the wheel tracks.
+          float fleck = smoothstep(.065,.198,fresh.r);
+          float basin = .82*repairMask + .46*noiseA + .26*cracks.r;
+          slick=(.38+.58*smoothstep(.134,.221,basin))*(1.-.47*fleck);
+        }
+        if (k==6.) {
+          surf *= 1.33;
+        } else {
+          float width=abs(gStreet.y);
+          float crossRoad=abs(gStreet.x);
+          float lane=gStreet.y<0. ? 0. : .5*width;
+          float wander=clamp(.78*(repairMask-.09)+.44*(noiseA-.09),-.17,.17);
+          // One pair of softened, partly polished wheel bands per travel lane.
+          float path=abs(abs(crossRoad-lane+wander)-.765);
+          float rolled=1.-smoothstep(.035,.46,path);
+          float edge=1.-smoothstep(-.02,.51,width-crossRoad);
+          float detail=1.-smoothstep(.04,.32,fwidth(gStreet.x));
+          surf *= 1.-detail*(.118*rolled*(.55+3.8*repairMask)+.255*edge);
+          surf += vec3(.009,.007,.005)*edge*wear;
+          slick *= 1.-.30*detail*rolled;
+        }
+      } else if (k == 2.0 || k >= 11.0) {
+        bool upright=k>=11.;
+        vec2 uv = upright?vec2(gStreet.x,gFloor.w)*.92:p*.64;
+        vec3 stone = texture2D(tPaving,uv).rgb;
+        float joint=abs(fract(gStreet.x+.5)-.5);
+        float seam=(1.-smoothstep(.003,.012,joint))*(1.-smoothstep(.01,.042,fwidth(gStreet.x)));
+        surf=stone*vec3(1.89,1.93,1.99)*(.87+.89*noiseA)*(1.-.36*seam);
+        if(upright) {
+          surf *= .45+.43*smoothstep(.02,.94,gStreet.y);
+        }else{
+          surf *= .91+.14*(1.-smoothstep(.01,.09,abs(gStreet.y)));
+        }
+      } else if (k == 3.0) {
+        surf = texture2D(tWear, p * 0.21).rgb * vec3(2.38,0.66,0.5);
+      } else if (k == 4.0) {
+        surf = texture2D(tPaseo, p * 0.31).rgb * vec3(2.95,4.45,5.3);
+      } else if (k == 5.0 || k == 10.0) {
+        surf = texture2D(tPaving, p * 0.35).rgb * vec3(1.65,1.68,1.74);
+      } else if (k == 9.0) {
+        surf = texture2D(tBeach, p * 0.095).rgb * vec3(1.68,1.65,1.4);
+        // The band left by a retreating wave stays dark and glints in low light.
+        float coquina = texture2D(tBeach, mat2(.81,-.59,.59,.81)*p*.43).r;
+        float backwash = .042*sin(p.x*.176+tideClock*1.11+sin(.71*p.x));
+        float damp = 1.-smoothstep(.22,.44,gFloor.w + backwash + .043*noiseA - .079*coquina);
+        surf *= mix(.59,1.02,smoothstep(.01,1.35,gFloor.w-.07));
+        surf *= (.85+.39*coquina+.53*noiseA)*(1.-.38*damp);
+        vec3 eye = normalize(cameraPosition-vec3(p.x,gFloor.w,p.y));
+        float shine = pow(max(0.,dot(eye,reflect(-tideSun,normalize(vec3(.02,1.,.04))))),13.);
+        surf+=damp*(.029+.16*shine)*vec3(1.,.94,.87)*(.43+1.85*coquina);
+      } else {
+        vec3 grass = texture2D(tLawn,p * 0.22).rgb * vec3(.52,.81,.47);
+        vec3 soil = texture2D(tSoil,p * 0.11).rgb * vec3(1.2,1.06,.84);
+        surf = mix(grass,soil,k == 7.0 ? 0.07 : k == 8.0 ? 0.24 : smoothstep(0.052,0.23,noiseA));
+        surf *= .75 + .94*noiseA;
+        vec3 regional=textureGrad(tTown,townUV,townDx,townDy).rgb;
+        float shade = dot(regional,vec3(.20,.70,.10));
+        float vigor = smoothstep(-.039,.08,regional.g-regional.r);
+        vec3 evergreen=mix(surf,surf*vec3(.62,1.07,.84),vigor);
+        surf = evergreen*(.61+.69*smoothstep(.012,.219,shade));
+        surf *= .85 + .13 * sin(p.x*.31+p.y*.29+noiseA*2.) + .42*texture2D(tLawn,p.yx*.07).r;
+        // Windblown sand extends past the mapped beach line in broken
+        // patches. Match dry sand at the seam and leave hard surfaces alone.
+        if(k==0. && gStreet.x<9.) {
+          float coquina = texture2D(tBeach, mat2(.81,-.59,.59,.81)*p*.43).r;
+          vec3 grains = texture2D(tBeach,p*.095).rgb*vec3(1.68,1.65,1.4)*1.02*(.85+.39*coquina+.53*noiseA);
+          float clump = texture2D(tSoil,p*.175).r;
+          float tuft = texture2D(tLawn,p*.79).r;
+          float drift = clamp(2.55+17.*(noiseA-.16)+35.*(clump-.16)+7.*(tuft-.32),.49,6.5);
+          float sand = 1.-smoothstep(.22,1.45,gStreet.x-drift);
+          surf = mix(surf,grains,sand);
+        }
+      }
+      // Artistic wear on Calle 9A spur 1379142745 and foot track 614282765.
+      // The asphalt cap reaches z=2051.6, beyond the surveyed road endpoint.
+      if(abs(p.x+1505.)<26. && abs(p.y-2069.)<47. && (k<=2. || k==5. || k==11.)) {
+        // South increases along the whole path. Interpolate its surveyed bends
+        // to keep the soft shoulders on the 2.2 m strip, even past the dogleg.
+        float z=p.y;
+        float x=-1513.73-12.22*clamp((z-2022.94)/25.39,0.,1.)
+          -1.43*clamp((z-2048.33)/4.33,0.,1.)+.26*clamp((z-2052.66)/7.46,0.,1.)
+          +5.13*clamp((z-2060.12)/12.42,0.,1.)+5.24*clamp((z-2072.54)/10.84,0.,1.)
+          +5.41*clamp((z-2083.38)/7.53,0.,1.)+10.14*clamp((z-2090.91)/9.55,0.,1.)
+          +17.79*clamp((z-2100.46)/13.66,0.,1.);
+        float across=abs(p.x-x)*mix(.94,.63,smoothstep(2072.,2105.,z));
+        if(across<2.) {
+          float dust=texture2D(tSoil,p*.481).r;
+          vec3 sand=texture2D(tBeach,p*.215).rgb;
+          float grit=texture2D(tBeach,mat2(.81,-.59,.59,.81)*p*1.16).r;
+          float drift=clamp(2.8*(dust-.155)+1.8*(noiseA-.155)+.95*(grit-.22),-.33,.33);
+          float lip=smoothstep(2046.,2052.,z);
+          float r=across+drift;
+          float edge=1.-smoothstep(.74,1.45,r+.28*lip);
+          float wear=smoothstep(2024.,2036.,z+7.*drift)*(1.-smoothstep(2112.,2114.12,z));
+          // Fine, dark compacted earth down the middle, lighter loose grains
+          // pushed to the edges. Leave the raised stone riser visible.
+          float tread=1.-smoothstep(.28,.89,r);
+          vec3 loose=sand*vec3(1.53,1.46,1.31)*(.68+1.46*grit);
+          vec3 compacted=mix(loose,vec3(1.28,1.03,.75)*dust,.48);
+          float cover=k==1. ? .19+.42*lip : k==11. ? .32 : .96;
+          surf=mix(surf,mix(loose,compacted,tread),edge*wear*cover);
+        }
+      }
+      if(rain>.5) {
+        if(k>=2. && k<=5. || k==10.) slick=.095+.15*smoothstep(.1,.3,noiseA);
+        surf*=mix(.83,.42,clamp(slick*1.31,0.,1.));
+      }
+      float contactShade=texture2D(tContact,(p+vec2(3520.,1760.))/5120.).r;
+      diffuseColor.rgb *= surf * contactShade;
+      `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+        vec3 pool=vec3(0.);
+        if(lowSun + night > .0) {
+          pool=streetGround(gFloor.xy)*mix(.32,1.,night);
+          outgoingLight+=diffuseColor.rgb*pool;
+        }
+        if(slick>0.) {
+          // A sky lobe for all devices, even when a reflecting object falls
+          // outside the viewport or the renderer is drawing a mirror.
+          vec3 view=normalize(cameraPosition-vec3(p.x,gFloor.w,p.y));
+          float fresnel=.06+.61*pow(1.-clamp(view.y,0.,1.),4.);
+          float scatter=pow(clamp(dot(view,reflect(-tideSun,vec3(0.,1.,0.))),0.,1.),14.);
+          vec3 glint=atmosphere*(fresnel+.47*scatter);
+          outgoingLight+=slick*contactShade*(glint+pool*(.049+.12*fresnel));
+        }
+        #include <opaque_fragment>
+        // The off-screen RGBA16F target can hold coverage above one. The
+        // scene remains opaque on 8-bit displays and in the rear-view mirrors.
+        if(slick>0.) gl_FragColor.a=1.+slick*contactShade;
+      `,
+        )
+        .replace(
+          '#include <fog_fragment>',
+          `
+        float aspectDistance=distance(cameraPosition,vec3(gFloor.x,gFloor.w,gFloor.y));
+        float hint=smoothstep(89.,fogFar,aspectDistance);
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,.27*hint);
+        float transition=smoothstep(.47*fogFar,.96*fogFar,aspectDistance);
+        if(transition>0.) {
+          vec3 farField=distantColor(gFloor.xy,aspectDistance);
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(farField,1.)).rgb,transition);
+        }
+      `,
+        )
+  }
+  return m
+}
+
+const key = (x: number, z: number) => x * 256 + z
+interface Tile {
+  x: number
+  z: number
+  start: number
+  mesh?: THREE.Mesh
+  last: number
+}
+
+function nearTile(tile: Tile, x: number, z: number, limit: number) {
+  const dx = tile.x + TILE / 2 - x,
+    dz = tile.z + TILE / 2 - z
+  return dx * dx + dz * dz < limit
+}
+
+function releaseTile(tile: Tile) {
+  if (!tile.mesh) return
+  tile.mesh.removeFromParent()
+  tile.mesh.geometry.dispose()
+  tile.mesh = undefined
+}
+
+// surface.bin is gzip-compressed little-endian int16. Each tile starts with
+// origin (east, south), vertex count and triangle count, followed by triples
+// (local east × 20, local south × 20, surface kind) then counter-clockwise index triples.
+export class Ground {
+  root = new THREE.Group()
+  private tiles = new Map<number, Tile>()
+  private assets: Assets
+  private mat: THREE.Material
+  private tick = 0
+  private previousX = NaN
+  private previousZ = NaN
+  constructor(assets: Assets, air: Air, plants: Planting[], maxTextureSize: number) {
+    this.assets = assets
+    this.mat = surfaceMaterial(assets.textures, assets.streets, air, plants, maxTextureSize)
+    const buffer = assets.ground
+    let i = 0
+    while (i < buffer.length) {
+      const x = buffer[i],
+        z = buffer[i + 1]
+      this.tiles.set(key(x / TILE, z / TILE), { x, z, start: i, last: 0 })
+      i += 4 + (buffer[i + 2] + buffer[i + 3]) * 3
+    }
+    if (i !== buffer.length) throw Error('Incomplete terrain mesh')
+  }
+  private build(tile: Tile) {
+    const {
+      ground: src,
+      streets: { height },
+    } = this.assets
+    const count = src[tile.start + 2],
+      faces = src[tile.start + 3]
+    const pos = new Float32Array(count * 3),
+      normals = new Float32Array(count * 3)
+    const kind = new Uint8Array(count)
+    let o = tile.start + 4
+    for (let i = 0; i < count; i++) {
+      const x = tile.x + src[o++] * 0.05,
+        z = tile.z + src[o++] * 0.05,
+        k = src[o++]
+      const y = height(x, z)
+      pos[i * 3] = x
+      pos[i * 3 + 1] = y + (k === 1 || k === 11 ? 0 : 0.135)
+      pos[i * 3 + 2] = z
+      normals[i * 3] = (y - height(x + 2, z)) * 0.5
+      normals[i * 3 + 1] = 1
+      normals[i * 3 + 2] = (y - height(x, z + 2)) * 0.5
+      kind[i] = k === 12 ? 11 : k
+    }
+    const indices = src.subarray(o, o + faces * 3)
+    const data = streetProfile(this.assets.streets, pos, normals, kind, indices)
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(data.position, 3))
+    geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3))
+    geometry.setAttribute('kind', new THREE.BufferAttribute(data.kind, 1))
+    geometry.setAttribute('streetUV', new THREE.BufferAttribute(data.coords, 2))
+    geometry.setIndex(new THREE.BufferAttribute(data.elements, 1))
+    const mesh = new THREE.Mesh(geometry, this.mat)
+    mesh.receiveShadow = true
+    mesh.renderOrder = -3
+    this.root.add(mesh)
+    tile.mesh = mesh
+  }
+  update(x: number, z: number, radius: number) {
+    this.tick++
+    const limit = (radius + 114) ** 2
+    const dx = x - this.previousX,
+      dz = z - this.previousZ
+    this.previousX = x
+    this.previousZ = z
+    // On a relocation, release the old surface before building the new one.
+    if (dx * dx + dz * dz >= TILE ** 2) {
+      for (const t of this.tiles.values()) {
+        if (t.mesh && !nearTile(t, x, z, limit)) releaseTile(t)
+      }
+    }
+    for (const t of this.tiles.values()) {
+      const near = nearTile(t, x, z, limit)
+      if (near) {
+        t.last = this.tick
+        if (!t.mesh) this.build(t)
+      }
+      if (t.mesh) {
+        t.mesh.visible = near
+        if (!near && this.tick - t.last > 96) releaseTile(t)
+      }
+    }
+  }
+}

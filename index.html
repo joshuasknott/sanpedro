@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Race a 1992 coupé through San Pedro de Alcántara, walk to Playa de Guadalmina and play the seaside 11th hole. A free 3D game for your browser."
+    />
+    <meta name="theme-color" content="#101822" />
+    <meta name="apple-mobile-web-app-title" content="San Pedro" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./touch.png" />
+    <link rel="manifest" href="./game.webmanifest" />
+    <meta property="og:title" content="San Pedro de Alcántara" />
+    <meta
+      property="og:description"
+      content="Six races, a coastal courier service and four holes of golf on the Costa del Sol. Play free in your browser."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://joshuasknott.github.io/sanpedro/" />
+    <meta property="og:image" content="https://joshuasknott.github.io/sanpedro/share.jpg" />
+    <meta property="og:image:alt" content="San Pedro de Alcántara, a coastal driving game set in Guadalmina Baja" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://joshuasknott.github.io/sanpedro/" />
+    <link rel="preload" as="image" href="./postcards/1.webp" />
+    <link rel="icon" href="./sun.svg" type="image/svg+xml" />
+    <title>San Pedro de Alcántara · Costa del Sol</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #101822;
+        color: #fff;
+        font-family: system-ui, sans-serif;
+        overflow: hidden;
+      }
+      #loader {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        gap: 18px;
+        background:
+          linear-gradient(155deg, #07162673, #06131ee8) center/cover,
+          #101822 url('/postcards/1.webp') center/cover;
+        z-index: 99;
+      }
+      #loader img {
+        margin: auto;
+        width: 74px;
+        filter: drop-shadow(0 9px 20px #0004);
+      }
+      #loader p {
+        margin: 0 auto;
+        line-height: 1.6;
+        min-height: 1.6em;
+        max-width: min(280px, 84vw);
+        text-shadow: 0 1px 8px #03131e;
+      }
+      #loader button {
+        justify-self: center;
+        padding: 11px 20px;
+        border: 0;
+        border-radius: 6px;
+        cursor: pointer;
+        background: #ff592e;
+        color: #fff;
+        font:
+          700 15px system-ui,
+          sans-serif;
+      }
+      #loader a {
+        position: absolute;
+        bottom: max(8px, env(safe-area-inset-bottom));
+        right: max(14px, env(safe-area-inset-right));
+        color: #fffef6dc;
+        text-decoration: none;
+        font: 500 10px system-ui;
+      }
+      #loader a:hover {
+        text-decoration: underline;
+      }
+      noscript {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: #101822;
+        text-align: center;
+        display: grid;
+        place-items: center;
+        padding: 1rem;
+      }
+      #loader p {
+        font-size: 13px;
+        font-weight: 650;
+        letter-spacing: 0.1em;
+      }
+      #loader progress {
+        margin: auto;
+        height: 3px;
+        width: min(236px, 72vw);
+        accent-color: #ff592e;
+        border: 0;
+        background-color: #3b4856;
+      }
+      #loader progress::-webkit-progress-bar {
+        background: #3b4856;
+      }
+      #loader progress::-webkit-progress-value {
+        background: #ff592e;
+        transition: width 0.3s;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Game view of San Pedro de Alcántara"></canvas>
+    <div id="ui"></div>
+    <audio id="stereo" preload="none" hidden></audio>
+    <div id="loader" role="status">
+      <img src="./sun.svg" alt="" />
+      <p id="phase">SAN PEDRO DE ALCÁNTARA</p>
+      <progress max="1" value="0" aria-label="Loading the coast"></progress>
+      <button id="reload" type="button" hidden>Reload game</button>
+      <a href="./credits.html" target="_blank" rel="noopener"
+        >© OpenStreetMap contributors · IGN · Overture · Credits</a
+      >
+    </div>
+    <noscript>Enable JavaScript to play San Pedro de Alcántara.</noscript>
+    <script>
+      // This runs without the module graph, including when one of the
+      // versioned bundles has disappeared from a cache during deployment.
+      ;(() => {
+        const loader = document.getElementById('loader')
+        const retry = document.getElementById('reload')
+        const requested = new URLSearchParams(location.search).get('lang')
+        const es = requested === 'es' || (requested !== 'en' && /^es(?:-|$)/i.test(navigator.language))
+        if (es) retry.textContent = 'Volver a cargar'
+        retry.addEventListener('click', () => location.reload())
+        window.addEventListener(
+          'error',
+          (event) => {
+            if (loader.hidden || !(event.target instanceof HTMLScriptElement) || event.target.type !== 'module')
+              return
+            loader.querySelector('progress').hidden = true
+            document.getElementById('phase').textContent = es
+              ? 'No se ha podido iniciar el juego. Comprueba tu conexión e inténtalo de nuevo.'
+              : 'The game could not start. Check your connection and try again.'
+            retry.hidden = false
+          },
+          true,
+        )
+        setTimeout(() => {
+          if (!loader.hidden) retry.hidden = false
+        }, 20000)
+      })()
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

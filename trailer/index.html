@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c1117" />
+    <title>San Pedro de Alcántara · Launch trailer</title>
+    <meta
+      name="description"
+      content="Take the Riviera from Calle 8 to the sea. Watch the launch trailer for San Pedro de Alcántara, a free browser game set in Guadalmina Baja."
+    />
+    <meta property="og:title" content="San Pedro de Alcántara · Launch trailer" />
+    <meta
+      property="og:description"
+      content="From the streets of Guadalmina Baja to the sea. Watch the trailer, then take the wheel."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://joshuasknott.github.io/sanpedro/trailer/" />
+    <meta property="og:image" content="https://joshuasknott.github.io/sanpedro/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Riviera at sunset by Guadalmina beach" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://joshuasknott.github.io/sanpedro/trailer/" />
+    <link rel="icon" type="image/svg+xml" href="../sun.svg" />
+    <script type="module" src="./player.ts"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="../" class="brand" aria-label="San Pedro de Alcántara">
+          <img src="../sun.svg" alt="" width="40" height="34" />
+          <span>San Pedro<small>de Alcántara</small></span>
+        </a>
+        <a href="../" class="play"
+          >Play game
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+        </a>
+      </header>
+      <section aria-label="Launch films" id="theatre">
+        <video preload="none" playsinline controls aria-label="San Pedro de Alcántara launch trailer"></video>
+        <button id="watch" type="button" aria-label="Play launch trailer">
+          <span class="title">
+            <span class="playIcon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 4v16l13-8Z" fill="currentColor" stroke-width="1.75" /></svg
+            ></span>
+            <span><small id="eyebrow">Guadalmina Baja</small><span id="heading">Launch trailer</span></span>
+          </span>
+        </button>
+        <p id="problem" hidden>Playback unavailable. <a href="../media/san-pedro.mp4">Open the MP4</a></p>
+      </section>
+      <footer>
+        <div class="edits" role="group" aria-label="Choose film">
+          <button id="wide" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5.5" width="20" height="13" rx="2" /></svg>
+            <span>Full<span class="extra"> trailer</span></span
+            ><time datetime="PT42S">0:42</time>
+          </button>
+          <button id="vertical" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" /></svg>
+            Vertical<time datetime="PT19S">0:19</time>
+          </button>
+        </div>
+        <div class="actions">
+          <button id="share" type="button" aria-label="Share selected film" title="Share film">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2" /></svg>
+            <span>Share</span>
+          </button>
+          <a
+            id="download"
+            download
+            href="../media/san-pedro.mp4"
+            title="Download MP4"
+            aria-label="Download selected film as MP4"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M3 16v5h18v-5" /></svg>
+            <span>Download</span>
+          </a>
+        </div>
+      </footer>
+      <div id="messages" role="status" aria-live="polite" hidden></div>
+      <input type="url" aria-label="Copy film link" id="manual" readonly hidden />
+      <noscript>
+        <a href="../media/san-pedro.mp4">Watch the full trailer</a>
+        <a href="../media/san-pedro-vertical.mp4">Watch the vertical cut</a>
+      </noscript>
+    </main>
+  </body>
+</html>

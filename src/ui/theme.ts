@@ -1,0 +1,8 @@
+import '@fontsource/barlow-condensed/latin-800-italic.css'
+import '@fontsource/barlow-condensed/latin-900-italic.css'
+import './style.css'
+import './hud.css'
+import './album.css'
+import './search.css'
+import '../links/golf.css'
+import '../skim/skim.css'

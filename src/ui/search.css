@@ -1,0 +1,148 @@
+.mapPane .panelHead {
+  position: relative;
+  z-index: 3;
+  flex: none;
+}
+.streetSearch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 310px;
+  min-width: 0;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  background: #09141c;
+  border: 1px solid var(--hair);
+  border-radius: 7px;
+  color: var(--pale);
+}
+.streetSearch > svg,
+#placeMatches svg {
+  flex: none;
+}
+.streetSearch:focus-within {
+  color: var(--mint);
+  border-color: currentColor;
+}
+.streetSearch input {
+  font:
+    600 15px Manrope,
+    sans-serif;
+  color: var(--bone);
+  background: transparent;
+  min-width: 0;
+  width: 100%;
+  padding: 6px 0;
+  border: none;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.streetSearch input::placeholder {
+  color: var(--pale);
+  opacity: 0.88;
+}
+.mapPane .crumbEnd {
+  flex: none;
+}
+#placeMatches {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 7px);
+  width: max(100%, min(345px, 68vw));
+  max-height: min(44vh, 350px);
+  color: var(--bone);
+  background: #101d28;
+  border: 1px solid #415463;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px #03081390;
+  padding: 4px;
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#placeMatches [role='option'] {
+  padding: 9px 11px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 750;
+  border-radius: 5px;
+}
+#placeMatches small {
+  color: var(--pale);
+  display: block;
+  font-weight: 550;
+  font-size: 12px;
+}
+#placeMatches svg {
+  color: var(--mint);
+}
+#placeMatches [aria-selected='true'] {
+  background: #283f4f;
+}
+#placeMatches [role='option']:hover {
+  background: #345164;
+}
+#placeMatches [aria-disabled='true'] {
+  color: var(--pale);
+  cursor: default;
+}
+.mapInfo .streetName {
+  font-size: clamp(21px, min(2.4vw, 5.5vh), 38px);
+  line-height: 1.04;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px), (max-height: 485px) {
+  .mapPane .panelHead {
+    gap: 10px;
+  }
+  .streetSearch {
+    min-height: 34px;
+  }
+  .streetSearch input {
+    font-size: 16px;
+    padding: 4px 0;
+  }
+  #placeMatches {
+    max-height: 40vh;
+  }
+}
+@media (max-width: 700px) {
+  .mapPane .crumb {
+    display: none;
+  }
+  .streetSearch {
+    position: static;
+    flex: 1;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  #placeMatches {
+    width: 100%;
+  }
+}
+@media (max-width: 510px) {
+  .mapPane .cardUnit {
+    display: none;
+  }
+  .mapPane .crumbEnd {
+    gap: 5px;
+  }
+  .mapPane .openAlbum {
+    font-size: 12px;
+    gap: 5px;
+  }
+}
+@media (max-width: 370px) {
+  .streetSearch > svg {
+    display: none;
+  }
+  .mapPane .panelHead {
+    gap: 7px;
+  }
+}

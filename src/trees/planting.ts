@@ -1,0 +1,412 @@
+import { TAU, edges, inside, random } from '../math.ts'
+import { puebloClearance } from '../pueblo/sites.ts'
+import type { Streets } from '../world/town.ts'
+import { bridges, trees } from '../urban/sites.ts'
+import { cover } from './canopy.ts'
+import type { Species } from './crowns.ts'
+import { bounds, plantingSites } from './siting.ts'
+import { treeRows } from './survey.ts'
+
+export interface Planting {
+  kind: Species
+  x: number
+  z: number
+  width: number
+  height: number
+  yaw: number
+  tone: number
+}
+
+const spacing: Record<Species, number> = {
+  date: 2.95,
+  fan: 2.16,
+  pine: 3.42,
+  gum: 2.87,
+  carob: 2.24,
+  orange: 1.57,
+  oleander: 0.72,
+  bougainvillea: 0.82,
+  hedge: 0.53,
+}
+
+const trunks: Record<Species, number> = {
+  date: 0.42,
+  fan: 0.28,
+  pine: 0.42,
+  gum: 0.48,
+  carob: 0.28,
+  orange: 0.18,
+  oleander: 0,
+  bougainvillea: 0,
+  hedge: 0,
+}
+
+// Obra derivada de PNOA Máxima Actualidad (consulta 26-12-2026) CC BY 4.0 scne.es.
+const squareTrees = [
+  [-150, -740],
+  [-144.5, -742],
+  [-137.5, -743],
+  [-131, -744],
+  [-117, -745],
+  [-130, -779],
+  [-125, -780],
+  [-120, -781],
+  [-115, -782],
+  [-178, -784],
+  [-170, -780],
+  [-165, -782],
+  [-158, -783],
+  [-178, -773],
+  [-171, -774],
+  [-165, -775],
+  [-158, -776],
+]
+
+type Visit = (x: number, z: number, nx: number, nz: number, i: number) => void
+
+/** Resample whole ways so a curve or a short OSM segment doesn't reset the spacing. */
+function row(p: number[], start: number, step: number, visit: Visit) {
+  let next = start,
+    i = 0
+  edges(
+    p,
+    (x, z, xx, zz) => {
+      const len = Math.hypot(xx - x, zz - z)
+      if (len < 0.01) return
+      const dx = (xx - x) / len,
+        dz = (zz - z) / len
+      for (; next <= len; next += step) visit(x + dx * next, z + dz * next, -dz, dx, i++)
+      next -= len
+    },
+    false,
+  )
+}
+
+function baja(x: number, z: number) {
+  return x > -2050 && x < -525 && z > 625
+}
+
+function grove(f: number): Species {
+  return f < 0.37 ? 'pine' : f < 0.57 ? 'gum' : f < 0.72 ? 'carob' : f < 0.84 ? 'date' : f < 0.93 ? 'fan' : 'orange'
+}
+
+// The aerial gives canopy density, not individual garden boundaries. Follow the
+// wooded side of each street, leaving breaks at open lawns and golf frontages.
+function gardens(
+  streets: Streets,
+  sites: ReturnType<typeof plantingSites>,
+  plants: Planting[],
+  plant: (x: number, z: number, kind: Species, scale: number) => boolean,
+) {
+  function coverAt(x: number, z: number) {
+    const i = Math.floor((x - cover.west) / cover.step)
+    const j = Math.floor((z - cover.north) / cover.step)
+    const c = cover.rows[j]?.charCodeAt(i)
+    return !c || c === 46 ? 0 : c < 97 ? 2 : 1
+  }
+
+  for (const road of streets.data.roads) {
+    if (road.rank !== 1 || road.curve || bridges.has(road.id) || !/^Calle \d/.test(road.name)) continue
+    if (!baja(road.p[0], road.p[1])) continue
+    const rand = random(Math.imul(road.id, 5419))
+    for (const side of [-1, 1]) {
+      row(road.p, 5 + rand() * 11, 19.5, (x, z, nx, nz) => {
+        const setback = road.width / 2 + 6.6 + rand() * 2.8
+        const a = x + nx * side * setback,
+          b = z + nz * side * setback
+        if (streets.shore(a) - b < 90) return
+        const coverHere = coverAt(a, b),
+          behind = coverAt(a + nx * side * 8, b + nz * side * 8)
+        if (!coverHere || (coverHere === 1 && !behind) || rand() < 0.12) return
+
+        // Broken second storey among the tall, clear-stemmed street trees.
+        // Keep the taller specimens deeper in the parcel, away from the kerb.
+        if (behind) {
+          const k = rand()
+          const kind = behind === 1 || k < 0.56 ? 'carob' : k < 0.84 ? 'pine' : 'gum'
+          const d = side * (4.5 + rand() * 4.2),
+            along = rand() * 9 - 4.5
+          plant(
+            a + nx * d - nz * along,
+            b + nz * d + nx * along,
+            kind,
+            kind === 'carob' ? 0.72 + rand() * 0.37 : 1.02 + rand() * 0.29,
+          )
+        }
+
+        // Stagger a taller, loose screen and a lower skirt. One palette and
+        // a shared height profile per drift, with the ends trailing off.
+        const count = 4 + Math.floor(rand() * (coverHere === 2 ? 6 : 3))
+        const bloom = rand(),
+          tall = 1.85 + rand() * 1.58,
+          tone = rand()
+        const bow = rand() * 2 - 1
+        for (let i = 0; i < count; i++) {
+          const t = (2 * i) / (count - 1) - 1
+          const fullness = 1 - t * t
+          const shift = t * count * 0.93 + rand() * 0.55
+          const depth = bow * fullness + rand() * 0.86
+          for (const skirt of [false, true]) {
+            if (skirt && rand() > 0.32 + 0.5 * fullness) continue
+            const along = shift + (skirt ? 0.87 : 0)
+            const d = side * (depth - (skirt ? 2.15 : 0))
+            const px = a + nx * d - nz * along,
+              pz = b + nz * d + nx * along
+            const width = (skirt ? 0.67 : 1.04) + rand() * 0.36
+            const radius = width * 0.59
+            if (!sites.free(px, pz, radius, true, false, 1.4 * width)) continue
+            const kind =
+              !skirt && bloom < 0.16 && i < 3 ? 'bougainvillea' : !skirt && bloom < 0.58 ? 'oleander' : 'hedge'
+            const h = skirt ? 0.59 + rand() * 0.67 : tall * (0.58 + fullness * 0.48) + rand() * 0.44
+            const height = h / (kind === 'bougainvillea' ? 2.51 : kind === 'oleander' ? 1.71 : 0.88)
+            plants.push({ x: px, z: pz, kind, width, height, yaw: rand() * TAU, tone: 0.68 * tone + 0.32 * rand() })
+            sites.reserve(px, pz, radius, 0)
+          }
+        }
+      })
+    }
+  }
+}
+
+export function plantings(streets: Streets) {
+  const { data } = streets
+  const sites = plantingSites(streets)
+  const { fits, reserve, limits } = sites
+  const plants: Planting[] = []
+  const solids: { x: number; z: number; r: number }[] = []
+  const vary = random(16871)
+  function plant(x: number, z: number, kind: Species, scale = 1, plaza = false) {
+    const width = scale * (0.91 + vary() * 0.2)
+    const radius = spacing[kind] * width
+    const shrub = !trunks[kind]
+    if (!fits(x, z, radius, shrub, plaza)) return false
+    const height = scale * (0.87 + vary() * (kind === 'fan' ? 0.42 : 0.29))
+    const yaw = vary() * TAU,
+      tone = vary()
+    // Keep the same spacing and random sequence on the rest of the route.
+    if (!puebloClearance(x, z, (shrub ? 1.4 * width : radius) + 0.55)) {
+      plants.push({ x, z, kind, width, height, yaw, tone })
+      if (!shrub) solids.push({ x, z, r: trunks[kind] * width })
+    }
+    reserve(x, z, radius, trunks[kind] * width * 1.45)
+    return true
+  }
+
+  for (const [x, z] of trees) {
+    plant(x, z, x > 430 && z > 480 ? 'fan' : z > 0 ? 'date' : 'orange', 0.94, true)
+  }
+  for (const p of treeRows) {
+    row(p, 0.5, 8.1, (x, z) => {
+      const church = Math.abs(x + 160) < 55 && Math.abs(z + 750) < 50
+      plant(x, z, church ? 'fan' : z < -320 ? 'orange' : 'carob', 0.95, true)
+    })
+  }
+
+  // The long pedestrian axis from Marqués del Duero towards the church.
+  const axis = [-86.62, -370.71, -105.09, -464.43, -119.99, -536.19, -153.24, -701.05, -159.79, -733.36]
+  row(axis, 7, 12.6, (x, z, nx, nz, i) => {
+    for (const side of [-1, 1]) {
+      const d = 4.48 * side
+      plant(x + d * nx, z + d * nz, z > -470 || i % 4 === 0 ? 'fan' : 'orange', 0.89, true)
+    }
+  })
+
+  // Independently planted inner verges on the two carriageways. Preserve
+  // pedestrian and bike paths through the wide landscaped median.
+  for (const road of data.roads) {
+    if (road.curve || !/Mar Mediterráneo|Carlos Cano/.test(road.name)) continue
+    const med = road.name.includes('Mar Mediterráneo')
+    const rand = random(Math.imul(road.id, 1627))
+    const w = road.width * 0.5
+    row(road.p, 5, med ? 10.9 : 9.3, (x, z, nx, nz, i) => {
+      const phase = i + road.id
+      if (med) {
+        const kind = phase % 6 === 0 ? 'carob' : phase % 5 === 2 ? 'fan' : 'date'
+        const d = w + 4.25 + rand() * 0.4
+        if (!plant(x - d * nx, z - d * nz, kind)) plant(x - (d + 3) * nx, z - (d + 3) * nz, kind)
+      }
+      const kind = med ? (phase % 3 ? 'carob' : 'fan') : phase % 7 < 4 ? 'date' : 'fan'
+      for (const offset of [3.44, 5.92, 8.46]) {
+        const d = w + offset + rand() * 0.48
+        if (plant(x + nx * d, z + nz * d, kind, med ? 0.96 : 1.05)) break
+      }
+    })
+    if (med)
+      row(road.p, 6, 1.8, (x, z, nx, nz, i) => {
+        const d = w + 2.96
+        if (i % 24 < 14) plant(x - d * nx, z - d * nz, i % 10 === 0 ? 'oleander' : 'hedge', 0.89)
+      })
+  }
+
+  // The garden strip is landward of the mapped Paseo Marítimo, never a
+  // continuous line following the beach or the golf frontage to the west.
+  for (const path of data.paths) {
+    if (path[0] !== 2 || path[1] < -150 || streets.shore(path[1]) - path[2] > 110) continue
+    const rand = random(13689)
+    row(path.slice(1), 3.9, 8.05, (x, z, nx, nz, i) => {
+      if (x < -135 || streets.shore(x) - z > 112 || Math.abs(nz) < 0.36) return
+      const sign = nz < 0 ? 1 : -1
+      function strip(offset: number, kind: Species, scale: number, shift = 0) {
+        plant(x + sign * nx * offset - nz * shift, z + sign * nz * offset + nx * shift, kind, scale)
+      }
+      strip(6.25 + rand() * 0.75, i % 9 < 6 ? 'date' : 'fan', 0.93 + rand() * 0.14)
+      if (i % 6 !== 3)
+        strip(14.4 + rand() * 3.7, i % 8 === 1 ? 'gum' : i % 4 ? 'fan' : 'date', 0.94 + rand() * 0.24, 3.4)
+      if (i % 4 < 3) strip(9.6 + rand() * 1.65, i % 6 ? 'oleander' : 'bougainvillea', 1, 2.9)
+    })
+  }
+
+  // Mature villa streets, avenues and short runs of clipped planting.
+  // Leave deliberate openings for driveways rather than walling in a block.
+  for (const road of data.roads) {
+    if (road.curve || road.rank === 0 || bridges.has(road.id) || /Mar Mediterráneo|Carlos Cano/.test(road.name))
+      continue
+    const rand = random(Math.imul(road.id, 7927))
+    const villa = baja(road.p[0], road.p[1])
+    const main = road.rank >= 2 || /Avenida|Lyon|Braille|Mimosas/.test(road.name)
+    const express = road.rank === 3
+    const first = villa || main ? 4.75 : 7.26
+    const step = villa ? 9.76 : express ? 23 : main ? 12.5 : 18.8
+    const w = road.width * 0.5
+    const local = rand()
+    row(road.p, first, step, (x, z, nx, nz, i) => {
+      const historic = x > -730 && x < 420 && z + x * 0.59 < -320
+      if (historic && !main && rand() < 0.72) return
+      if (streets.shore(x) - z < 78 && x < -150) return
+      for (const side of [1, -1]) {
+        if (side === -1 && road.one && (express || !main)) continue
+        if (rand() < (villa ? 0.14 : main ? 0.1 : 0.38)) continue
+        const k = villa
+          ? grove(rand())
+          : express
+            ? 'pine'
+            : historic || road.name.includes('Naranjos')
+              ? 'orange'
+              : main
+                ? i % 5 === 0
+                  ? 'carob'
+                  : local < 0.42
+                    ? 'fan'
+                    : 'date'
+                : local < 0.6
+                  ? 'orange'
+                  : 'carob'
+        const d = side * (w + (villa ? 4.36 + rand() * 1.38 : express ? 6.75 : 3.14 + rand() * 0.56))
+        const shift = side === -1 ? step * 0.36 : 0
+        plant(x + nx * d - nz * shift, z + nz * d + nx * shift, k, villa ? 1.05 + rand() * 0.12 : 0.96)
+      }
+    })
+    if (!express && (villa || main || /Adelfas/.test(road.name))) {
+      const phase = Math.floor(rand() * 24)
+      row(road.p, 3.45, 1.65, (x, z, nx, nz, i) => {
+        if (x > -730 && z + x * 0.6 < -340) return
+        for (const side of [1, -1]) {
+          if (side < 0 && road.one) continue
+          const n = (i + phase + side * 7 + 26) % 22
+          if (n > (villa ? 13 : 7)) continue
+          const d = side * (w + (villa ? 4.56 : 3.45))
+          const kind = n === 0 ? 'bougainvillea' : n >= 10 || n === 7 ? 'oleander' : 'hedge'
+          plant(x + nx * d, z + nz * d, kind, 0.95)
+        }
+      })
+    }
+  }
+
+  // Golf-side pine groups, eucalyptus stands and shaded villa gardens.
+  // Test the stronger canopy detections first so smaller neighbours only
+  // occupy the gaps. Recheck the current town geometry for every candidate.
+  const coverRandom = random(1974)
+  for (const dense of [true, false]) {
+    for (const [j, line] of cover.rows.entries()) {
+      for (let i = 0; i < line.length; i++) {
+        const code = line.charCodeAt(i)
+        if (code === 46 || code < 97 !== dense) continue
+        const cell = (code - 1) & 15
+        const x = cover.west + (i + ((cell & 3) + 0.5) / 4) * cover.step
+        const z = cover.north + (j + ((cell >> 2) + 0.5) / 4) * cover.step
+        if (!dense && coverRandom() < 0.24) continue
+        const f = coverRandom()
+        const kind = dense
+          ? grove(f * 0.86)
+          : f < 0.23
+            ? 'oleander'
+            : f < 0.37
+              ? 'orange'
+              : f < 0.51
+                ? 'date'
+                : grove(f)
+        plant(x, z, kind, dense ? 0.99 + coverRandom() * 0.32 : 0.77 + coverRandom() * 0.21)
+      }
+    }
+  }
+
+  // Parks and the planted islands between carriageways. A fixed seed keeps
+  // the sparse openings and groups stable across graphics settings.
+  const rand = random(9144)
+  for (const p of data.green) {
+    const { west, east, north, south } = bounds(p)
+    const step = 7.7
+    for (let x = west; x < east; x += step) {
+      for (let z = north; z < south; z += step) {
+        const px = x + rand() * step,
+          pz = z + rand() * step
+        if (!inside(px, pz, p) || rand() < 0.22) continue
+        const t = rand()
+        const kind =
+          t < 0.18
+            ? 'oleander'
+            : t < 0.28
+              ? 'bougainvillea'
+              : t < 0.42
+                ? 'fan'
+                : t < 0.58
+                  ? 'date'
+                  : t < 0.8
+                    ? 'carob'
+                    : 'pine'
+        plant(px, pz, kind, 0.83 + rand() * 0.3)
+      }
+    }
+  }
+  // Pair low planting with selected garden walls, set back from entrances.
+  for (const b of data.buildings) {
+    if (b[1] === 3 || b[1] === 2 || rand() > (baja(b[2], b[3]) ? 0.89 : 0.54)) continue
+    const side = Math.floor(rand() * (b.length / 2 - 1)) * 2 + 2
+    const next = side + 2 < b.length ? side + 2 : 2
+    const dx = b[next] - b[side],
+      dz = b[next + 1] - b[side + 1]
+    const len = Math.hypot(dx, dz)
+    if (len < 4.5) continue
+    const x = (b[next] + b[side]) / 2,
+      z = (b[next + 1] + b[side + 1]) / 2
+    const sign = streets.inBuilding(x - dz / len, z + dx / len) ? -1 : 1
+    const nx = (-dz * sign) / len,
+      nz = (dx * sign) / len
+    const kind = rand() < 0.49 ? 'bougainvillea' : 'oleander'
+    for (const shift of [-1.64, 0, 1.64]) {
+      plant(x + 2.27 * nx + shift * nz, z + 2.27 * nz - shift * nx, kind, 0.86 + rand() * 0.28)
+    }
+    plant(x + nx * 6.78, z + nz * 6.78, rand() < 0.38 ? 'orange' : grove(rand()), 0.94)
+  }
+  // Wooded outskirts and vacant parcels. Keep the old town, beach, and
+  // surveyed villa district open wherever the source had no tree cover.
+  const pitch = 16.5
+  for (let x = limits.west; x < limits.east; x += pitch) {
+    const end = Math.min(limits.south, streets.shore(x) - 82)
+    for (let z = limits.north; z < end; z += pitch) {
+      if ((x > -765 && z + x * 0.6 < -256) || baja(x, z)) continue
+      const patch = Math.sin(x * 0.043) * Math.cos(z * 0.036) + Math.sin((x - z) * 0.019)
+      if (rand() > 0.38 + patch * 0.24) continue
+      const px = x + rand() * pitch,
+        pz = z + rand() * pitch
+      const kind = grove(rand()),
+        scale = 0.8 + rand() * 0.48
+      if (pz <= streets.shore(px) - 85) plant(px, pz, kind, scale)
+    }
+  }
+  // Plaza de la Iglesia. The small trees frame the bandstand and the shade
+  // structures, leaving the central water jets and church approach open.
+  for (const [x, z] of squareTrees) plant(x, z, 'orange', 0.94, true)
+  gardens(streets, sites, plants, plant)
+  return { plants, solids }
+}

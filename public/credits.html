@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#101b24" />
+    <link rel="icon" href="./sun.svg" type="image/svg+xml" />
+    <title>Credits · San Pedro de Alcántara</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        background: #0d161e;
+        color: #fffaf0;
+        font:
+          17px/1.65 system-ui,
+          sans-serif;
+      }
+      body {
+        margin: 0;
+        background: linear-gradient(145deg, #2d4245, transparent 32rem);
+      }
+      main {
+        margin: auto;
+        max-width: 790px;
+        padding: clamp(28px, 6vw, 80px) 6vw;
+      }
+      header,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 58px;
+      }
+      header strong {
+        text-transform: uppercase;
+        letter-spacing: 0.15em;
+        font-weight: 800;
+        font-size: 13px;
+      }
+      header a,
+      footer a:last-child {
+        margin-left: auto;
+      }
+      a {
+        color: #91e4d6;
+        text-decoration: underline;
+        text-underline-offset: 0.18em;
+        text-decoration-thickness: 1px;
+      }
+      a:hover,
+      a:focus-visible {
+        color: #ffb693;
+      }
+      h1 {
+        margin: 0;
+        letter-spacing: -0.055em;
+        line-height: 1.02;
+        font-size: clamp(40px, 6vw, 78px);
+      }
+      h2 {
+        letter-spacing: -0.03em;
+        margin: 0;
+        font-size: 26px;
+      }
+      section,
+      footer {
+        border-top: 1px solid #fff3;
+        margin-top: 38px;
+        padding-top: 28px;
+      }
+      p,
+      ul {
+        color: #c7d2d6;
+        margin: 14px 0 0;
+      }
+      ul {
+        padding-left: 20px;
+      }
+      b {
+        color: #f8f1e7;
+      }
+      .small {
+        font-size: 14px;
+      }
+      @media (max-width: 600px) {
+        :root {
+          font-size: 16px;
+        }
+        header {
+          gap: 10px;
+        }
+        header strong {
+          font-size: 10px;
+        }
+        header a,
+        footer a:last-child {
+          margin-left: 0;
+        }
+        footer {
+          display: grid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img width="46" height="38" alt="" src="sun.svg" /><strong>San Pedro de Alcántara</strong
+        ><a href="./">Play the game</a>
+      </header>
+      <h1>Credits</h1>
+      <p>
+        An independent driving and exploration game set in San Pedro, Guadalmina Baja and the neighbouring coast of
+        Estepona. Streets and terrain follow geographic data. Buildings, vegetation, access and traffic are
+        interpretations for play.
+      </p>
+      <section>
+        <h2>Streets and buildings</h2>
+        <p>
+          <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> and
+          <a href="https://docs.overturemaps.org/attribution/#buildings">Overture Maps Foundation</a>, Buildings
+          2026-12-16.0. Includes
+          <a href="https://github.com/microsoft/GlobalMLBuildingFootprints"
+            >Microsoft Global ML Building Footprints</a
+          >
+          and data derived from BTN 2024, CC BY 4.0 <a href="https://www.ign.es/">ign.es</a>.
+        </p>
+        <p>
+          The
+          <a href="https://github.com/joshuasknott/sanpedro/tree/main/public/data">derived geographic database</a>
+          combines edited and projected street, building and survey data under the
+          <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License 1.0</a>. The IGN elevation
+          grids and the driving recordings are separate. The
+          <a href="https://github.com/joshuasknott/sanpedro/blob/main/docs/map.md">map notes</a> describe each
+          layer.
+        </p>
+      </section>
+      <section>
+        <h2>Elevation and aerial imagery</h2>
+        <p>
+          Instituto Geográfico Nacional, Centro Nacional de Información Geográfica and Sistema Cartográfico Nacional
+          de España. The orthophotos are cropped and resampled. Elevation samples are smoothed and adjusted for
+          street and beach geometry.
+        </p>
+        <p lang="es">
+          Obra derivada de PNOA Máxima Actualidad (consulta 26-12-2026) CC BY 4.0
+          <a href="https://www.scne.es/">scne.es</a>. Obra derivada de MDT05 y MDT25 (consulta 26-12-2026) CC BY 4.0
+          <a href="https://www.ign.es/">ign.es</a>. Obra derivada de BTN 2024 CC BY 4.0 ign.es.
+        </p>
+        <p>
+          <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0</a> ·
+          <a href="https://www.ign.es/resources/licencia/Condiciones_licenciaUso_IGN.pdf">IGN terms</a>
+        </p>
+      </section>
+      <section>
+        <h2>Art and sound</h2>
+        <p>
+          Surface textures and skies by <a href="https://polyhaven.com/license">Poly Haven</a>. Foam opacity by
+          <a href="https://ambientcg.com/view?id=Foam001">ambientCG</a>. Both collections use
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.
+        </p>
+        <p>
+          Original 3D models and procedural materials. OpenAI image generation supplied the foliage cutouts. The
+          in-car music, <b>Paseo</b>, <b>Levante</b> and <b>Brisa</b>, was made with OpenAI audio generation. Web
+          Audio generates the flat six, tyres, surf and other effects in real time.
+        </p>
+      </section>
+      <section>
+        <h2>Software and type</h2>
+        <ul>
+          <li><a href="./licenses/three.txt">Three.js</a> and <a href="./licenses/fflate.txt">fflate</a> · MIT</li>
+          <li>
+            <a href="./licenses/barlow-condensed.txt">Barlow Condensed</a> and
+            <a href="./licenses/manrope.txt">Manrope</a> · SIL Open Font License 1.1
+          </li>
+        </ul>
+      </section>
+      <footer class="small">
+        <a href="https://github.com/joshuasknott/sanpedro/blob/main/CREDITS.md">Full credits and research</a
+        ><a href="./">Return to San Pedro</a>
+      </footer>
+    </main>
+  </body>
+</html>

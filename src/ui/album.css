@@ -1,0 +1,193 @@
+.collection {
+  width: min(92vw, 112vh, 1200px);
+  display: flex;
+  flex-direction: column;
+  max-height: 91vh;
+  gap: 14px;
+  pointer-events: auto;
+}
+.collection .panelHead {
+  justify-content: space-between;
+  gap: 8px;
+}
+.collection .back,
+.collection .print,
+.flip button {
+  background: #101c27c9;
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  gap: 8px;
+  font-size: 14px;
+}
+.collection .print {
+  background: var(--mint);
+  color: var(--ink);
+  font-weight: 800;
+}
+.flip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.flip button {
+  padding: 0 10px;
+}
+.souvenir {
+  padding: min(1.35vw, 2.15vh, 22px);
+  background: #fff9ec;
+  color: var(--ink);
+  box-shadow: 0 12px 95px #060d15a8;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.postcardPicture {
+  position: relative;
+}
+.collection .retryCard {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  max-width: 90%;
+  height: fit-content;
+  justify-content: center;
+  min-height: 42px;
+  background: var(--ink);
+  color: var(--bone);
+  padding: 9px 16px;
+  border-radius: 6px;
+  gap: 8px;
+  font-weight: 700;
+}
+.postcardPicture > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16/9;
+  background: #bcced1;
+  object-fit: cover;
+}
+.souvenir footer {
+  display: grid;
+  grid-template-columns: 44% 1fr;
+  align-items: center;
+  gap: 18px;
+  padding: 2.5% 1% 1.25%;
+}
+.souvenir footer > div p {
+  text-transform: uppercase;
+  color: #ae421a;
+  letter-spacing: 0.12em;
+  font-weight: 800;
+  font-size: clamp(10px, 1.5vh, 16px);
+}
+.souvenir i {
+  display: inline-block;
+  width: 18px;
+  height: 2px;
+  vertical-align: middle;
+  background: currentColor;
+  margin: 0 4px;
+}
+.souvenir h2 {
+  font: italic 900 clamp(24px, min(4vw, 5.5vh), 62px)/1.03 var(--face);
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+.souvenir footer > p {
+  font-size: clamp(13px, min(1.48vw, 2.1vh), 20px);
+  line-height: 1.55;
+}
+button.openAlbum {
+  font-size: inherit;
+  min-height: 32px;
+  gap: 8px;
+  color: var(--mint);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.mapInfo button.openAlbum {
+  font-size: 13px;
+  padding-top: 2px;
+}
+@media (hover: hover) {
+  .collection button:hover:not(:disabled),
+  .openAlbum:hover {
+    filter: brightness(1.2);
+    color: var(--bone);
+  }
+  .collection .print:hover:not(:disabled) {
+    color: var(--ink);
+  }
+}
+@media (orientation: portrait) {
+  .collection {
+    width: 92vw;
+  }
+  .souvenir {
+    padding: 10px;
+  }
+  .souvenir footer {
+    display: block;
+    padding: 6% 3%;
+  }
+  .souvenir h2 {
+    font-size: clamp(32px, 9vw, 56px);
+  }
+  .souvenir footer > p {
+    font-size: 15px;
+    margin-top: 12px;
+  }
+}
+@media (max-width: 620px), (max-height: 500px) {
+  .collection .print span,
+  .flip > span span {
+    display: none;
+  }
+  .flip {
+    gap: 9px;
+  }
+  .collection .print,
+  .collection .back,
+  .flip button {
+    padding: 0 10px;
+    min-height: 34px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .collection {
+    width: min(89vw, 179vh);
+    gap: 8px;
+  }
+  .souvenir {
+    display: grid;
+    grid-template-columns: 64% 1fr;
+    gap: 12px;
+  }
+  .souvenir footer {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 6px;
+    flex-direction: column;
+    padding: 3px 3px 3px 0;
+  }
+  .souvenir footer > p {
+    font-size: clamp(11px, 3.1vh, 14px);
+    line-height: 1.45;
+  }
+  .souvenir h2 {
+    font-size: clamp(20px, 5.6vh, 26px);
+  }
+  .souvenir i {
+    width: 9px;
+  }
+  .souvenir footer > div p {
+    font-size: 9px;
+  }
+}

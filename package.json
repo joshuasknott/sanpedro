@@ -1,0 +1,49 @@
+{
+  "name": "san-pedro",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A coastal driving game set in San Pedro de Alcántara, Spain.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joshuasknott/sanpedro.git"
+  },
+  "homepage": "https://joshuasknott.github.io/sanpedro/",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test --test-concurrency=2 scripts/car/check.test.ts src/landmarks/walk.test.ts tests/*.test.ts",
+    "test:drive": "node --experimental-strip-types scripts/qa/run-courses.ts",
+    "test:deliveries": "node --experimental-strip-types scripts/qa/run-deliveries.ts",
+    "test:scenery": "node scripts/qa/scenery.mjs",
+    "build": "npm run check && vite build && node --experimental-strip-types scripts/map/placements.ts",
+    "preview": "vite preview",
+    "test:trailer": "node scripts/qa/trailer.mjs",
+    "test:offline": "node scripts/qa/play.mjs offline",
+    "test:play": "node scripts/qa/play.mjs",
+    "test:interface": "node scripts/qa/interface.mjs",
+    "trailer:art": "node scripts/film/art.mjs",
+    "trailer:render": "node scripts/film/render.mjs",
+    "trailer:master": "node scripts/film/master.mjs",
+    "test:recovery": "node --experimental-strip-types scripts/qa/recovery.mjs",
+    "build:offline": "npm run build && node scripts/offline.mjs",
+    "build:site": "npm run build && node scripts/site.mjs",
+    "format:check": "prettier --check src scripts tests trailer index.html public/credits.html vite.config.ts",
+    "format": "prettier --write src scripts tests trailer index.html public/credits.html vite.config.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "6.0.0",
+    "@fontsource/barlow-condensed": "6.0.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.188.0",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}

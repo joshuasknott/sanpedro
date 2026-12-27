@@ -1,0 +1,243 @@
+#beachTools {
+  position: absolute;
+  bottom: max(6%, 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+}
+#beachTools[hidden] {
+  display: none;
+}
+#beachTools button {
+  min-height: 46px;
+  background: #0b2229e8;
+  color: var(--mint);
+  border: 1px solid #9cfce4a3;
+  box-shadow: 0 6px 20px #0b1c2c33;
+  padding: 11px 16px;
+  border-radius: 8px;
+  font-size: 15px;
+  white-space: nowrap;
+  gap: 10px;
+}
+#beachTools kbd {
+  color: white;
+}
+#beachTools #beachReturn {
+  color: white;
+  border-color: #ffffff52;
+  background: #0a1823dd;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  #beachTools button {
+    padding: 9px 13px;
+    font-size: 14px;
+    gap: 6px;
+  }
+}
+@media (pointer: coarse) {
+  #beachTools {
+    bottom: max(218px, 24vh);
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  #beachTools {
+    bottom: max(82px, 7vh);
+  }
+  #beachTools button {
+    font-size: 13px;
+    min-height: 40px;
+  }
+}
+.skimming {
+  --g: max(16px, 3.4vmin);
+  --glass: #091922e8;
+  position: absolute;
+  inset: 0;
+}
+.skimming button {
+  touch-action: none;
+}
+.skimming .tools {
+  position: absolute;
+  top: max(var(--g), env(safe-area-inset-top));
+  right: max(var(--g), env(safe-area-inset-right));
+}
+.skimScore,
+.skimDeck {
+  position: absolute;
+  background: var(--glass);
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px #0b1c2c22;
+  backdrop-filter: blur(12px);
+}
+.skimScore {
+  display: grid;
+  gap: 3px;
+  left: max(var(--g), env(safe-area-inset-left));
+  top: max(var(--g), env(safe-area-inset-top));
+  padding: 14px 21px;
+}
+.skimScore b,
+.skimScore strong,
+.skimResult {
+  text-transform: uppercase;
+}
+.skimScore b {
+  font-weight: 800;
+  color: var(--mint);
+  letter-spacing: 0.13em;
+  font-size: 11px;
+}
+.skimScore strong {
+  font:
+    italic 900 clamp(25px, 4.8vh, 52px)/1.06 'Barlow Condensed',
+    sans-serif;
+}
+.skimScore span {
+  font-size: 12px;
+  font-weight: 700;
+}
+.skimDeck {
+  bottom: max(5.6vh, env(safe-area-inset-bottom), 28px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(91vw, 378px);
+  padding: 14px;
+}
+@media (min-aspect-ratio: 5/4) {
+  .skimDeck {
+    left: auto;
+    right: max(4vw, env(safe-area-inset-right));
+    transform: none;
+    max-width: 53vw;
+  }
+}
+.skimMeter > div:first-child,
+.skimActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.skimMeter {
+  font-size: 13px;
+  font-weight: 750;
+}
+.skimMeter b,
+.skimResult {
+  color: var(--mint);
+}
+.stoneGauge {
+  position: relative;
+  height: 10px;
+  margin: 11px 0 19px;
+  background: #ffffff28;
+  border-radius: 4px;
+}
+.stoneGauge i {
+  display: block;
+  background: var(--mint);
+  border-radius: 4px;
+  transform-origin: left;
+  height: 100%;
+}
+.stoneGauge span {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  background: white;
+  width: 3px;
+  box-shadow:
+    0 0 0 1px #0008,
+    0 0 0 11px #ffffff22;
+  transform: translateX(-50%);
+}
+.skimActions button {
+  height: 46px;
+  min-width: 46px;
+  border-radius: 6px;
+  background: #ffffff16;
+}
+.skimActions button.primary {
+  flex: 1;
+  min-height: 46px;
+  font-size: 15px;
+  white-space: nowrap;
+  background: var(--hot);
+  padding-inline: 7px;
+}
+.skimResult {
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 800;
+  text-align: center;
+  margin-bottom: 12px;
+}
+.skimming[data-phase='result'] [data-turn] {
+  display: none;
+}
+@media (max-width: 480px), (max-height: 490px) {
+  .skimming {
+    --g: 11px;
+  }
+  .skimScore {
+    padding: 9px 11px;
+    gap: 4px;
+  }
+  .skimScore b {
+    font-size: 9px;
+    letter-spacing: 0.075em;
+  }
+  .skimScore span {
+    font-size: 10px;
+  }
+  .skimScore strong {
+    font-size: clamp(19px, 5.6vw, 25px);
+  }
+  .skimDeck {
+    padding: 10px;
+  }
+  .skimActions button.primary {
+    font-size: 13px;
+  }
+  .skimMeter,
+  .skimResult {
+    font-size: 12px;
+  }
+  .stoneGauge {
+    margin: 8px 0 13px;
+    height: 8px;
+  }
+  .skimming .tools .tool {
+    width: 34px;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .skimDeck {
+    bottom: 21px;
+    width: min(56vw, 354px);
+  }
+  .skimActions button,
+  .skimActions button.primary {
+    height: 37px;
+    min-height: 37px;
+  }
+}
+@media (max-width: 365px) {
+  .skimming .tools {
+    max-width: 76px;
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+  }
+  .skimScore strong {
+    font-size: 19px;
+  }
+  .skimActions {
+    gap: 5px;
+  }
+}
