@@ -24,12 +24,24 @@ const identity = new THREE.Matrix4()
 const matrix = new THREE.Matrix4()
 const view = new THREE.Frustum()
 const point = new THREE.Vector3()
+const reach = new THREE.Sphere()
+
+interface TrimOptions {
+  fixed?: boolean
+  fade?: (scene: THREE.Scene, material: THREE.Material) => number
+}
+
+function visible(box: THREE.Box3, limit: number) {
+  return view.intersectsBox(box) && (limit === Infinity || box.intersectsSphere(reach))
+}
 
 // Bin static world-space batches by the first corner and enclose all three.
 // Keep visits to the same bin separate so we can skip whole runs at both
 // ends of the draw without reordering faces or rebuilding index buffers.
-export function trimBatch(mesh: THREE.Mesh | undefined, minTriangles = 0) {
+export function trimBatch(mesh: THREE.Mesh | undefined, minTriangles = 0, options?: TrimOptions) {
   if (!mesh) return
+  const fixed = options?.fixed,
+    fade = options?.fade
   const geometry = mesh.geometry
   const index = geometry.index!
   const positions = geometry.attributes.position
@@ -40,8 +52,12 @@ export function trimBatch(mesh: THREE.Mesh | undefined, minTriangles = 0) {
     z = 0
   for (let i = 0; i < index.count; i += 3) {
     point.fromBufferAttribute(positions, index.array[i])
-    const key = Math.floor(point.x / 24) * 65536 + Math.floor(point.z / 24)
-    if (key !== previous && (i >= next || Math.abs(point.x - x) > 24 || Math.abs(point.z - z) > 24)) {
+    const key = fixed ? 0 : Math.floor(point.x / 24) * 65536 + Math.floor(point.z / 24)
+    if (
+      fixed
+        ? i >= next
+        : key !== previous && (i >= next || Math.abs(point.x - x) > 24 || Math.abs(point.z - z) > 24)
+    ) {
       next = i + 3 * minTriangles
       x = point.x
       z = point.z
@@ -60,21 +76,30 @@ export function trimBatch(mesh: THREE.Mesh | undefined, minTriangles = 0) {
     for (const { box } of runs) if (frustum.intersectsBox(box)) return true
     return false
   }
-  if (runs.length < 2) return
+  if (!runs.length || (runs.length === 1 && !fade)) return
   // Three collects the main render list before drawing shadows. Select
   // the range at draw time using the camera for this specific pass.
-  const select = (camera: THREE.Camera) => {
-    if (!mesh.frustumCulled || !mesh.matrixWorld.equals(identity) || camera instanceof THREE.ArrayCamera) return
+  const select = (camera: THREE.Camera, limit = Infinity) => {
+    if (!mesh.frustumCulled || !mesh.matrixWorld.equals(identity) || camera instanceof THREE.ArrayCamera) {
+      geometry.setDrawRange(0, Infinity)
+      return
+    }
+    if (limit !== Infinity) {
+      reach.center.setFromMatrixPosition(camera.matrixWorld)
+      reach.radius = limit
+    }
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     view.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth)
     let first = 0,
       last = runs.length - 1
-    while (first < last && !view.intersectsBox(runs[first].box)) first++
-    while (last > first && !view.intersectsBox(runs[last].box)) last--
+    while (first <= last && !visible(runs[first].box, limit)) first++
+    if (first > last) return geometry.setDrawRange(0, 0)
+    while (last > first && !visible(runs[last].box, limit)) last--
     const start = runs[first].start
     geometry.setDrawRange(start, (runs[last + 1]?.start ?? index.count) - start)
   }
-  mesh.onBeforeRender = (_renderer, _scene, camera) => select(camera)
+  // Fog can reject an entire visible block, but only in the colour pass.
+  mesh.onBeforeRender = (_renderer, scene, camera, _geometry, material) => select(camera, fade?.(scene, material))
   mesh.onBeforeShadow = (_renderer, _scene, _camera, shadowCamera) => select(shadowCamera)
   mesh.onAfterRender = mesh.onAfterShadow = () => geometry.setDrawRange(0, Infinity)
 }

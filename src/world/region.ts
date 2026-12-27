@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { ease, mix } from '../math.ts'
 import type { Assets } from './assets.ts'
+import { trimBatch } from './chunks.ts'
 
 // WMS GetMap in scripts/map/source.py. Equirectangular UVs are exact in
 // this game's metre grid. Texture Y increases northwards after WebGL upload.
@@ -14,13 +15,13 @@ export const orthoBounds = {
 // All materials in this renderer use the same radial depth. At the end of
 // the streaming radius, screen-door fading lets the orthophoto show through
 // before scenery cells unload. Colour alone would leave a wall of fog.
-export function installDistanceFade() {
-  THREE.ShaderChunk.fog_vertex = `
+const fadeEnd = 0.99
+const radialDepth = `
     #ifdef USE_FOG
       vFogDepth=length(mvPosition.xyz);
     #endif
   `
-  THREE.ShaderChunk.fog_fragment = `
+const distanceFade = `
     #ifdef USE_FOG
       #ifdef FOG_EXP2
         float fogFactor=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);
@@ -36,7 +37,7 @@ export function installDistanceFade() {
           fogFactor += 1.24 * smoothstep(.64,.99,vFogDepth/fogFar);
         #endif
         if (vFogDepth > dissolve*fogFar) {
-          float t=smoothstep(dissolve,.99,vFogDepth/fogFar);
+          float t=smoothstep(dissolve,${fadeEnd},vFogDepth/fogFar);
           float scatter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
           if (t>=scatter) discard;
         }
@@ -44,6 +45,28 @@ export function installDistanceFade() {
       gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,.37*fogFactor);
     #endif
   `
+
+export function installDistanceFade() {
+  THREE.ShaderChunk.fog_vertex = radialDepth
+  THREE.ShaderChunk.fog_fragment = distanceFade
+}
+
+// Only this shader pair guarantees that all fragments beyond the cutoff
+// are discarded. Allow a metre for CPU/GPU rounding at the edge of the fade.
+export function fadeLimit(scene: THREE.Scene, material: THREE.Material) {
+  const fog = scene?.fog
+  if (
+    !(fog instanceof THREE.Fog) ||
+    !(fog.far > 0) ||
+    scene.overrideMaterial ||
+    !(material instanceof THREE.MeshLambertMaterial) ||
+    !material.fog ||
+    material.transparent ||
+    THREE.ShaderChunk.fog_vertex !== radialDepth ||
+    THREE.ShaderChunk.fog_fragment !== distanceFade
+  )
+    return Infinity
+  return fog.far * fadeEnd + 1
 }
 
 export const aerialShader = `
@@ -170,6 +193,9 @@ export function createRegion(a: Assets, air: Air) {
       geo.setIndex(indices)
       geo.computeBoundingSphere()
       const mesh = new THREE.Mesh(geo, material)
+      // A full strip is two triangles per column. Coarser spacing than
+      // town geometry makes metre bins here nearly one box per triangle.
+      trimBatch(mesh, step * 2, { fixed: true })
       mesh.renderOrder = 6
       root.add(mesh)
     }

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { kerb, TILE } from './surface.ts'
+import { trimBatch } from './chunks.ts'
 import { lowerKerbs } from './kerbs.ts'
 import { sandTrail } from '../bajada/sand.ts'
 import { mouthDrift } from '../mouth/drift.ts'
@@ -462,6 +463,9 @@ export class Ground {
     geometry.setIndex(new THREE.BufferAttribute(data.elements, 1))
     const mesh = new THREE.Mesh(geometry, this.mat)
     mesh.receiveShadow = true
+    // The aerial transition still writes depth all the way to the tile edge.
+    // Limit metadata even where alternating road edges would split every face.
+    trimBatch(mesh, 48, { fixed: true })
     mesh.renderOrder = -3
     this.root.add(mesh)
     tile.mesh = mesh

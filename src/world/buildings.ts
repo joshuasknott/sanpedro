@@ -3,7 +3,8 @@ import { centroid, edges, random, inside } from '../math.ts'
 import type { Assets } from './assets.ts'
 import { Batch, colorMaterial } from './batch.ts'
 import type { V } from './batch.ts'
-import type { Chunks } from './chunks.ts'
+import { trimBatch, type Chunks } from './chunks.ts'
+import { fadeLimit } from './region.ts'
 import { assembleTrim, buildingStream } from './buildingStream.ts'
 import { isSanLuis } from '../sanluis/index.ts'
 import { isAzahar } from '../azahar/site.ts'
@@ -311,8 +312,9 @@ export class Buildings {
       if (slice) yield
       const shell = wallsBatch.addTo(group, facades, true)
       if (shell) addressRooms(shell.geometry)
+      trimBatch(shell, 48, { fade: fadeLimit })
       if (slice && shell) yield
-      masonry.addTo(group, stone, true)
+      trimBatch(masonry.addTo(group, stone, true), 48, { fade: fadeLimit })
     })
     this.extras = buildingStream<House>(66, function* (group, houses, slice) {
       const geometry = new Batch(),
