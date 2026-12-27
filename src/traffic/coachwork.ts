@@ -160,9 +160,10 @@ export function coachwork(kind: number, near: boolean) {
       .map(([xx, yy, zz]) => [-xx, yy, zz])
     return [...side, [0, y + 0.06, z] as V, ...row]
   })
+  // Warm road film below the doors, fading into the clean shoulder.
   const tones = near
-    ? [0xb8b8b8, 0xf4f4f4, white, 0xf6f6f6, 0xe3e3e3, white, 0xfafafa, white, white]
-    : [0xc9c9c9, white, white]
+    ? [0xb8b2a9, 0xeeeae5, white, 0xf6f6f6, 0xe3e3e3, white, 0xfafafa, white, white]
+    : [0xc9c4bc, white, white]
   loft(paint, rows, [...tones, white, ...tones.reverse()])
   for (const sign of sides) {
     const row = sign < 0 ? rows[0] : rows[rows.length - 1]
@@ -455,7 +456,26 @@ export function coachwork(kind: number, near: boolean) {
     } else {
       panel(trim, 0, floor + 0.063, z + 0.008, w * 1.46, 0.111, rubber)
       if (near) {
-        panel(trim, 0, tab - 0.122, z + 0.012, w * 1.419, 0.009, 0x474c51)
+        // Return the boot shut line up to the lamps, following the same
+        // bumper sweep as the body in finish().
+        const seam = (x: number, y: number, dx: number, dy: number): V[] => [
+          [x, y, z + 0.008],
+          [x + dx, y + dy, z + 0.008],
+        ]
+        const edge = w * (saloon ? 0.66 : 0.735)
+        loft(
+          trim,
+          [
+            seam(-edge, y - 0.052, 0.009, 0),
+            seam(-edge + 0.024, tab - 0.079, 0.009, 0.003),
+            seam(-edge + 0.085, tab - 0.122, 0.002, 0.009),
+            seam(0, tab - 0.122, 0, 0.009),
+            seam(edge - 0.085, tab - 0.122, -0.002, 0.009),
+            seam(edge - 0.024, tab - 0.079, -0.009, 0.003),
+            seam(edge, y - 0.052, -0.009, 0),
+          ],
+          0x363a40,
+        )
         panel(trim, 0, tab + 0.078, z + 0.011, 0.665, 0.018, steel)
         if (suv) panel(trim, 0, floor + 0.052, z + 0.012, 0.718, 0.063, steel)
         if (saloon) panel(trim, 0, y + 0.059, z + 0.012, w * 1.103, 0.023, 0x731a22)
@@ -556,8 +576,7 @@ export function wheel() {
     [0.214, 1],
     [0.308, 0.945],
     [0.33, 0.82],
-    [0.317, 0.695],
-    [0.315, 0.652],
+    [0.315, 0.663],
   ]
   const lathe = (ring: number[][], colors: number[]) => {
     loft(
@@ -566,7 +585,7 @@ export function wheel() {
       colors,
     )
   }
-  lathe(profile, [black, rubber, 0x27292d, 0x27292d, 0x1f2327, rubber, black, black])
+  lathe(profile, [black, rubber, 0x302f2d, 0x302f2d, 0x252628, rubber, black])
   lathe(
     [
       [0.312, 0.669],
@@ -584,6 +603,15 @@ export function wheel() {
   )
   for (let i = 0; i < 5; i++) {
     const a = (TAU * i) / 5
+    // Recesses in the hub between the split spokes. One fewer hidden
+    // sidewall ring pays for all five without increasing the wheel budget.
+    const [, y, z] = point(a + Math.PI / 5, 0.151, 0)
+    fan(
+      b,
+      [0.356, y, z],
+      circle(6, (c, s) => [0.354, y + c * 0.025, z + s * 0.025]),
+      0x34373b,
+    )
     for (const sign of sides) {
       const edge = a + sign * 0.227 + 0.073
       b.quad(

@@ -111,9 +111,13 @@ export function animate(
   }
   const x = (ride ? -0.008 : jog ? -0.015 : -0.026) * sway
   const z = ride ? 0.147 : 0
-  const roll = (ride ? -0.026 : -0.036) * sway
-  const twist = ride ? 0.022 * sway : (jog ? 0.15 : 0.094) * swing
-  const bend = ride ? -0.66 : jog ? -0.151 : style === golf ? -0.111 : -0.048
+  // Keep foot timing distance-driven. Vary the upper body's carriage
+  // independently of stride length, leaving the bar and canopy poses fixed.
+  const relaxed = !ride && !jog && !carrying
+  const posture = relaxed ? Math.sin(seed * 31) : 0
+  const roll = (ride ? -0.026 : -0.036 + posture * 0.009) * sway
+  const twist = ride ? 0.022 * sway : (jog ? 0.15 : 0.094 - posture * 0.024) * swing
+  const bend = ride ? -0.66 : jog ? -0.151 : style === golf ? -0.111 : -0.048 + posture * 0.033
   hips.copy(joint(cast, hip, x, y, z, 0, -twist * 0.68, roll * 0.4))
   body.copy(joint(cast, chest, x, y, z, bend + 0.012 * twice, twist, -roll))
   pivot.set(0, 0.655, -0.016).applyMatrix4(body)
@@ -131,6 +135,10 @@ export function animate(
     -roll * 0.27,
   )
   const slim = style === vest || style === blouse || style === straw
+  // A small bias towards one arm and a slow change in effort break up
+  // the mirrored pendulum without disturbing hand or pedal contacts.
+  const bias = relaxed ? Math.sin(seed * 53) : 0
+  const effort = relaxed ? (1 - 0.36 * turning) * (1 + 0.1 * Math.sin(time * 0.85 + seed * 19)) : 1
   for (let i = 0; i < 2; i++) {
     const side = i ? 1 : -1,
       foot = feet[i],
@@ -158,10 +166,11 @@ export function animate(
       elbow = direction + angle(lower + 0.057, upper, reach)
     } else {
       const amplitude = jog ? 0.63 : style === golf ? 0.19 : 0.255 + seed * 0.145
-      shoulder = (jog ? -0.745 : -0.17) + side * swing * amplitude
-      elbow = shoulder + (jog ? 1.49 : 0.36) + side * sway * 0.068
+      const reach = amplitude * effort * (1 + side * bias * 0.14)
+      shoulder = (jog ? -0.745 : -0.17 - 0.05 * posture) + side * swing * reach
+      elbow = shoulder + (jog ? 1.49 : 0.36 + 0.11 * posture + side * 0.075 * bias) + side * sway * 0.068
     }
-    const flare = side * (ride ? 0.145 : jog ? 0.134 : 0.161)
+    const flare = side * (ride ? 0.145 : jog ? 0.134 : 0.161 + 0.026 * bias)
     const m = joint(cast, a, pivot.x, pivot.y, pivot.z, shoulder, 0, flare)
     pivot.set(0, -upper, 0).applyMatrix4(m)
     joint(cast, a + 1, pivot.x, pivot.y, pivot.z, elbow, 0, ride ? 0 : -flare * (jog ? 1.1 : 0.53))

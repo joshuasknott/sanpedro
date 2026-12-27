@@ -93,11 +93,11 @@ function portrait(m: Model, style: number, rain?: Rainwear) {
   if (m.far) {
     m.form(head, skin, [
       [-0.058, 0.055, 0.077, -0.02],
-      [0.067, 0.083, 0.096],
+      [hat ? 0.104 : 0.067, 0.083, 0.096],
     ])
     m.form(head, hat ? trim : cap || helmet ? cream : hair, [
-      [0.061, 0.089, 0.103],
-      [0.15, 0.066, 0.082],
+      [hat ? 0.091 : 0.061, hat ? 0.181 : 0.089, hat ? 0.18 : 0.103],
+      [cap || helmet || hat ? 0.178 : 0.161, 0.066, 0.082, style === blouse ? 0.035 : 0.009],
     ])
     return
   }
@@ -108,25 +108,65 @@ function portrait(m: Model, style: number, rain?: Rainwear) {
     [
       [-0.061, 0.033, 0.048, -0.038, 0.76],
       [-0.043, 0.052, 0.069, -0.021, 0.86],
-      [-0.009, 0.067, 0.082, -0.01],
+      [-0.019, 0.061, 0.078, -0.017, 0.94],
+      [0.003, 0.07, 0.084, -0.011],
       [0.032, 0.077, 0.094, -0.003],
-      [0.058, 0.077, 0.091, -0.002, 0.9],
+      [0.05, 0.076, 0.09, -0.002, 0.81],
       [0.08, 0.078, 0.096, -0.003],
       [0.125, 0.072, 0.087, 0.004],
       [0.151, 0.047, 0.066, 0.01],
     ],
-    m.near ? 14 : 7,
+    m.near ? 14 : 8,
   )
-  m.form(head, hair, [
-    [-0.025, 0.044, 0.047, 0.051, 0.7],
-    [0.039, 0.083, 0.078, 0.032, 0.85],
-    [0.09, 0.086, 0.094, 0.009],
-    [0.112, 0.084, 0.105, -0.003],
-    [0.147, 0.069, 0.084, 0.002],
-    [0.168, 0.04, 0.052, 0.012],
-    [0.174, 0.017, 0.025, 0.01],
-  ])
-  if (style === blouse || style === vest) m.oval(head, hair, [0, 0.105, 0.115], 0.052, 0.054, 0.055)
+  // Keep the temples behind the cheekbones. Sweep the crown to one
+  // side, with a lower, shaded hairline at the nape.
+  const tied = style === blouse || style === vest
+  const part = style === linen ? -0.019 : tied ? 0.012 : 0
+  m.form(
+    head,
+    hair,
+    [
+      [-0.032, 0.049, 0.044, 0.051, 0.53],
+      [0.013, 0.076, 0.075, 0.036, 0.78],
+      [0.073, 0.085, 0.097, 0.016, 0.91],
+      [0.107, 0.085, 0.107, 0.001, 0.86, 0, part * 0.25],
+      [0.148, 0.073, 0.091, 0.006, 1, 0, part * 0.45],
+      [0.17, 0.045, 0.059, 0.011, 1, 0, part],
+      [0.177, 0.018, 0.026, 0.009, 0.94, 0, part],
+    ],
+    m.near ? 12 : 7,
+  )
+  if (tied) {
+    const bun = style === blouse
+    m.form(
+      head,
+      hair,
+      [
+        [bun ? 0.013 : -0.064, 0.024, 0.025, bun ? 0.121 : 0.168, 0.65, 0, -0.011],
+        [bun ? 0.045 : 0.004, 0.045, 0.041, 0.144, 0.9],
+        [bun ? 0.076 : 0.089, 0.053, 0.048, 0.134, 1, 0, 0.008],
+        [0.106, 0.039, 0.044, 0.117, 0.83],
+        [0.124, 0.021, 0.022, 0.104, 0.56],
+      ],
+      m.near ? 9 : 6,
+    )
+  }
+  if (m.near && part) {
+    // A lock following the part breaks up the smooth edge above the brow.
+    const side = Math.sign(part)
+    m.form(
+      head,
+      hair,
+      [
+        [0.063, 0.007, 0.009, -0.043, 0.66, 0, side * 0.068],
+        [0.092, 0.019, 0.025, -0.059, 0.87, 0, side * 0.057],
+        [0.116, 0.036, 0.035, -0.075, 1, 0, side * 0.031],
+        [0.148, 0.032, 0.035, -0.06, 0.91, 0, -side * 0.003],
+        [0.166, 0.019, 0.019, -0.039, 0.8, 0, -side * 0.009],
+      ],
+      7,
+    )
+  }
   if (hat) {
     m.form(head, hair, [
       [-0.184, 0.084, 0.044, 0.097, 0.72],
@@ -171,7 +211,21 @@ function portrait(m: Model, style: number, rain?: Rainwear) {
         m.tube(head, dark, [i * 0.064, -0.037, -0.015], [0, -0.066, -0.022], 0.005)
       }
   }
-  if (!m.near) return
+  const shades = !rain && style !== linen && style !== vest
+  if (!m.near) {
+    if (shades)
+      for (const i of [-1, 1])
+        m.form(
+          head,
+          dark,
+          [
+            [0.031, 0.022, 0.008, -0.089, 1, 0, i * 0.034],
+            [0.062, 0.032, 0.011, -0.09, 1, 0, i * 0.034],
+          ],
+          5,
+        )
+    return
+  }
   m.form(
     head,
     skin,
@@ -182,17 +236,19 @@ function portrait(m: Model, style: number, rain?: Rainwear) {
     ],
     8,
   )
-  m.oval(head, skin, [0, -0.015, -0.093], 0.021, 0.0025, 0.0027, 8, 0.48)
-  const shades = !rain && style !== linen && style !== vest
+  // Curve the mouth and lids around the cheekbones.
+  // Use the skin colour in shadow to avoid white dots at walking distance.
   for (const i of [-1, 1]) {
-    m.oval(head, skin, [i * 0.076, 0.022, 0.006], 0.012, 0.023, 0.014, 7, 0.83)
+    m.tube(head, skin, [0, -0.018, -0.096], [i * 0.021, -0.015, -0.091], 0.0033, 0.0014, 5, 0.39)
+    m.oval(head, skin, [i * 0.076, 0.023, -0.002], 0.012, 0.022, 0.014, 6, 0.8)
     if (shades) {
-      m.oval(head, dark, [i * 0.036, 0.048, -0.092], 0.032, 0.021, 0.009, 10)
+      m.oval(head, dark, [i * 0.036, 0.048, -0.092], 0.032, 0.02, 0.009, 8)
       m.tube(head, dark, [i * 0.065, 0.053, -0.09], [i * 0.084, 0.044, 0.014], 0.0034)
       m.tube(head, dark, [0, 0.053, -0.104], [i * 0.035, 0.052, -0.1], 0.003)
     } else {
-      m.tube(head, hair, [i * 0.017, 0.066, -0.096], [i * 0.05, 0.063, -0.079], 0.0036, 0.002, 5, 0.61)
-      m.tube(head, skin, [i * 0.019, 0.047, -0.092], [i * 0.046, 0.047, -0.078], 0.0024, 0.0023, 5, 0.28)
+      m.tube(head, hair, [i * 0.015, 0.064, -0.094], [i * 0.047, 0.067, -0.077], 0.0043, 0.0025, 5, 0.55)
+      m.tube(head, skin, [i * 0.017, 0.046, -0.091], [i * 0.046, 0.047, -0.077], 0.0038, 0.003, 5, 0.32)
+      m.tube(head, dark, [i * 0.028, 0.046, -0.087], [i * 0.035, 0.047, -0.084], 0.004, 0.0038, 5)
     }
     if (style === blouse || style === straw) m.oval(head, gold, [i * 0.08, 0.002, -0.001], 0.004, 0.006, 0.004, 6)
   }
@@ -220,28 +276,53 @@ function clothing(m: Model, style: number, rain?: Rainwear) {
           [0.12, waist, 0.098],
         ],
   )
-  m.form(
-    chest,
-    shirt,
-    m.far
-      ? [
-          [hem, 0.18, 0.132, 0, 1, -1],
-          [0.455, shoulder, 0.111],
-          [0.554, 0.105, 0.085],
-        ]
-      : [
-          [hem, 0.182, 0.127, 0.003, 0.82, -1],
-          [hem + 0.013, 0.18, 0.126, 0.003, 1, -0.94],
-          [0.157, waist, 0.111, 0, 0.95, -0.19],
-          [0.24, waist - 0.003, 0.103, 0.006],
-          [0.37, shoulder, 0.128, slim ? -0.014 : 0],
-          [0.43, shoulder, 0.119, -0.006],
-          [0.506, shoulder + 0.013, 0.097, 0.002],
-          [0.536, shoulder - 0.003, 0.085, 0.003],
-          [0.568, 0.077, 0.073, 0.001, 0.76],
-        ],
-    m.near ? 14 : m.far ? 5 : 8,
-  )
+  if (m.far) {
+    m.form(chest, shirt, [
+      [hem, 0.18, 0.132, 0, 1, -1],
+      [0.455, shoulder, 0.111],
+      [0.554, 0.105, 0.085],
+    ])
+  } else {
+    // Build the folds into the shirt itself. Let the back hang lower,
+    // gather the sides above the hips and keep the shoulder seam smooth.
+    const sides = m.near ? 14 : 8
+    const loose = style === linen || style === blouse || !!rain
+    const flare = loose ? 0.192 : 0.179
+    let previous = -1
+    function section(y: number, w: number, d: number, z: number, shade: number, fold = 0, blend = 0) {
+      let first = 0
+      for (let i = 0; i < sides; i++) {
+        const a = (i * TAU) / sides
+        const back = Math.cos(a)
+        const gather = Math.sin(5 * a + style + 6 * y) * fold
+        const drop = fold * (0.011 * back + 0.007 * Math.cos(2 * a + 9 * y))
+        const id = m.vertex(
+          [(w + gather * 0.008) * Math.sin(a), y - drop, z + (d + gather * 0.007) * back],
+          chest,
+          shirt,
+          shade + gather * 0.093,
+          blend,
+        )
+        if (!i) first = id
+        if (previous >= 0) {
+          const next = (i + 1) % sides
+          m.quad(previous + i, previous + next, first + next, id)
+        }
+      }
+      previous = first
+    }
+    section(hem, flare - 0.014, 0.114, 0.003, 0.62, 0.9, -1)
+    section(hem + 0.011, flare, 0.13, 0.004, 0.97, 1, -0.94)
+    if (m.near) section(hem + 0.042, flare - 0.009, 0.124, 0.004, 1, 0.74, -0.58)
+    section(0.157, waist + (loose ? 0.013 : 0), 0.112, 0.001, 0.89, 0.73, -0.19)
+    section(0.203, waist + (loose ? 0.01 : 0), 0.111, 0.005, 1, 0.6)
+    section(0.24, waist - 0.003, 0.103, 0.006, 0.94, loose ? 0.47 : 0)
+    section(0.37, shoulder, 0.128, slim ? -0.014 : 0, 1)
+    section(0.43, shoulder, 0.119, -0.006, 1)
+    section(0.506, shoulder + 0.013, 0.097, 0.002, 1)
+    section(0.536, shoulder - 0.003, 0.085, 0.003, 0.93)
+    section(0.568, 0.059, 0.058, 0.001, 0.65)
+  }
   m.form(
     chest,
     skin,
@@ -277,20 +358,28 @@ function clothing(m: Model, style: number, rain?: Rainwear) {
     }
     if (style === blouse) {
       const strap: V[] = [
-        [-0.15, 0.063, 0.073],
-        [0, 0.285, 0.116],
-        [0.11, 0.487, 0.075],
+        [-0.15, 0.063, 0.089],
+        [-0.079, 0.17, 0.104],
+        [0, 0.285, 0.119],
+        [0.064, 0.398, 0.111],
+        [0.11, 0.487, 0.082],
         [0.133, 0.542, 0.047],
         [0.133, 0.542, -0.048],
         [0.079, 0.46, -0.108],
-        [0.023, 0.37, -0.143],
+        [0.023, 0.37, -0.146],
         [-0.043, 0.239, -0.094],
-        [-0.117, 0.12, -0.085],
+        [-0.117, 0.12, -0.094],
         [-0.151, 0.063, -0.108],
       ]
-      for (let i = 1; i < strap.length; i++) m.tube(chest, trim, strap[i - 1], strap[i], 0.011)
-      m.oval(hip, trim, [-0.154, 0.017, -0.105], 0.084, 0.085, 0.046, 10)
-      m.oval(hip, gold, [-0.154, 0.03, -0.151], 0.012, 0.007, 0.005)
+      for (let i = 1; i < strap.length; i++) m.tube(chest, trim, strap[i - 1], strap[i], 0.012)
+      m.form(hip, trim, [
+        [-0.067, 0.068, 0.036, -0.106, 0.64, 0, -0.154],
+        [-0.049, 0.084, 0.046, -0.106, 0.88, 0, -0.154],
+        [0.034, 0.081, 0.045, -0.109, 0.74, 0, -0.154],
+        [0.045, 0.083, 0.051, -0.11, 1, 0, -0.154],
+        [0.087, 0.074, 0.034, -0.102, 0.97, 0, -0.154],
+      ])
+      m.oval(hip, gold, [-0.154, 0.039, -0.16], 0.012, 0.007, 0.005)
     }
     if (style === golf)
       m.form(
@@ -307,6 +396,15 @@ function clothing(m: Model, style: number, rain?: Rainwear) {
     const b = arm + 2 * i,
       outer = i ? 1 : -1
     const r = (slim ? 0.049 : 0.058) + (rain ? 0.011 : 0)
+    // End the arm inside the sleeve instead of drawing a second shoulder.
+    const shoulderRings: V[] =
+      sleeve && !rain
+        ? []
+        : [
+            [-0.074, r, r + 0.006],
+            [0.018, r, r + 0.002],
+            [0.048, 0.031, 0.032],
+          ]
     m.form(
       b,
       rain ? shirt : skin,
@@ -319,9 +417,7 @@ function clothing(m: Model, style: number, rain?: Rainwear) {
             [-0.312, 0.045, 0.045, 0.005, 0.95, 0.5],
             [-0.267, 0.045, 0.047, 0, 1, 0.16],
             [-0.174, r, r],
-            [-0.074, r, r + 0.006],
-            [0.018, r, r + 0.002],
-            [0.048, 0.031, 0.032],
+            ...shoulderRings,
           ],
       m.near ? 8 : m.far ? 4 : 6,
       0.312,
@@ -336,8 +432,9 @@ function clothing(m: Model, style: number, rain?: Rainwear) {
               [0.036, r, r],
             ]
           : [
-              [-0.18, r + 0.012, r + 0.014, 0, 0.75],
-              [-0.162, r + 0.012, r + 0.015],
+              [-0.18, r + 0.008, r + 0.011, 0, 0.69],
+              [-0.169, r + 0.014, r + 0.017],
+              [-0.136, r + 0.009, r + 0.011, 0.004, 0.87],
               [-0.057, r + 0.018, r + 0.02],
               [0.029, r + 0.004, r + 0.011],
               [0.056, 0.032, 0.038],
@@ -395,7 +492,11 @@ function clothing(m: Model, style: number, rain?: Rainwear) {
   }
 }
 
-function legs(m: Model, style: number) {
+function legs(m: Model, style: number, rain?: Rainwear) {
+  const cropped = style === blouse && !rain
+  const relaxed = style === linen || (style === blouse && rain)
+  const trainer = style === singlet || style === vest || style === stripe
+  const low = cropped || style === straw
   const trousers = style === linen || style === blouse || style === vest
   const shorts = style === straw || style === singlet ? -0.202 : style === rider ? -0.315 : -0.377
   for (let i = 0; i < 2; i++) {
@@ -446,27 +547,40 @@ function legs(m: Model, style: number) {
               [0.012, 0.077, 0.091, 0.006],
             ],
       )
-    const bottom = trousers && style !== vest ? 0.052 : 0.034
+    // A rolled crop, a loose break over the instep, or a fitted running leg.
+    const bottom = relaxed ? 0.061 : cropped ? 0.055 : 0.034
+    const cuff = cropped ? -0.315 : low ? -0.443 : -0.43
     m.form(
       shin,
       trousers ? pants : skin,
       m.far
         ? [
-            [-0.435, bottom, 0.042],
+            [cuff, bottom, trousers ? bottom : 0.042],
             [0.018, 0.061, 0.062],
           ]
         : [
-            [-0.43, bottom, 0.046, 0, 0.76],
-            [-0.387, bottom, 0.043, 0.004],
-            [-0.294, bottom + 0.005, 0.046, 0.009],
-            [-0.177, 0.057, 0.066, 0.014],
-            [-0.106, 0.059, 0.064, 0.01],
+            [cuff, bottom, relaxed ? 0.064 : cropped ? 0.057 : 0.046, 0, 0.72],
+            [cuff + 0.014, bottom + 0.004, trousers ? bottom + 0.007 : 0.045, 0.002],
+            [cropped ? -0.286 : -0.376, bottom, relaxed ? 0.055 : cropped ? 0.053 : 0.043, 0.006, 0.89],
+            [cropped ? -0.253 : -0.294, bottom + 0.004, relaxed || cropped ? 0.061 : 0.046, 0.009],
+            [-0.177, relaxed ? 0.069 : 0.057, 0.067, 0.014],
+            [-0.106, relaxed ? 0.066 : 0.059, 0.064, 0.01],
             [-0.046, 0.054, 0.055, 0, 0.95, -0.15],
             [0, 0.057, 0.065, -0.009, 0.93, -0.5],
           ],
       sides,
       -0.438,
     )
+    if (cropped)
+      m.form(
+        shin,
+        skin,
+        [
+          [-0.44, 0.033, 0.043],
+          [-0.308, 0.041, 0.048, 0.006, 0.73],
+        ],
+        m.near ? 8 : 5,
+      )
     if (m.near && (style === rider || style === golf || style === singlet)) {
       m.form(shin, cream, [
         [-0.405, 0.04, 0.047],
@@ -482,25 +596,33 @@ function legs(m: Model, style: number) {
             [0.01, 0.047, 0.086, -0.024],
           ]
         : [
-            [m.near ? -0.064 : -0.081, 0.05, 0.128, -0.061, 0.62],
+            [m.near ? -0.069 : -0.081, 0.05, 0.128, -0.061, 0.62],
             [-0.049, 0.056, 0.136, -0.061],
-            [-0.029, 0.054, 0.121, -0.055],
-            [0.004, 0.05, 0.075, -0.012],
-            [0.024, 0.044, 0.053, 0.009],
+            [low ? -0.039 : -0.032, 0.055, 0.129, -0.062, 1, 0, i ? 0.004 : -0.004],
+            [low ? -0.018 : -0.009, 0.051, low ? 0.079 : 0.095, low ? -0.014 : -0.029],
+            [low ? -0.006 : trainer ? 0.03 : 0.019, 0.044, 0.052, 0.01, 0.82],
           ],
     )
     if (m.near) {
       m.form(
         foot,
-        cream,
+        low ? dark : cream,
         [
-          [-0.081, 0.054, 0.136, -0.062, 0.72],
-          [-0.059, 0.057, 0.139, -0.062],
+          [-0.081, 0.054, 0.136, -0.062, 0.68],
+          [trainer ? -0.054 : low ? -0.066 : -0.061, 0.057, 0.139, -0.062],
         ],
         12,
       )
-      for (let j = 0; j < 3; j++)
-        m.tube(foot, cream, [-0.025, -0.012 * j, -0.08 - 0.02 * j], [0.025, -0.012 * j, -0.08 - 0.02 * j], 0.003)
+      if (low) {
+        m.tube(foot, shoe, [-0.041, -0.029, -0.113], [0.041, -0.029, -0.113], 0.009, 0.009, 5, 0.76)
+      } else {
+        for (let j = 0; j < 3; j++) {
+          const y = (trainer ? 0.01 : 0.005) - j * 0.0085,
+            z = -0.077 - j * 0.019
+          m.tube(foot, cream, [-0.021, y, z], [0.021, y, z], 0.003, 0.003, 4)
+        }
+        if (trainer) m.tube(foot, trim, [0, -0.052, 0.07], [0, 0.024, 0.06], 0.012, 0.008)
+      }
     }
   }
 }
@@ -642,7 +764,7 @@ function golfBag(m: Model) {
 export function figure(style: number, level: number, rain?: Rainwear) {
   const m = new Model(level)
   clothing(m, style, rain)
-  legs(m, style)
+  legs(m, style, rain)
   portrait(m, style, rain)
   if (style === rider) bicycle(m)
   if (style === golf) golfBag(m)

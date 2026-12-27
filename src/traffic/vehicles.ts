@@ -27,12 +27,28 @@ const paints = [
   0xca562c, 0xefece6,
 ]
 
+// Mix sand, pale sage and blue-grey metallics into the lighter coastal fleet.
+// Keep the colour draw before the palette draw: routes and bays share this RNG.
+const coastalLights = [
+  0xf0f1ee, 0xc0d2de, 0xd2c1a6, 0xf8f7ee, 0xe7e8e5, 0xe7ebec, 0xb0bbaa, 0xbbbfc1, 0xb3b9c0, 0x81949d, 0x95999c,
+  0x696f72, 0x82786b, 0x454d55,
+]
+const coastalPaints = paints.concat([
+  0x264c50, 0x3c6286, 0x753e42, 0xb88965, 0x972934, 0x727b88, 0x606b5b, 0x637e89, 0xb74f30, 0x5d6264,
+])
+
+function bodyColour(baja: boolean, rng: () => number) {
+  const u = rng()
+  const palette = !baja ? paints : rng() < 0.45 ? coastalLights : coastalPaints
+  return palette[Math.floor(u * palette.length)]
+}
+
 export function vehicle(pose: Pose, rng: () => number, driving: boolean): Car {
   const baja = pose.x < -1050 && pose.z > 1100
   const taxi = driving && rng() < (baja ? 0.022 : 0.066)
   const u = rng()
   const kind = taxi ? 1 : u < (baja ? 0.32 : 0.45) ? 0 : u < (baja ? 0.55 : 0.73) ? 1 : 2
-  const paint = taxi ? 0xfafaf6 : paints[Math.floor(rng() * (baja && rng() < 0.45 ? 10 : paints.length))]
+  const paint = taxi ? 0xfafaf6 : bodyColour(baja, rng)
   return { pose, kind, paint, taxi }
 }
 

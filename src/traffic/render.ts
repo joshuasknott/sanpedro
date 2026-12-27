@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { additiveLight } from '../view/additive.ts'
 import { clamp } from '../math.ts'
 import type { Grid } from '../math.ts'
+import { parkingClearance } from '../parque/parkingSite.ts'
 import type { Streets } from '../world/town.ts'
 import { coachwork, taxiSign, wheel } from './coachwork.ts'
 import { capacity, type Driver } from './flow.ts'
@@ -150,7 +151,10 @@ export function renderer(streets: Streets, parked: Grid<Car>) {
       fl = height(x + fx - tx, z + fz - tz)
     const rr = height(x - fx + tx, z - fz + tz),
       rl = height(x - fx - tx, z - fz - tz)
-    const y = (fr + fl + rr + rl) * 0.25 + (parked && !accurate ? 0.135 : 0)
+    // The chapel's permeable bays sit at road level. Applying the usual
+    // parking kerb here would lift all six cars when they pass 72 m.
+    const raisedBay = parked && !accurate && !parkingClearance(x, z)
+    const y = (fr + fl + rr + rl) * 0.25 + (raisedBay ? 0.135 : 0)
     right.set(-dz, (fr + rr - fl - rl) / (4 * (w - 0.12)), dx).normalize()
     back.set(-dx, (rr + rl - fr - fl) / (4 * axle), -dz)
     up.crossVectors(back, right).normalize()
