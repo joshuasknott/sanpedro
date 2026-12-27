@@ -9,12 +9,14 @@ interface Link {
 }
 
 interface Vertex extends Point {
+  arms: number
   links: Link[]
   cost: number
   in?: { via: Vertex; road: Road }
 }
 
 interface Waypoint extends Point {
+  fork?: boolean
   exitHere?: boolean
   road: Road
   s: number
@@ -66,7 +68,7 @@ function pop(q: Entry[]) {
 }
 
 const key = (x: number, z: number) => Math.round(x * 100) * 1000000 + Math.round(z * 100)
-const vertex = (x: number, z: number): Vertex => ({ x, z, links: [], cost: Infinity })
+const vertex = (x: number, z: number): Vertex => ({ x, z, arms: 0, links: [], cost: Infinity })
 const penalty = [2.9, 1.15, 1, 0.99]
 
 /** A routing graph over real street junctions. Split only the first and last
@@ -89,6 +91,10 @@ export class Navigator {
       const a = find(s.x, s.z),
         b = find(s.x + s.length * s.dx, s.z + s.length * s.dz)
       const cost = s.length * penalty[s.road.rank]
+      // Count physical arms separately from legal exits. A one-way
+      // approach is visible at a fork even when we cannot drive into it.
+      a.arms++
+      b.arms++
       a.links.push({ to: b, cost, road: s.road })
       if (!s.road.one) b.links.push({ to: a, cost, road: s.road })
     }
@@ -145,7 +151,7 @@ export class Navigator {
       // The graph contains outgoing lanes only. A one-way entrance is
       // never a valid exit, nor is the temporary endpoint for a map pin.
       const exitHere = road.curve && node.links.some((l) => !l.road.curve && l.to !== dst && l.to !== via)
-      points.push({ x: node.x, z: node.z, road, s: 0, exitHere })
+      points.push({ x: node.x, z: node.z, road, s: 0, exitHere, fork: node.arms > 2 })
     }
     if (points.length) points.push({ x: src.x, z: src.z, road: points.at(-1)!.road, s: 0 })
     for (const v of touched) {
@@ -190,12 +196,10 @@ export class Route {
       const p = points[i],
         next = points[i + 1]
       const circle = next.road.curve
-      if (this.length - p.s < 8 || (!circle && (p.s - last < 12 || p.s < 8))) continue
+      if (this.length - p.s < 8 || (!circle && p.s < 8)) continue
       let end = i + 1
       let indicateFrom: number | undefined
       if (circle) {
-        // A small kink in the approach lane must not swallow the entrance.
-        if (p.s - last < 12 && !this.turns.at(-1)?.circle) this.turns.pop()
         while (end + 1 < points.length && points[end].road.curve) end++
         const selected = points[end].road.curve ? end : end - 1
         for (let j = selected - 1; j > i; j--) {
@@ -208,10 +212,24 @@ export class Route {
       }
       const s = circle ? points[points[end].road.curve ? end : end - 1].s : p.s
       const delta = turn(this.at(s + 10).yaw - this.at(p.s - 10).yaw)
-      if (Math.abs(delta) < 0.51 && !next.road.curve) continue
+      const change = p.road !== next.road && (p.road.name !== next.road.name || !p.road.name)
+      // Check the incident segments too. A bend beyond a side street
+      // should not make a straight continuation flash its indicators.
+      const local = p.fork && !circle ? turn(this.at(p.s).yaw - this.at(p.s - 0.1).yaw) : 0
+      const aligned = local * delta > 0
+      // A shallow turn onto a one-way street still needs a cue to
+      // distinguish its entrance from the oncoming arm.
+      const split = change && !p.road.one && next.road.one && aligned && Math.abs(local) >= 0.22
+      if (!circle && Math.abs(delta) < (split ? 0.22 : 0.51)) continue
+      const junction = change || (aligned && Math.abs(local) >= 0.51)
+      // Prefer the actual junction to a bend sampled on its approach.
+      const previous = this.turns.at(-1)
+      if (previous && p.s - last < 12) {
+        if ((circle && !previous.circle) || (junction && !previous.signal)) this.turns.pop()
+        else if (!circle) continue
+      }
       // Positive yaw faces left. In right-hand traffic a roundabout exit
       // is always indicated to the right, irrespective of its total angle.
-      const junction = p.road !== next.road && (p.road.name !== next.road.name || !p.road.name)
       const signal = circle ? 1 : !junction ? 0 : delta > 0 ? -1 : 1
       this.turns.push({
         s: p.s,

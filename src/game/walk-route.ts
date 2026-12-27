@@ -430,11 +430,11 @@ function groundRoute(
 
   // Shortcuts must be clear and preserve the surface preference. Otherwise
   // a straight segment can undo the whole detour around a private garden.
-  function simplify(end: Step): Point[] {
+  function simplify(end: Step): WalkPoint[] {
     const raw: Step[] = []
     for (let p: Step | undefined = end; p; p = p.prev) raw.push(p)
     raw.reverse()
-    const result = [start]
+    const result: WalkPoint[] = [start]
     for (let i = 0; i < raw.length - 1;) {
       const a = raw[i]
       let j = Math.min(i + 24, raw.length - 1)
@@ -451,6 +451,15 @@ function groundRoute(
       if (prev && distance(prev, a) + distance(a, raw[j]) <= distance(prev, raw[j]) + 1e-8) result.pop()
       result.push({ x: raw[j].x, z: raw[j].z })
       i = j
+    }
+    // Session normally advances the arrow 1.65 m before a turn. Keep it
+    // on the corner if that early turn would clip a wall or a parked car.
+    for (let i = 1; i < result.length - 1; i++) {
+      const a = result[i - 1],
+        b = result[i],
+        t = Math.min(1, 1.65 / distance(a, b))
+      const early = { x: b.x + (a.x - b.x) * t, z: b.z + (a.z - b.z) * t }
+      if (!visible(early, result[i + 1], true)) b.precise = true
     }
     return result
   }
