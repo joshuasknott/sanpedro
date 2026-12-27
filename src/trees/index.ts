@@ -45,6 +45,8 @@ class Layer {
   private allocate(g: THREE.BufferGeometry, material: THREE.Material, capacity: number, shadows: boolean) {
     const mesh = new THREE.InstancedMesh(g, material, capacity)
     mesh.name = g.name
+    // Let the opaque houses fill depth before shading leaf cutouts behind them.
+    mesh.renderOrder = 1
     mesh.castShadow = shadows
     mesh.receiveShadow = shadows
     // The active slots change on moves and teleports. Only the two tiers
