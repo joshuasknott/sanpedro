@@ -4,6 +4,7 @@ import type { Streets } from '../world/town.ts'
 import type { Cue } from '../sound/events.ts'
 import { createOverpass } from '../centro/overpass-walk.ts'
 import { createCrossing } from '../landmarks/walk.ts'
+import { blockedGardenExit } from '../azahar/floor.ts'
 import { GardenVisit } from '../azahar/visit.ts'
 import { Courier, rounds } from './courier.ts'
 import { findWalkRoute, walkInRange, localRange } from './walk-route.ts'
@@ -663,7 +664,7 @@ export class Session {
         const back = right ? 0 : 3
         const x = p.x + Math.cos(p.yaw) * right + Math.sin(p.yaw) * back
         const z = p.z - Math.sin(p.yaw) * right + Math.cos(p.yaw) * back
-        if (this.physics.test(x, z, 0.35) || this.streets.inBuilding(x, z)) continue
+        if (this.physics.test(x, z, 0.35) || this.streets.inBuilding(x, z) || blockedGardenExit(x, z)) continue
         w.x = x
         w.z = z
         w.speed = 0

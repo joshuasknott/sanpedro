@@ -1,6 +1,6 @@
 import { clamp, inside } from '../math.ts'
 import type { Streets } from '../world/town.ts'
-import { deck, mainPool, smallPool } from './basins.ts'
+import { deck, mainPool, pockets, smallPool } from './basins.ts'
 import { level, local } from './site.ts'
 
 // A continuous court from the wide eastern portal to the narrower return.
@@ -62,6 +62,39 @@ export function pavingPoint(u: number, v: number) {
   return { x, raise: lift(x, v) }
 }
 
+function porchSurface(x: number, z: number) {
+  // Invert the porch frame. The bridge covers the inner edge of both basins.
+  const a = x + 10.29,
+    b = z + 1.47
+  const u = Math.abs(a * 0.6417 + b * 0.76696),
+    d = a * 0.76696 - b * 0.6417
+  if (u <= 0.95 && d >= -0.05 && d <= 4.54) return 'bridge'
+  if (u > 0.95 && u <= 3.23 && d >= 0.18 && d <= 4.2 - 1.06 * ((u - 0.83) / 2.4) ** 2) return 'water'
+}
+
+function nearGarden(x: number, z: number) {
+  return x >= -1464 && x <= -1400 && z >= 960 && z <= 1026
+}
+
+// The rims stop continuous movement, but a car exit or map tap can land
+// inside one. Include the island, which has no dry connection to the deck.
+export function gardenWater(x: number, z: number) {
+  if (!nearGarden(x, z)) return false
+  const p = local(x, z)
+  if (p.z >= 14 && p.z <= 27 && p.x < -1 && p.x > -28)
+    return inside(p.x, p.z, mainPool) || inside(p.x, p.z, smallPool)
+
+  return porchSurface(p.x, p.z) === 'water'
+}
+
+export function blockedGardenExit(x: number, z: number) {
+  if (gardenWater(x, z)) return true
+  // Keep the door clear of the two recessed beds, even beside the trunks.
+  if (!nearGarden(x, z)) return false
+  const p = local(x, z)
+  return pockets.some((bed) => Math.hypot(p.x - bed.x, p.z - bed.z) <= bed.r + 0.31)
+}
+
 const timber = { y: level, sound: 'bridge' } as const
 const loggia = { y: level + 0.035, sound: 'asphalt' } as const
 const entry = { y: level + 0.148, sound: 'bridge' } as const
@@ -69,13 +102,10 @@ const entry = { y: level + 0.148, sound: 'bridge' } as const
 // Only contact and footsteps need this overlay. Treating it as a crossing
 // in the session would allow the player to walk through garden furniture.
 export function gardenFloor(x: number, z: number, streets: Streets) {
-  if (x < -1464 || x > -1400 || z < 960 || z > 1026) return
+  if (!nearGarden(x, z)) return
   const p = local(x, z)
   if (p.z < 0) {
-    const a = p.x + 10.29,
-      b = p.z + 1.47
-    const depth = a * 0.76696 - b * 0.6417
-    if (depth >= -0.05 && depth <= 4.54 && Math.abs(a * 0.6417 + b * 0.76696) <= 0.95) return entry
+    if (porchSurface(p.x, p.z) === 'bridge') return entry
     if (inside(p.x, p.z, setts)) return { y: streets.surface(x, z) + lift(p.x, p.z), sound: 'asphalt' as const }
     return
   }

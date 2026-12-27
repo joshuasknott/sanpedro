@@ -1,3 +1,4 @@
+import { gardenWater } from '../azahar/floor.ts'
 import { gardenPlot, local, world } from '../azahar/site.ts'
 import type { GardenVisit } from '../azahar/visit.ts'
 import type { createOverpass } from '../centro/overpass-walk.ts'
@@ -130,9 +131,11 @@ export function canWalkTo(collision: Collision, p: Point) {
     p.z < streets.shore(p.x) - 0.6 &&
     !streets.inBuilding(p.x, p.z) &&
     !collision.test(p.x, p.z, 0.35, false) &&
-    !obstacleIndex(streets)
-      .at(p.x, p.z)
-      .some((contains) => contains(p.x, p.z))
+    (gardenPlot(p.x, p.z)
+      ? !gardenWater(p.x, p.z)
+      : !obstacleIndex(streets)
+          .at(p.x, p.z)
+          .some((contains) => contains(p.x, p.z)))
   )
 }
 
@@ -237,8 +240,25 @@ export function findWalkRoute(
   const garden = surface?.garden
   const fromGarden = garden && inGarden(start, garden)
   const toGarden = garden && inGarden(goal, garden)
+  function yardRoute(a: Point, b: Point, reach: number) {
+    // Split long trips at the end of the drive serving that side of the house.
+    // Otherwise the search can exhaust its budget against the opposite wall
+    // and take a full street block to reach the other gate.
+    const [drive, lawn] = [local(a.x, a.z), local(b.x, b.z)].sort((p, q) => p.z - q.z)
+    if (drive.z < -4 && lawn.z > 0) {
+      const west = lawn.x < -21 || (lawn.x < -9.5 && lawn.z < 20)
+      const x = west ? -38.75 : 1
+      const corner = world(x, west ? -6.95 : -6.3)
+      if (Math.abs(drive.x - x) > 5 && !collision.test(corner.x, corner.z, 0.345, false)) {
+        const first = groundRoute(collision, a, car, corner, 0, { yard: true })
+        const last = first && groundRoute(collision, corner, car, b, reach, { yard: true })
+        if (first && last) return first.concat(last.slice(1))
+      }
+    }
+    return groundRoute(collision, a, car, b, reach, { yard: true })
+  }
   if (fromGarden && toGarden) {
-    return groundRoute(collision, start, car, goal, radius, { yard: true })?.map((p) => ({ ...p, precise: true }))
+    return yardRoute(start, goal, radius)?.map((p) => ({ ...p, precise: true }))
   }
   if (surface && garden && fromGarden !== toGarden && span > radius) {
     const clearCar = carClearance(car)
@@ -264,9 +284,7 @@ export function findWalkRoute(
           )
         )
           continue
-        const yard = fromGarden
-          ? groundRoute(collision, start, car, inner, 0, { yard: true })
-          : groundRoute(collision, inner, car, goal, radius, { yard: true })
+        const yard = fromGarden ? yardRoute(start, inner, 0) : yardRoute(inner, goal, radius)
         if (!yard) continue
         const road = fromGarden
           ? findWalkRoute(collision, { ...outer, yaw: walker.yaw }, car, goal, radius, preferred, street)
@@ -364,7 +382,7 @@ function groundRoute(
   },
 ): WalkPoint[] | undefined {
   const streets = collision.streets,
-    blocked = obstacleIndex(streets)
+    blocked = yard ? undefined : obstacleIndex(streets)
   const clearCar = carClearance(car)
   // The narrow strip between an open car door and the wall can be
   // missed by a street-sized step. Keep the finer search inside the plot.
@@ -377,7 +395,11 @@ function groundRoute(
     // Let the first stride leave contact, then restore the usual margin.
     if (!clearCar(x, z, leaving ? 1.209 : 1.25)) return false
     if (!leaving && z > streets.shore(x) - 0.6) return false
-    for (const contains of blocked.at(x, z)) if (contains(x, z)) return false
+    // Here the detailed pool rims already enforce walker clearance. The map's
+    // extra half metre would block the narrow passage along the house.
+    if (blocked) {
+      for (const contains of blocked.at(x, z)) if (contains(x, z)) return false
+    } else if (!gardenPlot(x, z) || gardenWater(x, z)) return false
     return !collision.test(x, z, pad, false)
   }
   if (!clear(start.x, start.z, 0.309, true) || streets.inBuilding(start.x, start.z)) return
@@ -400,6 +422,8 @@ function groundRoute(
   }
 
   function weight(x: number, z: number) {
+    // The baked lot cost penalises every step around the house equally.
+    if (yard) return 1
     streets.index?.sample(x, z, hit)
     return costByKind[hit.kind] ?? 3.5
   }

@@ -2,11 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Texture } from 'three'
 import { followTrail } from '../scripts/qa/baja-walk.ts'
+import { island, pockets } from '../src/azahar/basins.ts'
+import { blockedGardenExit, gardenWater } from '../src/azahar/floor.ts'
+import { garden } from '../src/azahar/garden.ts'
 import { createAzahar } from '../src/azahar/index.ts'
 import { local, world } from '../src/azahar/site.ts'
 import { createEstates } from '../src/estates/index.ts'
 import { fixedDt, neutral } from '../src/game/physics.ts'
 import { Session } from '../src/game/session.ts'
+import { canWalkTo } from '../src/game/walk-route.ts'
 import { distance, heading } from '../src/math.ts'
 import { startFromSearch } from '../src/start.ts'
 import type { Assets } from '../src/world/assets.ts'
@@ -16,9 +20,12 @@ const streets = loadStreets()
 const texture = new Texture()
 const assets = { streets, textures: { setts: texture, tile: texture, plaster: texture, azahar: texture } } as Assets
 const estates = createEstates(assets)
+const trees: { x: number; z: number; r: number }[] = []
+garden(streets, [], trees)
 function visit() {
   const game = new Session(streets)
   game.physics.add(estates.solids)
+  game.physics.add(trees)
   game.physics.add(createAzahar(assets, game.garden, { value: 0 }).solids)
   game.title()
   assert.ok(startFromSearch(game, '?start=calle16'))
@@ -32,13 +39,13 @@ function trip(game: Session, u: number, v: number) {
   const target = world(u, v)
   game.navigate(undefined, target)
   assert.ok(game.trail && !game.returnToCar, 'No route to pin')
-  followTrail(game)
+  assert.ok(followTrail(game).metres < 110)
   assert.ok(distance(target, game.walker) <= 3)
   settle(game)
   for (const gate of game.garden.gates) assert.equal(gate.offset, 0)
   game.navigate(undefined, game.parkedPin)
   assert.ok(!game.returnToCar, 'No route back through closed gate')
-  followTrail(game)
+  assert.ok(followTrail(game).metres < 110)
   assert.ok(game.carInReach)
   game.exitOrEnter()
   assert.ok(!game.walking)
@@ -47,6 +54,52 @@ function trip(game: Session, u: number, v: number) {
 test('follow a pin to the pool and navigate back to the parked car from behind the closed gate', () => {
   const game = visit()
   trip(game, -9, 24)
+})
+
+test('return from the west lawn and the loggia without circling the block', () => {
+  for (const [u, v] of [
+    [-30, 27],
+    [-10, 13.5],
+  ]) {
+    const game = visit()
+    assert.ok(canWalkTo(game.physics, world(u, v)))
+    trip(game, u, v)
+  }
+})
+
+test('the porch bridge is dry but neither reflecting basin, the island or the planted pockets are exits', () => {
+  for (const { x, z } of [island, ...pockets, { x: -7.472, z: -1.22 }, { x: -10.04, z: -4.287 }]) {
+    const p = world(x, z)
+    assert.ok(blockedGardenExit(p.x, p.z))
+  }
+  const bridge = world(-8.75, -2.76)
+  assert.ok(!blockedGardenExit(bridge.x, bridge.z))
+})
+
+test('getting out beside a basin or pool uses a dry door even when the rim misses the exit point', () => {
+  const game = visit()
+  const { car, walker, physics } = game
+  game.exitOrEnter()
+  for (const [x, z, angle] of [
+    [-9.75, -6.95, Math.PI],
+    [-28.6, 24.3, Math.PI / 3],
+    [-5.4, 25.8, 0],
+  ]) {
+    const a = world(x, z),
+      b = world(x + Math.cos(angle), z + Math.sin(angle))
+    car.place({ ...a, yaw: heading(b.x - a.x, b.z - a.z) })
+    assert.ok(physics.clear(car))
+    const door = { x: car.x - 1.7 * Math.cos(car.yaw), z: car.z + 1.7 * Math.sin(car.yaw) }
+    assert.ok(!physics.test(door.x, door.z, 0.35))
+    assert.ok(gardenWater(door.x, door.z))
+    assert.ok(!canWalkTo(physics, door))
+    game.exitOrEnter()
+    assert.ok(game.walking && game.carInReach)
+    assert.ok(!blockedGardenExit(walker.x, walker.z))
+    assert.ok(!physics.test(walker.x, walker.z, 0.35))
+    game.exitOrEnter()
+    assert.ok(!game.walking)
+  }
 })
 
 test('reverse in from Calle 14, walk out and back on both streets, then reset onto Calle 16', () => {
