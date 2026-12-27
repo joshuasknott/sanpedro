@@ -1,5 +1,5 @@
 import { ease, mix, random, TAU } from '../math.ts'
-import type { Batch } from '../world/batch.ts'
+import type { Batch, V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
 import { shingle } from '../golf/survey.ts'
 
@@ -55,13 +55,17 @@ const reserved = shingle.filter(([, z]) => z > 2010)
 export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batch) {
   const rng = random(46639872)
   const floor = streets.surface
+  const scatter = random(21008)
+  const bar: { x: number; y: number; z: number; r: number; wet: boolean }[] = []
 
   // Broken gravel ridges on the wet foreshore. Darken the water-side toe
   // and roll the landward edge back under the surveyed ground, with the
   // crest no higher than a shoe. The sand UVs are in absolute metres.
   function ridge(side: number, start: number, end: number, span: number) {
     const n = Math.ceil((end - start) / 0.45)
+    let previous: V[] = []
     for (let i = 0; i <= n; i++) {
+      const row: V[] = []
       const z = mix(start, end, i / n),
         edge = bank(z, side)
       const taper = ease(Math.min(i, n - i) / 4)
@@ -71,9 +75,10 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
         const u = [toe, toe + 0.13, 0.12 + width * 0.18, 0.22 + width * 0.7, 0.28 + width][k]
         const x = edge + side * u
         const y = floor(x, z) + [-0.055, 0.05, 0.09 + 0.047 * rng(), 0.044, -0.054][k] - 0.18 * (1 - taper)
+        row.push([x, y, z])
         const j = bed.vertex(
-          [x, y, z],
-          0xfff6ec,
+          row[k],
+          [0x968166, 0xc3a98b, 0xe2cdb4, 0xf8e7cf, 0xfff6ec][k],
           x * 0.42,
           z * 0.42,
           [0.25, 0.39, 0.83, 1.05, 1.33][k] * (0.87 + 0.3 * rng()),
@@ -83,6 +88,23 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
           bed.triangle(j - 6, j, j - 5)
         }
       }
+      // Scatter in pockets on either side of the crest. Interpolate on
+      // the same diagonal as the mesh, well above the bare terrain here.
+      if (taper === 1) {
+        const count = Math.floor(10 * scatter() ** 2)
+        for (let j = 0; j < count; j++) {
+          const k = scatter() < 0.64 ? 2 : 3
+          const u = scatter(),
+            v = scatter()
+          const a = previous[k - 1],
+            b = v > u ? row[k - 1] : previous[k],
+            c = row[k]
+          const at = (axis: number) =>
+            a[axis] * (1 - Math.max(u, v)) + b[axis] * Math.abs(u - v) + c[axis] * Math.min(u, v)
+          bar.push({ x: at(0), y: at(1), z: at(2), r: 0.04 + 0.073 * scatter() ** 2, wet: k === 2 && u < 0.6 })
+        }
+      }
+      previous = row
     }
   }
   ridge(-1, 2156, 2171, 1.3)
@@ -93,12 +115,21 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
 
   // Flattened cobbles with an off-axis crown. Follow the local slope on
   // every vertex, even at a crease between adjacent terrain triangles.
-  function rock(b: Batch, x: number, z: number, r: number, wet: boolean) {
+  const rows = new Map<number, { x: number; z: number; r: number }[]>()
+  function rock(b: Batch, x: number, z: number, r: number, wet: boolean, lift = 0) {
     if (
       streets.shore(x) - z < 11 + r ||
       reserved.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < (1.9 + r) ** 2)
     )
       return
+    // Even the largest pair spans less than a metre. Check just
+    // neighbouring rows before settling another stone against the bank.
+    const row = Math.floor(z)
+    for (let j = row - 1; j <= row + 1; j++) {
+      if (rows.get(j)?.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < (r + p.r) ** 2)) return
+    }
+    if (!rows.has(row)) rows.set(row, [])
+    rows.get(row)!.push({ x, z, r })
     const base = greys[Math.floor(rng() * greys.length)]
     const a = TAU * rng(),
       c = Math.cos(a),
@@ -107,7 +138,7 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
     const h = r * (0.32 + 0.42 * rng()),
       tint = (wet ? 0.64 : 0.97) * (0.86 + 0.32 * rng())
     const sides = r > 0.24 ? 7 : 5
-    const center = b.vertex([x + r * c * 0.13, floor(x, z) + h + 0.014, z + r * s * 0.13], base, 0, 0, tint)
+    const center = b.vertex([x + r * c * 0.13, floor(x, z) + lift + h + 0.014, z + r * s * 0.13], base, 0, 0, tint)
     for (let i = 0; i < sides; i++) {
       const angle = ((i + rng() * 0.28) * TAU) / sides,
         radius = r * (0.78 + 0.22 * rng())
@@ -118,7 +149,7 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
         t = 0.52 + rng() * 0.28
       b.vertex([x + dx, floor(x + dx, z + dz) - 0.024, z + dz], base, 0, 0, tint * 0.23)
       b.vertex(
-        [x + dx * t, floor(x + dx * t, z + dz * t) + h * (0.57 + rng() * 0.35) + 0.009, z + dz * t],
+        [x + dx * t, floor(x + dx * t, z + dz * t) + lift + h * (0.57 + rng() * 0.35) + 0.009, z + dz * t],
         base,
         0,
         0,
@@ -147,14 +178,16 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
     for (let mid = start + 1; mid < end - 1; mid += 1.2 + rng() * 4) {
       const spread = 0.63 + rng() * 1.15,
         offset = rng() * 0.95
-      for (let i = 0; i < 28; i++) {
+      for (let i = 0; i < 38; i++) {
         const z = mid + (rng() - rng()) * spread
         const d = offset + (rng() - rng()) * 1.38 + 0.27
         const x = bank(z, side) + side * d
-        const large = i < 9
+        const large = i < 12
+        if (!large && z >= 2146 && d > -0.2 && d < 1.3) continue
         const r = large ? scale * (0.43 + 0.57 * rng()) : 0.035 + 0.086 * rng() ** 2
         rock(large ? stones : grit, x, z, r, d < 0.45)
       }
     }
   }
+  for (const { x, y, z, r, wet } of bar) rock(grit, x, z, r, wet, y - floor(x, z))
 }

@@ -21,7 +21,8 @@ function stem(b: Batch, a: V, end: V, r: number, tip: number, color: number, sid
 
 export function reeds(streets: Streets, canes: Batch, blades: Batch) {
   const rng = random(1414591554)
-  const greens = [0x93a051, 0x888e3b, 0x70823c, 0x95a457, 0xb6aa63, 0x9c9b4a]
+  const greens = [0x748846, 0x60733e, 0x8b984e, 0x98a65d]
+  const straw = [0xb39b64, 0xc7ad74, 0x967644, 0x9d914e]
   // Clumps of Arundo at the pool, short and wind-combed at its southern
   // lip. A sheltered low pocket on the tip of the gravel spit is isolated.
   for (const [side, z0, length, offset, depth, height] of [
@@ -41,28 +42,38 @@ export function reeds(streets: Streets, canes: Batch, blades: Batch) {
       const u = (i + rng()) / Math.ceil(length * 1.05)
       const z = z0 + u * length,
         x = bank(z, side) + side * (offset + (rng() - 0.5) * depth)
-      const h = height * (0.56 + 0.44 * Math.sin(Math.PI * u)) * (0.75 + 0.38 * rng())
-      const angle = rng() * TAU
-      for (let j = 0; j < 5; j++) {
-        const a = angle + j * 2.4
-        const px = x + 0.31 * Math.cos(a),
-          pz = z + 0.31 * Math.sin(a)
+      // Vary whole tussocks together. Short gaps expose the older dry
+      // leaves around the feet of the taller, greener stands.
+      const vigour = rng()
+      const h = height * (0.59 + 0.41 * Math.sin(Math.PI * u)) * (0.54 + 0.63 * vigour)
+      const angle = rng() * TAU,
+        count = 3 + Math.floor(4 * vigour)
+      for (let j = 0; j < count; j++) {
+        const a = angle + j * 2.4,
+          radius = 0.12 + 0.34 * rng()
+        const px = x + radius * Math.cos(a),
+          pz = z + radius * Math.sin(a)
         const y = streets.surface(px, pz) - 0.08,
           tall = h * (0.74 + 0.36 * rng())
-        const dx = (0.117 * Math.cos(a) - 0.087) * tall,
-          dz = (0.14 * Math.sin(a) + 0.046) * tall
+        const spread = 0.04 + 0.57 * radius
+        const dx = (spread * Math.cos(a) - 0.087) * tall,
+          dz = (spread * Math.sin(a) + 0.046) * tall
         const node = (t: number): V => [px + t * dx, y + t * tall, pz + t * dz]
         stem(canes, node(0), node(1), 0.021, 0.011, rng() < 0.44 ? 0xa1974a : 0xb7a366)
         // Alternate sides, broad at the elbow and tapering to a drooping tip.
-        for (let k = 0; k < 10; k++) {
-          const t = 0.17 + 0.082 * k,
+        const leaves = 8 + Math.floor(rng() * 3)
+        for (let k = 0; k < leaves; k++) {
+          const t = 0.14 + (0.78 * (k + rng() * 0.42)) / leaves,
             origin = node(t),
             bearing = a + k * 2.82 + rng() * 0.51
           const c = Math.cos(bearing),
             s = Math.sin(bearing)
-          const len = (0.35 + 0.35 * rng()) * Math.min(1, tall * 0.63),
-            w = 0.054 * len
-          const color = k < 3 ? 0xb09a5d : greens[Math.floor(rng() * greens.length)]
+          const len = (0.41 + 0.41 * rng()) * Math.min(1, tall * 0.71),
+            w = (0.042 + rng() * 0.036) * len
+          const dry = t < 0.47 - 0.21 * vigour + rng() * 0.1
+          const color = (dry ? straw : greens)[Math.floor(rng() * 4)]
+          const arch = dry ? 0.035 : 0.13 + t * 0.27
+          const tip = dry ? -0.23 - 0.35 * rng() : t * 0.89 - 0.38 + 0.19 * (rng() - 0.5)
           const point = (r: number, up: number, side: number): V => [
             origin[0] + len * r * c - w * side * s,
             origin[1] + len * up,
@@ -71,17 +82,33 @@ export function reeds(streets: Streets, canes: Batch, blades: Batch) {
           const batch = k % 3 === 0 ? blades : canes
           const id = batch.vertex(point(0, 0, -0.43), color, 0, 0, t * 0.45 + 0.31)
           batch.vertex(point(0, 0, 0.43), color, 0, 0, t * 0.45 + 0.31)
-          batch.vertex(point(0.48, 0.17 + t * 0.27, 1), color, 0, 0, 1.11)
-          batch.vertex(point(0.48, 0.13 + t * 0.27, -1), color)
-          batch.vertex(point(0.87, t * 0.87 - 0.38, 0), color, 0, 0, 1.06)
+          batch.vertex(point(0.48, arch + 0.045, 1), color, 0, 0, 1.11)
+          batch.vertex(point(0.48, arch, -1), color)
+          batch.vertex(point(dry ? 0.66 : 0.9, tip, 0), color, 0, 0, 1.06)
           batch.triangle(id, id + 1, id + 2)
           batch.triangle(id, id + 2, id + 3)
           batch.triangle(id + 3, id + 2, id + 4)
         }
-        if (rng() < 0.32) {
-          const size = Math.min(0.059, tall * 0.026)
-          stem(canes, node(0.94), node(1.065), 0.009, size, 0xb49869)
-          stem(canes, node(1.065), node(1.17), size, 0.003, 0xe0c69b)
+        // A loose, wind-bent panicle. Split the silhouette into awns
+        // around the actual stem tip instead of capping it with a cone.
+        if (tall > 1 && rng() < 0.38) {
+          const size = Math.min(0.49, tall * (0.12 + rng() * 0.11))
+          const [tx, ty, tz] = node(1)
+          for (let k = 0; k < 4; k++) {
+            const theta = a + k * 2.4,
+              reach = size * (0.61 + rng() * 0.45)
+            const ox = Math.cos(theta) * size,
+              oz = Math.sin(theta) * size
+            const base = canes.vertex(node(0.96), 0x98724b)
+            canes.vertex([tx - reach * 0.12 + ox * 0.11, ty + reach * 0.39, tz + oz * 0.11], 0xd1b380)
+            canes.vertex(
+              [tx - reach * 0.12 + ox * 0.11 - oz * 0.12, ty + reach * 0.46, tz + oz * 0.11 + ox * 0.12],
+              0xe7ca95,
+            )
+            canes.vertex([tx - reach * 0.43 + ox * 0.22, ty + reach, tz + oz * 0.22], 0xf4e0b5)
+            canes.triangle(base, base + 1, base + 2)
+            canes.triangle(base + 2, base + 1, base + 3)
+          }
         }
       }
     }
