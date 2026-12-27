@@ -51,8 +51,8 @@ export function seaHeight(streets: Streets, x: number, z: number, time: number) 
   return sample(x, z, time)
 }
 
-// Estimate rolling speed over a few physics ticks. The collision pool can
-// compact between frames. Reject slot jumps and gaps after a suspension.
+// Estimate speed only for discs without velocity. Reject pool compaction
+// jumps and gaps after a suspension.
 const history = new WeakMap<Point, Point & { time: number; roll: number }>()
 function rolling(p: Point, time: number) {
   const prev = history.get(p)
@@ -70,6 +70,8 @@ function rolling(p: Point, time: number) {
   }
   return prev.roll
 }
+
+const humGain = (roll: number) => 0.059 + 0.071 * roll
 
 export function surroundings(g: Readonly<Session>) {
   // Stay at the thrower's station while the camera follows the stone.
@@ -115,22 +117,36 @@ export function surroundings(g: Readonly<Session>) {
     weightSum += level ** 2
     gardenPan += level ** 2 * side(dx, dz)
   }
+  const vx = g.walking ? -s * g.walker.speed : g.car.vx
+  const vz = g.walking ? -c * g.walker.speed : g.car.vz
   let power = 0,
+    audible = 0,
     balance = 0,
+    closing = 0,
     tread = 0
   // traffic/vehicles.bounds writes three discs per car. Sum only centres
   // and pan by acoustic power so two passing cars don't exchange sides.
   const moving = g.physics.moving
   if (!g.trial)
     for (let i = 1; i < moving.length; i += 3) {
-      const dx = moving[i].x - x,
-        dz = moving[i].z - z
+      const car = moving[i]
+      const dx = car.x - x,
+        dz = car.z - z
       const d2 = dx * dx + dz * dz
       if (d2 >= 80 * 80) continue
       const weight = (1 - d2 / 6400) ** 2 / (1 + d2 / 49)
-      tread += weight * rolling(moving[i], g.time)
+      // Flow supplies world velocities even on the first frame after a
+      // collision slot changes owner. Keep a stopped queue quiet beside a pass.
+      const { vx: carVx, vz: carVz } = car
+      const known = carVx !== undefined && carVz !== undefined
+      const roll = known ? ease(Math.sqrt(carVx * carVx + carVz * carVz) / 10) : rolling(car, g.time)
+      const energy = weight * humGain(roll) ** 2
+      const scale = energy / Math.sqrt(9 + d2)
+      tread += weight * roll
       power += weight
-      balance += weight * side(dx, dz)
+      audible += energy
+      balance += scale * (dx * c - dz * s)
+      if (known) closing += scale * ((vx - carVx) * dx + (vz - carVz) * dz)
     }
   // Let traffic recede behind the villa walls. The court opens back
   // onto the street as the nearest gate retracts into its pocket.
@@ -146,7 +162,9 @@ export function surroundings(g: Readonly<Session>) {
     gardenPan: weightSum ? gardenPan / weightSum : 0,
     roll: power ? tread / power : 0,
     traffic: clamp(Math.sqrt(power)) * (1 - 0.56 * shelter),
-    trafficPan: power ? balance / power : 0,
+    trafficPan: audible ? balance / audible : 0,
+    // Small Doppler tilt of both noise bands. Limit fast head-on passes.
+    trafficShift: audible ? 343 / (343 - clamp(closing / audible, -18, 18)) : 1,
     light: g.options.lighting,
   }
 }
@@ -168,7 +186,7 @@ export function ambience(
   cars: AudioNode,
   road: AudioNode,
 ) {
-  function direction() {
+  function direction(slew = 0.085) {
     const node = ctx.createStereoPanner()
     node.connect(mix)
     let last = 0
@@ -176,14 +194,14 @@ export function ambience(
       node,
       pan(t: number, value: number) {
         if (Math.abs(last - value) < 0.01) return
-        node.pan.setTargetAtTime(value, t, 0.085)
+        node.pan.setTargetAtTime(value, t, slew)
         last = value
       },
     }
   }
   const surf = direction(),
     creek = direction(),
-    street = direction(),
+    street = direction(0.035),
     hedge = direction()
   const leaves = layer(wind, hedge.node, 0.79)
   const ripple = layer(road, creek.node, 0.64)
@@ -222,8 +240,13 @@ export function ambience(
       leaves(t, open * a.garden * (input.rain ? 0.019 : 0.055) * flutter, 1450 + 940 * flutter, 0.24)
       ripple(t, open * a.water * (0.074 + 0.055 * current), 1040 + 1090 * current, 0.095)
       const traffic = a.traffic * open * (dark ? 0.78 : 1)
-      hum(t, traffic * (0.059 + 0.071 * a.roll), 152 + 106 * a.traffic, 0.115)
-      tyres(t, traffic * a.traffic * a.roll * (input.rain ? 0.112 : 0.074), 640 + 790 * a.traffic, 0.075)
+      hum(t, traffic * humGain(a.roll), (152 + 106 * a.traffic) * a.trafficShift, 0.115)
+      tyres(
+        t,
+        traffic * a.traffic * a.roll * (input.rain ? 0.112 : 0.074),
+        (640 + 790 * a.traffic) * a.trafficShift,
+        0.075,
+      )
 
       if (quiet) return
       wait -= clamp(input.dt, 0, 0.2)
