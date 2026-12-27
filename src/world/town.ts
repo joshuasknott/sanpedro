@@ -1,5 +1,6 @@
 import { clamp, edges, Grid, heading, inside, mix } from '../math.ts'
 import { bank } from '../mouth/banks.ts'
+import { tableHeight } from '../roads/tables.ts'
 import { rivers } from '../trees/survey.ts'
 import { SurfaceIndex } from './surface.ts'
 import type { Point, Pose } from '../math.ts'
@@ -125,7 +126,8 @@ export class Streets {
       j = Math.floor(v),
       k = j * 641 + i,
       h = this.terrain
-    return mix(mix(h[k], h[k + 1], u - i), mix(h[k + 641], h[k + 642], u - i), v - j) * 0.01
+    const base = mix(mix(h[k], h[k + 1], u - i), mix(h[k + 641], h[k + 642], u - i), v - j) * 0.01
+    return base + tableHeight(x, z)
   }
 
   surface = (x: number, z: number) => this.index?.sample(x, z) ?? this.height(x, z)

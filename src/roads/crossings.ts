@@ -2,6 +2,7 @@ import { distance, Grid } from '../math.ts'
 import { ink } from './atlas.ts'
 import { bike, nodeKey, signals, zebra } from './survey.ts'
 import { facing, shift } from './path.ts'
+import { foot, halfLength, tables, taper, type Table } from './tables.ts'
 import type { Frame, Track } from './path.ts'
 import type { Paint } from './paint.ts'
 import type { Sites } from './sites.ts'
@@ -33,6 +34,28 @@ function clearStation(t: Track, s: number, half: number, drift: number) {
 }
 
 const lagasca = nodeKey(-115.47, -272.86)
+const raised = new Map(tables.map((t) => [nodeKey(t.x, t.z), t]))
+
+function rampHeader(paint: Paint, table: Table, one: boolean, dir: number) {
+  // Three solid teeth facing uphill in the approaching lane. Each decal's
+  // end normal sets its half-width, so leave a narrow, non-degenerate tip.
+  const side = table.halfWidth - taper
+  const lane = shift(facing(table, dir), one ? 0 : side / 2)
+  const width = (one ? 2 * side : side) - 0.16
+  paint.print(shift(lane, 0, -foot + 0.12), width, 0.16)
+  for (const i of [-1, 0, 1]) {
+    const offset = (i * width) / 3
+    const tip = shift(lane, offset, -halfLength - 0.08)
+    paint.marks.push({
+      a: shift(lane, offset, -foot + 0.25),
+      b: { ...tip, dx: tip.dx * 0.06, dz: tip.dz * 0.06 },
+      width: width * 0.26,
+      slot: ink.plain,
+      colour: 0xf1eee5,
+      cycle: false,
+    })
+  }
+}
 
 export function crossings(tracks: Track[], paint: Paint, sites: Sites) {
   const used = new Grid<Frame>(10)
@@ -48,21 +71,24 @@ export function crossings(tracks: Track[], paint: Paint, sites: Sites) {
       const width = road.width
       for (const p of t.path) {
         if (!kind.has(p.key) || claimed.has(p.key)) continue
-        const length = cycle ? 3.05 : width >= 7.5 ? 4 : road.rank ? 3.35 : 2.75
+        const table = kind === zebra ? raised.get(p.key) : undefined
+        const length = table ? 2 * halfLength - 0.32 : cycle ? 3.05 : width >= 7.5 ? 4 : road.rank ? 3.35 : 2.75
         // Footway 610032638 crosses at the shared end of three ways. Use
         // the narrow southbound arm once, without drifting past the junction.
         const atLagasca = kind === zebra && p.key === lagasca
         if (atLagasca && road.id !== 230991221) continue
-        const s = atLagasca ? p.s : clearStation(t, p.s, length / 2 + 0.18, cycle ? 3.6 : 8.4)
+        if (table && table.road !== road.id) continue
+        const s = atLagasca || table ? p.s : clearStation(t, p.s, length / 2 + 0.18, cycle ? 3.6 : 8.4)
         if (s === undefined) continue
-        const f = t.tangent(s, 1, length / 2)
+        const f = table ?? t.tangent(s, 1, length / 2)
         if (used.at(f.x, f.z).some((q) => distance(q, f) < 3.8)) continue
         claimed.add(p.key)
         used.add(f.x, f.z, f, 4)
-        const stripes = Math.floor(width + 0.18)
+        const stripes = table ? (road.one ? 4 : 6) : Math.floor(width + 0.18)
+        const pitch = table ? Math.min(1, (2 * (table.halfWidth - taper) - 0.6) / (stripes - 1)) : 1
         const led = !cycle && lit(t, s)
         for (let i = 0; i < stripes; i++) {
-          const band = shift(f, i - (stripes - 1) / 2)
+          const band = shift(f, (i - (stripes - 1) / 2) * pitch)
           if (cycle) {
             for (const dir of [-1, 1]) paint.print(shift(band, 0, dir * (length / 2 - 0.25)), 0.5, 0.5)
           } else {
@@ -72,13 +98,15 @@ export function crossings(tracks: Track[], paint: Paint, sites: Sites) {
             }
           }
         }
-        t.reserve(s - length / 2 - 0.14, s + length / 2 + 0.14)
+        const clearance = (table ? foot : length / 2) + 0.14
+        t.reserve(s - clearance, s + clearance)
         if (cycle) {
           const across = { x: f.x, z: f.z, dx: -f.dz, dz: f.dx }
           paint.print(across, 1.16, 1.65, ink.bicycle)
           continue
         }
         for (const dir of road.one ? [1] : [1, -1]) {
+          if (table) rampHeader(paint, table, road.one, dir)
           const stop = s - dir * (length / 2 + 1.15)
           if (light && t.free(stop, 0.26)) {
             const offset = road.one ? 0 : width / 4

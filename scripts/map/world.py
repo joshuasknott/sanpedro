@@ -13,10 +13,11 @@ import numpy as np
 from PIL import Image
 from pyproj import Transformer
 from scipy.ndimage import gaussian_filter, map_coordinates
-from shapely import from_wkb, get_parts, make_valid, prepare, transform, union_all
+from shapely import from_wkb, get_parts, make_valid, prepare, transform
 from shapely.geometry import Polygon, LineString, box, Point
 
-ROOT = Path("public/data")
+from geometry import ROOT, paths, polygons, road_area
+
 ROOT.mkdir(exist_ok=True, parents=True)
 RNG = random.Random(294)
 AREA = box(-3090, -1480, 1230, 2660)
@@ -45,14 +46,6 @@ def coords(a):
 
 def flat(points):
     return [round(v, 2) for p in points for v in p]
-
-
-def paths(a):
-    return list(zip(a[::2], a[1::2]))
-
-
-def polygons(geo):
-    return (p for p in get_parts(geo) if p.geom_type == "Polygon" and not p.is_empty)
 
 
 def sample(name, west, north, spacing, x, z, smooth):
@@ -200,9 +193,12 @@ def features():
     return dict(green=green, paths=paths, pools=pools, fountains=fountains, parking=parks, pitches=fields)
 
 
-def road_area(lines):
-    parts = [LineString(paths(r["p"])).buffer(r["width"] / 2, quad_segs=4) for r in lines]
-    return union_all(parts).buffer(1.6, quad_segs=2).buffer(-1.6, quad_segs=2).simplify(0.12)
+def measured_widths(links):
+    # Road construction setbacks include the shoulders. Narrow the blacktop
+    # only after clipping the building footprints, keeping that envelope.
+    for road in links:
+        if road["id"] == 63225150:  # Calle 16, one way from Calle 4 to Calle 8
+            road["width"] = float(WAYS[road["id"]]["tags"]["width"])
 
 
 def run():
@@ -214,6 +210,7 @@ def run():
     terrain(coast)
     links = roads()
     data = dict(coast=flat(coast), roads=links, buildings=buildings(road_area(links)), **features())
+    measured_widths(links)
     print({k: len(v) for k, v in data.items()})
     print(round(sum(LineString(paths(r["p"])).length for r in links) / 1000, 2), "km of road centrelines")
     (ROOT / "town.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

@@ -13,13 +13,14 @@ import numpy as np
 import shapely as geo
 from shapely.geometry import LineString, Polygon, box
 
-from world import ROOT, paths, polygons, road_area
+from geometry import ROOT, paths, polygons, road_area
 
 TILE = 160
 DIST = 10
 SCALE = 20
 LIMITS = (-20, 8, -10, 18)
 data = json.loads((ROOT / "town.json").read_text(encoding="utf-8"))
+profile = json.loads(Path("src/roads/tables.json").read_text(encoding="utf-8"))
 roads = road_area(data["roads"])
 shapes = []
 
@@ -36,6 +37,9 @@ add(1, roads)
 add(2, roads.buffer(0.28, quad_segs=2))
 for road in data["roads"]:
     w = [0.7, 1.7, 2.8, 2.2][road["rank"]]
+    if road["id"] == 63225150:
+        # The edge of the footway on Calle 16 stays 4.7 m from the centre.
+        w = 4.7 - road["width"] / 2
     add(5, LineString(paths(road["p"])).buffer(road["width"] / 2 + w, quad_segs=3).simplify(0.15))
 for p in data["paths"]:
     xy = paths(p[1:])
@@ -93,6 +97,38 @@ def surfaces(bounds):
     yield 0, empty
 
 
+def table_faces(table):
+    """Creases shared with the analytic road height in src/roads/tables.ts."""
+    dx, dz = table["dx"], table["dz"]
+
+    def corners(a, b):
+        return [(table["x"] + dx * u - dz * v, table["z"] + dz * u + dx * v)
+                for u, v in [(-a, -b), (a, -b), (a, b), (-a, b)]]
+
+    top = corners(profile["halfLength"], table["halfWidth"] - profile["taper"])
+    foot = corners(profile["halfLength"] + profile["ramp"], table["halfWidth"])
+    slopes = [Polygon([foot[i-1], foot[i], top[i], top[i-1]]) for i in range(4)]
+    return geo.set_precision(Polygon(foot), 1 / SCALE), geo.set_precision([Polygon(top), *slopes], 1 / SCALE)
+
+
+tables = [table_faces(t) for t in profile["tables"]]
+
+
+def cut_tables(tiles, bounds):
+    # Only split affected asphalt cells. The kerb pass still uses the uncut
+    # road outline so none of the interior creases acquire a vertical wall.
+    for foot, facets in tables:
+        if not foot.intersects(bounds):
+            continue
+        touched = geo.intersects(tiles, foot)
+        cuts = [geo.difference(tiles[touched], foot)]
+        for facet in facets:
+            cuts.append(geo.intersection(tiles[touched], facet))
+        parts = geo.get_parts(np.concatenate(cuts))
+        tiles = np.concatenate((tiles[~touched], parts[geo.area(parts) > 0.00001]))
+    return tiles
+
+
 def tile(x0, z0):
     bounds = box(x0, z0, x0 + TILE, z0 + TILE)
     cells = geo.set_precision(geo.box(x1 + x0, z1 + z0, x1 + x0 + DIST, z1 + z0 + DIST), 0.05)
@@ -112,6 +148,8 @@ def tile(x0, z0):
         tiles = grid[geo.area(grid) > 0.00001]
         if not len(tiles):
             continue
+        if kind == 1:
+            tiles = cut_tables(tiles, bounds)
         triangles = geo.get_parts(geo.constrained_delaunay_triangles(tiles))
         pts = geo.get_coordinates(triangles).reshape(-1, 4, 2)
         for tri in pts:
