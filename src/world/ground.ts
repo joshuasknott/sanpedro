@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { kerb, TILE } from './surface.ts'
 import { lowerKerbs } from './kerbs.ts'
+import { sandTrail } from '../bajada/sand.ts'
 import { mouthDrift } from '../mouth/drift.ts'
 import { streetProfile } from './road-profile.ts'
 import { pavingShader } from './pavers.ts'
@@ -139,6 +140,7 @@ function surfaceMaterial(
       float k = floor(gFloor.z + 0.5);
       vec3 surf;
       float slick=0.;
+      float trail=0.;
       float noiseA = texture2D(tSoil, p * 0.023).r;
       vec2 coord=(p-orthoBounds.xy)/orthoBounds.zw;
       // Capture gradients before the surface branches. Only vegetation
@@ -246,9 +248,7 @@ function surfaceMaterial(
         surf = texture2D(tWear, p * 0.21).rgb * vec3(2.38,0.66,0.5);
       } else if (k == 4.0) {
         surf = texture2D(tPaseo, p * 0.31).rgb * vec3(2.95,4.45,5.3);
-      } else if (k == 5.0 || k == 10.0) {
-        surf = texture2D(tPaving, p * 0.35).rgb * vec3(1.65,1.68,1.74);
-      } else if (k == 9.0) {
+      } else if (k == 9.0 || (k == 5.0 && abs(gStreet.x)<1.9*gStreet.y)) {
         surf = texture2D(tBeach, p * 0.095).rgb * vec3(1.68,1.65,1.4);
         // The band left by a retreating wave stays dark and glints in low light.
         float coquina = texture2D(tBeach, mat2(.81,-.59,.59,.81)*p*.43).r;
@@ -259,6 +259,22 @@ function surfaceMaterial(
         vec3 eye = normalize(cameraPosition-vec3(p.x,gFloor.w,p.y));
         float shine = pow(max(0.,dot(eye,reflect(-tideSun,normalize(vec3(.02,1.,.04))))),13.);
         surf+=damp*(.029+.16*shine)*vec3(1.,.94,.87)*(.43+1.85*coquina);
+        if(k==5.) {
+          // Signed distance interpolates across both edges of the strip.
+          // Let the darker tread wander inside the loose, undisturbed sand.
+          float grit=texture2D(tSoil,p*.57).r;
+          float shift=clamp(2.6*(noiseA-.157)+1.35*(coquina-.226),-.21,.21);
+          float r=abs(gStreet.x+shift)+.9*(grit-.157);
+          float tread=1.-smoothstep(.28,.87,max(r,abs(gStreet.x)-.15));
+          vec3 packedGrains=surf*vec3(.69,.72,.79)*(.72+1.8*grit);
+          surf=mix(surf,packedGrains,tread);
+          // Fade only at connecting paths and hard-surfaced landings.
+          trail=smoothstep(0.,1.,gStreet.y)*(1.-smoothstep(1.17*gStreet.y,1.9*gStreet.y,abs(gStreet.x)));
+          if(trail<1.) surf=mix(texture2D(tPaving,p*.35).rgb*vec3(1.65,1.68,1.74),surf,trail);
+        }
+        // Garden overlays can use k==9. here, excluding the public trail.
+      } else if (k == 5.0 || k == 10.0) {
+        surf = texture2D(tPaving, p * 0.35).rgb * vec3(1.65,1.68,1.74);
       } else {
         vec3 grass = texture2D(tLawn,p * 0.22).rgb * vec3(.52,.81,.47);
         vec3 soil = texture2D(tSoil,p * 0.11).rgb * vec3(1.2,1.06,.84);
@@ -314,7 +330,7 @@ function surfaceMaterial(
         }
       }
       if(rain>.5) {
-        if(k>=2. && k<=5. || k==10.) slick=.095+.15*smoothstep(.1,.3,noiseA);
+        if(k>=2. && k<=5. || k==10.) slick=(1.-trail)*(.095+.15*smoothstep(.1,.3,noiseA));
         surf*=mix(.83,.42,clamp(slick*1.31,0.,1.));
       }
       float contactShade=texture2D(tContact,(p+vec2(3520.,1760.))/5120.).r;
@@ -410,7 +426,9 @@ export function groundTile(streets: Streets, src: Int16Array, start: number) {
     kind[i] = k === 12 ? 11 : k
   }
   const indices = src.subarray(o, o + faces * 3)
-  return lowerKerbs(east, south, streetProfile(streets, pos, normals, kind, indices))
+  const tile = lowerKerbs(east, south, streetProfile(streets, pos, normals, kind, indices))
+  sandTrail(streets, east, south, tile)
+  return tile
 }
 
 export class Ground {
