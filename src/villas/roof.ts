@@ -98,7 +98,7 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, 
     let c: V = [sides[n].x, 0, sides[n].z],
       d: V = [s.x, 0, s.z]
     if (rim) {
-      // The exposed edges are rounded to decimetres. Snap both edges of
+      // The exposed edges are on the five-centimetre grid. Snap both edges of
       // the overhang to the original polygon to avoid slivers of sky.
       const end = (u: number): [V, V] => {
         const [x, , z] = at(s, u, 0, 0)

@@ -150,12 +150,12 @@ def steps(p, floors, parts):
 
 
 def profile(blocks, palette):
-    # Coordinates of upper storeys and exposed terrace rims are relative
-    # decimetres from the first corner of the simplified ground footprint.
+    # Keep the same 5 cm grid as shape(). Rounding a shared wall twice on
+    # a coarser grid leaves a sliver of the roof between flush storeys.
     x, z = ring(blocks[0][0])[0]
 
     def offsets(coords):
-        return [d for u, v in coords for d in (round((u-x)*10), round((v-z)*10))]
+        return [d for u, v in coords for d in (round((u-x)*20), round((v-z)*20))]
 
     rows = []
     for q, start, count in blocks:

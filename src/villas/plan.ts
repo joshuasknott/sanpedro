@@ -147,7 +147,9 @@ export function houseSurvey(p: number[]) {
 }
 
 function readTiers(rows: Volume[], p: number[], sides: Side[], module: number): Tier[] {
-  const unpack = (d: number, i: number) => p[i % 2] + d * 0.1
+  // Floor offsets share the 5 cm survey grid. Add them as whole centimetres
+  // so an upper corner reuses the exact coordinate of the wall below it.
+  const unpack = (d: number, i: number) => (Math.round(p[i % 2] * 100) + d * 5) / 100
   return rows.map(([start, count, offsets, edges]) => {
     const outline = start ? offsets.map(unpack) : p
     const rim: Side[] | undefined = edges ? [] : undefined

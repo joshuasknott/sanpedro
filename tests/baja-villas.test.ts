@@ -84,7 +84,7 @@ test('each surveyed footprint selects one villa with clockwise walls and continu
       for (const s of [...sides, ...(rim ?? [])]) {
         assert.ok(Number.isFinite(s.x + s.z + s.w) && s.w > 0 && Math.abs(Math.hypot(s.ux, s.uz) - 1) < 1e-6, key)
       }
-      // Probe either side of the rounded edge, beyond the decimetre encoding error.
+      // Probe on either side of the edge beyond the survey grid.
       for (const s of rim ?? []) {
         const [x, , z] = at(s, s.w / 2, 0, -0.1)
         const [u, , w] = at(s, s.w / 2, 0, 0.1)
@@ -120,6 +120,28 @@ function mesh(batch: Batch) {
   }
   return Array.from({ length: p.count }, (_, i) => new Vector3().fromBufferAttribute(p, i))
 }
+
+test('the Calle 16 upper facade and the walls below share surveyed corners', () => {
+  const [ground, upper] = house('140915,101630').tiers!
+  const corner = (s: { x: number; z: number }) => [s.x, s.z]
+  for (const [a, b] of [
+    [0, 6],
+    [16, 22],
+    [18, 24],
+    [20, 26],
+    [22, 36],
+    [24, 38],
+    [26, 40],
+    [32, 46],
+    [34, 0],
+    [36, 2],
+    [38, 4],
+  ]) {
+    assert.deepEqual(corner(upper.sides[a / 2]), corner(ground.sides[b / 2]))
+  }
+  // The garden wing sets back from that same floor plate.
+  assert.ok(upper.sides.some((s) => !ground.sides.some((t) => s.x === t.x && s.z === t.z)))
+})
 
 test('split wings keep their own wall tops and a separate roof above the top floor', () => {
   const v = house('109110,154200')

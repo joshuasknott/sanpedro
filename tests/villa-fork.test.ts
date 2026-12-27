@@ -76,7 +76,9 @@ test('four fitted houses keep surveyed setbacks and bounded geometry without ext
   const room = v.tiers![1]
   let area = 0
   edges(room.p, (x, z, u, w) => (area += (z * u - x * w) * 0.5))
-  assert.ok(Math.abs(area - 33) < 0.2)
+  // Surveyed upper part: 32.5957 m². Its four corners lie on the 5 cm
+  // grid after simplification. Check against the survey before rounding.
+  assert.ok(Math.abs(area - 32.5957) < 0.2)
   const street = v.entry
   for (const s of room.sides) assert.ok((s.x - street.x) * street.uz - (s.z - street.z) * street.ux > 5)
 })
