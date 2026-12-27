@@ -10,8 +10,9 @@ import type { Level } from './geometry.ts'
 import { plantings } from './planting.ts'
 import type { Planting } from './planting.ts'
 import { wellBuilder } from './wells.ts'
+import { wallPlants, type WallPlant } from './wall-plants.ts'
 
-interface Tree extends Planting {
+interface Tree extends Planting, Partial<Pick<WallPlant, 'depth' | 'lift' | 'bloom'>> {
   layer?: Layer
   slot: number
   y?: number
@@ -65,12 +66,19 @@ class Layer {
     const { slot, x, z, y, yaw, width, height, tone: t } = tree
     const c = Math.cos(yaw) * width,
       s = Math.sin(yaw) * width
-    matrix.set(c, 0, s, x, 0, height, 0, y!, -s, 0, c, z, 0, 0, 0, 1)
+    // Shrubs against a wall keep their full spread along the coping.
+    // Normal scale never exceeds the radius used for frustum culling.
+    const depth = tree.depth ? tree.depth / width : 1
+    matrix.set(c, 0, s * depth, x, 0, height, 0, y! + (tree.lift ?? 0), -s, 0, c * depth, z, 0, 0, 0, 1)
     this.mesh.setMatrixAt(slot, matrix)
     // Preserve olive and blue-green notes, including on the lee side of a row.
     if (tree.kind === 'gum') tone.setRGB(0.74 + 0.33 * t, 1.01 + 0.16 * t, 1.62 - 0.33 * t)
     else if (low(tree.kind)) tone.setRGB(0.79 + 0.38 * t, 0.86 + 0.21 * t, 1.01 - 0.25 * t)
     else tone.setRGB(0.69 + 0.62 * t, 0.89 + 0.24 * t, 1.25 - 0.54 * t)
+    if (tree.kind === 'bougainvillea') {
+      if (tree.bloom === 4) tone.setRGB(1.12, 0.9, 0.35)
+      if (tree.bloom === 5) tone.setRGB(0.72, 0.85, 1.38)
+    }
     this.mesh.setColorAt(slot, tone)
     this.first = Math.min(this.first, slot)
     this.end = Math.max(this.end, slot + 1)
@@ -189,13 +197,13 @@ function canopyPasses(source: THREE.MeshLambertMaterial, wind: boolean) {
             float phase = dot(position, vec3(0.43, -0.29, 0.37));
             float bend = sin(treeTime * 2.13 - along * 0.47 + phase * 0.52);
             float ripple = sin(treeTime * 3.71 + dot(base, vec2(0.12, 0.81)) + phase);
-            // Invert the yaw and uniform XZ scale so every tip moves at most
+            // Invert the yaw and XZ scales so every tip moves at most
             // a few centimetres in world space, independent of size or view.
             vec2 shift = inland * (0.006 + 0.022 * bend) + vec2(0.005, -0.003) * ripple;
-            vec2 axis = instanceMatrix[0].xz;
+            vec2 axis = instanceMatrix[0].xz, depth = instanceMatrix[2].xz;
             float strength = treeFlex * gust;
-            transformed.xz += vec2(dot(axis, shift), dot(instanceMatrix[2].xz, shift))
-                * (strength / dot(axis, axis));
+            transformed.xz += vec2(dot(axis, shift), dot(depth, shift))
+                * (strength / vec2(dot(axis, axis),dot(depth,depth)));
             transformed.y += 0.005 * strength * ripple / instanceMatrix[1].y;
           }
         `
@@ -268,7 +276,7 @@ export function createTrees({ streets, textures, placements }: Assets) {
     layers.push(...groups[kind])
   }
   const grid = new Grid<Cell>(CELL)
-  for (const p of plants) {
+  function insert(p: Planting) {
     let cell = grid.at(p.x, p.z)[0]
     if (!cell) {
       cell = { items: [], far: false, stamp: 0 }
@@ -276,6 +284,8 @@ export function createTrees({ streets, textures, placements }: Assets) {
     }
     cell.items.push({ ...p, slot: -1 })
   }
+  for (const p of plants) insert(p)
+  for (const shrub of wallPlants()) insert(shrub)
 
   function move(tree: Tree, layer?: Layer) {
     if (tree.layer === layer) return

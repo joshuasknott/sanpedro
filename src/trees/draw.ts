@@ -36,7 +36,7 @@ export function trimCrowns(mesh: THREE.InstancedMesh) {
     view.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth)
     const a = mesh.instanceMatrix.array
     while (mesh.count) {
-      // Layer.write uses yaw, uniform XZ scale and a positive height.
+      // Layer.write uses yaw, positive height and depth no larger than width.
       // Wind moves tips by < 0.035 m in world space, even on tiny shrubs.
       const i = (mesh.count - 1) * 16
       const r = radius * Math.sqrt(a[i] * a[i] + a[i + 2] * a[i + 2]) + 0.1
