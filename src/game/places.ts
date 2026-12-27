@@ -1,3 +1,4 @@
+import { world } from '../azahar/site.ts'
 import { tr } from '../i18n.ts'
 import type { Point } from '../math.ts'
 import type { Streets } from '../world/town.ts'
@@ -8,12 +9,14 @@ export interface MapPlace extends Point {
   name: string
   area: string
   spot?: number
+  walkRadius?: number
 }
 
 const baja = 'Guadalmina Baja'
 const hotel = 'Hotel Guadalmina'
 // Public approaches, including the Calle 8 gate and the barrier on Calle 9.
 const landmarks: MapPlace[] = [
+  { name: 'Villa Azahar', area: baja, ...world(4.5, -5.9), walkRadius: 1.1 },
   { name: 'Pueblo de Guadalmina', area: baja, x: -1353.97, z: 1581.49 },
   { name: hotel, area: baja, x: -1419.66, z: 1777.89 },
   // The southern frontage lane passes the restored factory sign.

@@ -4,6 +4,7 @@ import type { Streets } from '../world/town.ts'
 import type { Cue } from '../sound/events.ts'
 import { createOverpass } from '../centro/overpass-walk.ts'
 import { createCrossing } from '../landmarks/walk.ts'
+import { drivewayExit, onDriveway } from '../azahar/departure.ts'
 import { blockedGardenExit } from '../azahar/floor.ts'
 import { GardenVisit } from '../azahar/visit.ts'
 import { Courier, rounds } from './courier.ts'
@@ -28,7 +29,11 @@ import { Duel } from './duel.ts'
 import { Trial } from './trial.ts'
 import type { Challenge } from './challenge.ts'
 
-export type Destination = Point & { name?: string; area?: string; parking?: boolean }
+export type Destination = Point & { name?: string; area?: string; parking?: boolean; walkRadius?: number }
+
+function pinRadius(pin: Destination) {
+  return pin.parking ? 4.25 : (pin.walkRadius ?? 3)
+}
 
 export type Screen =
   | 'skim'
@@ -61,6 +66,7 @@ export interface Message {
   total: number
   split?: string
 }
+const gateTurnRange = 7
 const home = { x: -1597, z: 1165, yaw: -2.94 }
 
 export class Session {
@@ -108,6 +114,7 @@ export class Session {
   chainTime = 0
   multiplier = 1
   banked = 0
+  private departure?: ReturnType<typeof drivewayExit>
   private arrival?: { at: Point; notice?: Message }
   get nearBeach() {
     return this.target === 0 && !!this.arrival
@@ -219,7 +226,7 @@ export class Session {
   }
   get turnBackTarget() {
     const route = this.guide
-    if (!route || (this.trial && this.car.speed <= 2)) return
+    if (!route || (this.trip && this.departure) || (this.trial && this.car.speed <= 2)) return
     // On a new route, drivers need to know which way to set off before
     // accelerating. A short lookahead alone can cross a hairpin.
     const ahead = route.at(this.progress + 5)
@@ -387,7 +394,7 @@ export class Session {
           this.walker,
           this.car,
           this.destination,
-          this.target === undefined ? (this.destination.parking ? 4.25 : 3) : spots[this.target].radius,
+          this.target === undefined ? pinRadius(this.destination) : spots[this.target].radius,
           this.beachPath,
           { crossing: this.crossing, overpass: this.overpass, deck: this.deck, garden: this.garden },
         )
@@ -407,7 +414,7 @@ export class Session {
     // An unnamed pin on the footbridge is above the road below it.
     if (
       this.target === undefined &&
-      (goal.parking ? this.carInReach : distance(w, goal) <= 3) &&
+      (goal.parking ? this.carInReach : distance(w, goal) <= pinRadius(goal)) &&
       (goal.name ||
         (this.deck !== undefined && (!path || path.length <= 2)) ||
         (this.crossing.deck(goal) === undefined && this.overpass.deck(goal) === undefined))
@@ -461,6 +468,7 @@ export class Session {
   }
 
   private recalculate() {
+    this.departure = undefined
     this.path = undefined
     if (!this.walking && this.destination?.parking) this.destination = undefined
     if (this.walking) {
@@ -487,8 +495,9 @@ export class Session {
         this.arrival = { at }
         return
       }
+      this.departure = drivewayExit(this.garden, this.car, goal)
     }
-    this.trip = this.nav.via([this.car, goal])
+    this.trip = this.nav.via([this.departure ?? this.car, goal])
     if (this.trip && this.trip.length < 9) this.trip = undefined
   }
 
@@ -788,6 +797,13 @@ export class Session {
       return
     }
     if (this.trip) {
+      if (this.departure) {
+        // Do not snap to the nearer, opposite street partway along the drive.
+        if (onDriveway(this.car) || (this.car.edge > 0 && distance(this.car, this.trip.points[0]) < gateTurnRange))
+          return
+        this.recalculate()
+        return
+      }
       const near = this.trip.closest(this.car, Math.max(0, this.gps - 60), this.gps + 100)
       this.gps = near.s
       this.signalJunction(near.distance)
@@ -945,6 +961,18 @@ export class Session {
         text: tr('Return to car', 'Vuelve al coche'),
         metres: distance(p, c),
         angle: turn(heading(c.x - p.x, c.z - p.z) - p.yaw),
+        circle: false,
+      }
+    }
+    if (this.trip && this.departure) {
+      const gate = this.departure
+      // At the opening, point along the first lane so the driver sees which way to turn.
+      const aim = distance(this.car, this.trip.points[0]) < gateTurnRange ? this.trip.at(6) : gate
+      const label = gate.east ? tr('East gate', 'Salida este') : tr('West gate', 'Salida oeste')
+      return {
+        text: 'road' in aim ? aim.road.name : label,
+        metres: distance(this.car, aim),
+        angle: turn(heading(aim.x - this.car.x, aim.z - this.car.z) - this.car.yaw),
         circle: false,
       }
     }
