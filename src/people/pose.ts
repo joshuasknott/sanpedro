@@ -20,16 +20,20 @@ type Resident = Traveller & { scale: number; girth: number }
 const thigh = 0.438,
   shin = 0.423,
   upper = 0.312,
-  lower = 0.256
+  lower = 0.256,
+  toeOut = 0.086,
+  toeSin = Math.sin(toeOut),
+  toeCos = Math.cos(toeOut)
 class Step {
   y = 0
   z = 0
   pitch = 0
   lift = 0
   strideZ = 0
+  rollOffset = 0
   x = 0
   yaw = 0
-  set(p: number, stride: number, jog: boolean, slope: number) {
+  set(p: number, stride: number, jog: boolean, slope: number, clearance: number) {
     // Stance is measured in metres. The sole stays locked to the ground
     // while the hip moves past, then rolls off the toe before recovery.
     const stance = jog ? 0.35 : 0.59
@@ -42,8 +46,9 @@ class Step {
     const s = Math.sin(roll),
       c = Math.cos(roll)
     this.strideZ = stride * (p - stance * 0.5 - ease(swing))
-    this.z = this.strideZ + s * 0.081 + (1 - c) * (s < 0 ? -0.198 : 0.074)
-    this.lift = (jog ? 0.177 : 0.047) * lift
+    this.rollOffset = s * 0.081 + (1 - c) * (s < 0 ? -0.198 : 0.074)
+    this.z = this.strideZ + toeCos * this.rollOffset
+    this.lift = clearance * lift
     this.y = 0.081 * c + Math.max(0.074 * s, -0.198 * s) + this.lift - this.z * slope
     this.pitch = roll + Math.atan(slope)
   }
@@ -59,8 +64,8 @@ class Step {
     // A little more toe-out keeps the shoes clear on the inside of the arc.
     const tight = ease(1 - arc / 1.5)
     const track = arc / Math.PI + side * (0.088 + 0.026 * tight) * girth
-    const roll = this.z - this.strideZ
-    this.yaw = delta - side * (0.086 + 0.18 * tight)
+    const roll = this.rollOffset
+    this.yaw = delta - side * (toeOut + 0.18 * tight)
     this.x = (originX + track * Math.cos(delta) + straight * Math.sin(tangent) + roll * Math.sin(this.yaw)) / girth
     const z = originZ - track * Math.sin(delta) + straight * Math.cos(tangent) + roll * Math.cos(this.yaw)
     this.y += ((this.z - z) * slope - this.x * girth * turn.lean) * weight
@@ -158,24 +163,38 @@ function angle(a: number, b: number, d: number) {
 // The hip socket is in pivot. Solve to the ankle and roll the shoe at contact.
 function placeLeg(cast: Cast, b: number, y: number, z: number, pitch: number, yaw: number, x = pivot.x) {
   const lateral = x - pivot.x
-  const lean = lateral ? Math.atan2(lateral, pivot.y - y) : 0
-  const dy = lateral ? Math.hypot(lateral, pivot.y - y) : pivot.y - y,
+  const vertical = pivot.y - y
+  const lean = lateral ? Math.atan2(lateral, vertical) : 0
+  const dy = lateral ? Math.sqrt(lateral * lateral + vertical * vertical) : vertical,
     dz = pivot.z - z,
     d = Math.hypot(dy, dz)
   const axis = Math.atan2(dz, dy)
   const thighPitch = axis + angle(thigh, shin, d),
     shinPitch = axis - angle(shin, thigh, d)
   // Rotate the whole knee plane into line with the planted ankle.
-  const drop = thigh * Math.cos(thighPitch)
-  const kneeX = lean ? pivot.x + drop * Math.sin(lean) : pivot.x
-  const kneeY = pivot.y - (lean ? drop * Math.cos(lean) : drop)
-  const kneeZ = pivot.z - thigh * Math.sin(thighPitch)
   cast.joint(b, transform.makeRotationFromEuler(euler.set(thighPitch, 0, lean, 'ZXY')).setPosition(pivot))
+  // Follow the thigh's local -Y axis to the knee.
+  const m = transform.elements
+  const kneeX = pivot.x - thigh * m[4]
+  const kneeY = pivot.y - thigh * m[5]
+  const kneeZ = pivot.z - thigh * m[6]
   cast.joint(
     b + 1,
     transform.makeRotationFromEuler(euler.set(shinPitch, 0, lean, 'ZXY')).setPosition(kneeX, kneeY, kneeZ),
   )
   joint(cast, b + 2, x, y, z, pitch, yaw)
+}
+
+// A short look, a hold and a slower return, with eyes forward between
+// glances. Derive each event from the clock so culling never resets a pose.
+function lookAround(time: number, seed: number, jog: boolean, turning: number) {
+  const period = 5.1 + 2.3 * seed
+  const clock = time + seed * 23
+  const event = Math.floor(clock / period)
+  const target = -Math.sin(event * 2.37 + seed * 47)
+  const elapsed = clock - event * period - 0.8 - 0.65 * target
+  const hold = ease(elapsed / 0.46) * ease((1.45 + 0.57 * Math.abs(target) - elapsed) / 0.65)
+  return mix(target * (jog ? 0.17 : 0.36) * hold, 0.22, turning)
 }
 
 export function animate(
@@ -227,8 +246,10 @@ export function animate(
       foot.y = 0.296 + side * 0.165 * Math.cos(phase) + 0.017 + 0.081 * c - 0.072 * s
     }
   } else {
-    feet[0].set(p, stride, jog, slope)
-    feet[1].set((p + 0.5) % 1, stride, jog, slope)
+    // Vary recovery height without changing the distance clock or support time.
+    const clearance = (jog ? 0.177 : 0.047) * (1 + 0.12 * Math.sin(seed * 41))
+    feet[0].set(p, stride, jog, slope, clearance)
+    feet[1].set((p + 0.5) % 1, stride, jog, slope, clearance)
     if (plant && actor && point) {
       feet[0].plant(-1, stride, slope, reversal)
       feet[1].plant(1, stride, slope, reversal)
@@ -253,9 +274,11 @@ export function animate(
   hips.copy(joint(cast, hip, x, y, z, 0, -twist * 0.68, roll * 0.4))
   body.copy(joint(cast, chest, x, y, z, bend + 0.012 * twice, twist, -roll))
   pivot.set(0, 0.655, -0.016).applyMatrix4(body)
-  // A slower glance moves independently of the shorter step cycle.
-  const attention = ease((Math.sin(time * (0.7 + 0.25 * seed) + seed * 17) - 0.12) / 0.74)
-  const glance = Math.sin(0.51 * time + seed * 84) * (0.042 + (jog ? 0.13 : 0.33) * attention)
+  let glance: number
+  if (ride) {
+    const attention = ease((Math.sin(time * (0.7 + 0.25 * seed) + seed * 17) - 0.12) / 0.74)
+    glance = 0.45 * Math.sin(0.51 * time + seed * 84) * (0.042 + 0.33 * attention)
+  } else glance = lookAround(time, seed, jog, turning)
   joint(
     cast,
     head,
@@ -263,20 +286,22 @@ export function animate(
     pivot.y,
     pivot.z,
     (ride ? -0.135 : -0.043) + 0.013 * twice + 0.02 * Math.sin(time * 1.4 + seed * 7),
-    twist * 0.18 + (ride ? glance * 0.45 : glance),
+    twist * (ride ? 0.18 : 0.1) + glance,
     -roll * 0.27,
   )
   const slim = style === vest || style === blouse || style === straw
   // A small bias towards one arm and a slow change in effort break up
   // the mirrored pendulum without disturbing hand or pedal contacts.
-  const bias = relaxed ? Math.sin(seed * 53) : 0
-  const effort = relaxed ? (1 - 0.36 * turning) * (1 + 0.1 * Math.sin(time * 0.85 + seed * 19)) : 1
+  const bias = relaxed || jog ? Math.sin(seed * 53) : 0
+  const effort = relaxed || jog ? (1 - 0.32 * turning) * (1 + 0.09 * Math.sin(time * 0.85 + seed * 19)) : 1
   for (let i = 0; i < 2; i++) {
     const side = i ? 1 : -1,
       foot = feet[i],
       b = leg + 3 * i
     pivot.set(side * (ride ? 0.116 : 0.088), 0, 0).applyMatrix4(hips)
-    const yaw = ride ? 0 : -side * 0.086
+    const yaw = ride ? 0 : -side * toeOut
+    // Let the pelvis sway over the stance foot without dragging the shoe.
+    const track = ride ? pivot.x : side * ((jog ? 0.072 : 0.088) - toeSin * foot.rollOffset)
     placeLeg(
       cast,
       b,
@@ -284,7 +309,7 @@ export function animate(
       foot.z,
       foot.pitch,
       plant ? mix(yaw, foot.yaw, plant) : yaw,
-      plant ? mix(pivot.x, foot.x, plant) : pivot.x,
+      plant ? mix(track, foot.x, plant) : track,
     )
     pivot.set(side * (slim ? 0.167 : 0.19), 0.488, 0).applyMatrix4(body)
     const a = arm + 2 * i
@@ -306,10 +331,13 @@ export function animate(
       shoulder = direction - angle(upper, lower + 0.057, reach)
       elbow = direction + angle(lower + 0.057, upper, reach)
     } else {
-      const amplitude = jog ? 0.63 : style === golf ? 0.19 : 0.255 + seed * 0.145
-      const reach = amplitude * effort * (1 + side * bias * 0.14)
-      shoulder = (jog ? -0.745 : -0.17 - 0.05 * posture) + side * swing * reach
-      elbow = shoulder + (jog ? 1.49 : 0.36 + 0.11 * posture + side * 0.075 * bias) + side * sway * 0.068
+      const amplitude = jog ? 0.55 + 0.05 * bias : style === golf ? 0.19 : 0.255 + seed * 0.145
+      const reach = amplitude * effort * (1 + side * bias * (jog ? 0.07 : 0.14))
+      // Flatten the back of the swing and let the forearm follow slightly later.
+      const drive = side * (swing + 0.08 * bias * sway) + 0.08 * twice
+      shoulder = (jog ? -0.745 : -0.17 - 0.05 * posture) + drive * reach
+      const flex = jog ? 1.49 + 0.085 * bias : 0.36 + 0.11 * posture + side * 0.075 * bias
+      elbow = shoulder + flex + side * (0.19 * swing + 0.22 * sway) * reach
     }
     const flare = side * (ride ? 0.145 : jog ? 0.134 : 0.161 + 0.026 * bias)
     const m = joint(cast, a, pivot.x, pivot.y, pivot.z, shoulder, 0, flare)
