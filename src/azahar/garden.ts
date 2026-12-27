@@ -5,6 +5,7 @@ import type { Planting } from '../trees/planting.ts'
 import type { V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
 import { island, pockets } from './basins.ts'
+import { lights } from './garden-lights.ts'
 import { angle, world } from './site.ts'
 
 // In the house frame, +X faces the street, +Z the water. Keep thin stems
@@ -81,9 +82,11 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
       )
     }
   }
-  bed(2.64, 0.16, 0, 4.58, 5, 0.61, 1.65, 'oleander')
-  bed(2.68, 6.27, -0.09, 7.91, 8, 0.57, 1.12, 'oleander')
-  bed(2.67, 15.51, -0.19, 7.32, 7, 0.72, 1.88, 'bougainvillea')
+  // The street side reads as a deep, nearly continuous green edge from
+  // above. Let the centre dip between the citrus and the cypress.
+  bed(2.64, 0.16, 0, 4.58, 5, 0.65, 2.32, 'oleander')
+  bed(2.68, 6.27, -0.09, 7.91, 8, 0.64, 2.06, 'oleander')
+  bed(2.67, 15.51, -0.19, 7.32, 7, 0.72, 2.41, 'bougainvillea')
   bed(2.4, 24.21, -1.42, 5.21, 4, 1.04, 2.52, 'oleander')
   bed(-0.34, 27.31, -7.43, 1.33, 5, 1.16, 1.9, 'oleander')
   bed(-8.17, 29.23, -10.48, 0.28, 6, 1.29, 2.78, 'bougainvillea')
@@ -93,6 +96,24 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
   bed(-41, 17.47, 0.87, -10.6, 6, 1.21, 2.08, 'oleander')
   bed(-39.87, 5.78, 0.04, -8.28, 6, 0.81, 1.81, 'oleander')
   bed(-7.41, -9.83, 5.47, 0.04, 5, 0.54, 1.37, 'oleander')
+  // The aerial shows a deep green slot open to the sky between
+  // the covered west wing and the polygonal bay on the approach.
+  plant('orange', -18.4, -1.57, 0.59, 0.79)
+  bed(-18.84, -3.32, 0.97, 2.18, 4, 0.47, 1.16, 'oleander')
+  bed(-19.18, -2.89, 0.03, 2.32, 4, 0.32, 0.88, 'oleander')
+
+  // Broken cover behind the low entry bed. Leave both gate pockets
+  // and the drive itself clear of stems and overhanging fronds.
+  plant('fan', -27.59, -10.02, 0.53, 0.71)
+  plant('orange', -30.38, -9.95, 0.69, 0.86)
+  plant('orange', -35.42, -10.19, 0.72, 0.79)
+  plant('carob', -14.8, -9.99, 0.72, 0.88)
+  plant('orange', -10.47, -9.92, 0.54, 0.74)
+  bed(-36.68, -10.04, 8.34, 0.1, 8, 0.44, 1.5, 'oleander')
+  bed(-27.21, -9.99, 5.08, 0.06, 6, 0.42, 1.62, 'bougainvillea')
+  bed(-20.47, -9.96, 9.92, 0.13, 10, 0.41, 1.86, 'oleander')
+  bed(-9.89, -9.87, 2.04, 0.01, 3, 0.39, 1.19, 'oleander')
+  bed(-39.37, -2.48, 1.07, 3.11, 5, 0.52, 1.64, 'bougainvillea')
 }
 
 // Three distinct axes share a small gravel opening. The normal fan instance
@@ -290,21 +311,30 @@ function banana(site: Site, x: number, y: number, z: number, h: number, turn: nu
   }
 }
 
-function yucca(site: Site, x: number, y: number, z: number, r: number) {
+function yucca(site: Site, x: number, y: number, z: number, r: number, young = false) {
   const rand = random(Math.round(712 * x))
-  for (let i = 0; i < 16; i++) {
+  const n = young ? 9 : 16
+  for (let i = 0; i < n; i++) {
     const a = 2.4 * i,
       c = Math.cos(a),
       s = Math.sin(a)
-    const d = (0.28 + (0.7 * i) / 16) * r,
+    const d = (0.28 + (0.7 * i) / n) * r,
       h = (1.63 - (1.29 * i) / 16 + 0.22 * rand()) * r
     const tip: V = [x + c * d, y + h, z + s * d]
     const l = 0.097 * r
     const stem: V = [x, y, z]
     const knee: V = [x + 0.35 * d * c, y + 0.63 * h + 0.11 * r, z + 0.35 * d * s]
+    const color = i % 3 ? 0x729050 : 0x91a95e
+    if (young) {
+      // A single folded diamond per short blade. The mature plants get
+      // a separate ridge running from the stem to the tip.
+      const lobe = (side: number): V => [knee[0] + s * l * side, knee[1], knee[2] - c * l * side]
+      site.fine.quad(stem, lobe(1), tip, lobe(-1), color, 1, 1, 0, 0, 0.47, 1.08)
+      continue
+    }
     for (const side of [-1, 1]) {
       const edge: V = [knee[0] + s * l * side, knee[1] - 0.056 * r, knee[2] - c * l * side]
-      site.fine.quad(stem, edge, tip, knee, i % 3 ? 0x729050 : 0x91a95e, 1, 1, 0, 0, 0.37, 1.14)
+      site.fine.quad(stem, edge, tip, knee, color, 1, 1, 0, 0, 0.37, 1.14)
     }
   }
 }
@@ -335,4 +365,12 @@ export function details(site: Site, y: number) {
     [-29.71, 26.1, 0.64],
   ])
     yucca(site, x, site.ground(x, z), z, r)
+
+  // A few clumps of sword leaves catch the low light below the crowns.
+  for (const [x, z, dx, dz] of lights) {
+    if (x > -8 || (x < -37 && z < 2) || (x < -37 && z > 24)) continue
+    const u = x + dx,
+      v = z + dz
+    yucca(site, u, site.ground(u, v), v, 0.42 + 0.14 * Math.sin(3 * u + v), true)
+  }
 }

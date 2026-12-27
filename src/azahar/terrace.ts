@@ -3,6 +3,7 @@ import { bar, frame, tri, type P, type Site } from '../heritage/site.ts'
 import { clamp, mix, random, TAU } from '../math.ts'
 import type { Batch, V } from '../world/batch.ts'
 import { deck, island, mainPool, pockets, smallPool } from './basins.ts'
+import { emitContact } from './shade.ts'
 
 // One repeating sheet, 24 courses of 12 cm boards. Stagger the butt joints,
 // split the grain around knots and leave slight bleaching at the bevels.
@@ -245,6 +246,10 @@ function setting(site: Site, x: number, y: number, z: number, angle: number) {
     const [x, v, z] = point(u, h, d)
     batch.box(x, v, z, w, height, depth, color, Math.cos(angle), Math.sin(angle), true)
   }
+  function leg(u: number, d: number, w: number, h: number, depth: number) {
+    box(site.main, u, h / 2, d, w, h, depth, ivory)
+    emitContact(site, (a, k, b) => point(u + a, k, d + b), w + 0.16, depth + 0.16, 0.34)
+  }
   function rail(u: number, h: number, d: number, v: number, k: number, e: number, w: number, color: number) {
     bar(site.fine, point(u, h, d), point(v, k, e), w, color)
   }
@@ -269,17 +274,18 @@ function setting(site: Site, x: number, y: number, z: number, angle: number) {
       depth / 2.88,
     )
   }
-  return { point, box, rail, panel, block, tabletop }
+  return { point, box, rail, panel, block, tabletop, leg }
 }
 
-function lounger(site: Site, x: number, y: number, z: number, angle: number, cloth: boolean) {
-  const { box, rail, panel, block, point } = setting(site, x, y, z, angle)
+function lounger(site: Site, x: number, y: number, z: number, angle: number, cloth: boolean, shadeDepth = 2.65) {
+  const { box, rail, panel, block, point, leg } = setting(site, x, y, z, angle)
+  emitContact(site, point, 1.28, shadeDepth, 0.39)
   const tip = cloth ? 0.63 : 0.75
   for (const u of [-0.353, 0.353]) {
     box(site.main, u, 0.25, 0, 0.043, 0.065, 1.98, ivory)
     rail(u, 0.265, -0.21, u, tip, -0.92, 0.04, ivory)
     rail(u, 0.26, -0.8, u, tip - 0.1, -0.7, 0.028, bronze)
-    for (const d of [-0.81, 0.81]) box(site.main, u, 0.115, d, 0.048, 0.23, 0.055, ivory)
+    for (const d of [-0.81, 0.81]) leg(u, d, 0.048, 0.23, 0.055)
   }
   box(site.main, 0, 0.31, 0.38, 0.674, 0.084, 1.18, linen)
   panel(0.34, 0.35, -0.21, tip + 0.02, -0.92, linen)
@@ -304,10 +310,11 @@ function lounger(site: Site, x: number, y: number, z: number, angle: number, clo
   block(-0.65, 0.65, 0.36)
 }
 
-function armchair(site: Site, x: number, y: number, z: number, angle: number) {
-  const { box, panel, rail, block, point } = setting(site, x, y, z, angle)
+function armchair(site: Site, x: number, y: number, z: number, angle: number, shadeDepth: number) {
+  const { box, panel, rail, block, point, leg } = setting(site, x, y, z, angle)
+  emitContact(site, point, 1.3, shadeDepth, 0.36)
   for (const u of [-0.421, 0.421]) {
-    for (const d of [-0.36, 0.36]) box(site.main, u, 0.298, d, 0.05, 0.596, 0.052, ivory)
+    for (const d of [-0.36, 0.36]) leg(u, d, 0.05, 0.596, 0.052)
     box(site.main, u, 0.6, 0, 0.061, 0.05, 0.85, ivory)
     rail(u, 0.295, -0.35, u, 0.846, -0.461, 0.053, ivory)
   }
@@ -341,9 +348,10 @@ function armchair(site: Site, x: number, y: number, z: number, angle: number) {
 }
 
 function sideTable(site: Site, x: number, y: number, z: number, angle: number) {
-  const { box, tabletop } = setting(site, x, y, z, angle)
+  const { box, tabletop, point, leg } = setting(site, x, y, z, angle)
+  emitContact(site, point, 0.9, 0.84, 0.26)
   for (const u of [-0.24, 0.24]) {
-    for (const d of [-0.216, 0.216]) box(site.main, u, 0.184, d, 0.037, 0.368, 0.037, ivory)
+    for (const d of [-0.216, 0.216]) leg(u, d, 0.037, 0.368, 0.037)
     box(site.fine, u, 0.185, 0, 0.04, 0.035, 0.45, ivory)
   }
   box(site.main, 0, 0.38, 0, 0.54, 0.041, 0.49, ivory)
@@ -353,11 +361,13 @@ function sideTable(site: Site, x: number, y: number, z: number, angle: number) {
 
 function canopy(site: Site, y: number) {
   const { box, point, rail } = setting(site, -26.14, y, 15.32, -0.53)
-  box(site.main, 0, 0.074, -1.94, 0.68, 0.148, 0.65, 0xe5e4df)
-  box(site.main, 0, 1.48, -1.94, 0.079, 2.8, 0.079, ivory)
-  rail(0, 2.35, -1.94, 0, 2.77, -1.33, 0.045, 0xc4c3be)
-  bar(site.main, point(0, 2.84, -1.94), point(0, 2.68, 0), 0.068, ivory)
-  const [x, , z] = point(0, 0, -1.94)
+  const base = -1.94
+  emitContact(site, (u, h, d) => point(u, h, base + d), 1.42, 1.4, 0.54)
+  box(site.main, 0, 0.074, base, 0.68, 0.148, 0.65, 0xe5e4df)
+  box(site.main, 0, 1.48, base, 0.079, 2.8, 0.079, ivory)
+  rail(0, 2.35, base, 0, 2.77, -1.33, 0.045, 0xc4c3be)
+  bar(site.main, point(0, 2.84, base), point(0, 2.68, 0), 0.068, ivory)
+  const [x, , z] = point(0, 0, base)
   site.solid(x, z, 0.36)
   // Four taut panels with dipped hems, a raised vent and underside ribs.
   const corner = (theta: number, t: number, h: number) =>
@@ -386,16 +396,18 @@ function canopy(site: Site, y: number) {
 function counter(site: Site, y: number) {
   const x = -7.39,
     z = 23.37
-  const { box, rail, tabletop } = setting(site, x, y, z, 0)
+  const { box, rail, tabletop, point, leg } = setting(site, x, y, z, 0)
+  emitContact(site, point, 1.27, 2.92, 0.19)
   box(site.main, 0, 1.02, 0, 0.73, 0.08, 2.29, 0xab6f40)
   tabletop(1.064, 0.73, 2.29)
   for (const d of [-0.97, 0.97]) {
-    for (const u of [-0.26, 0.26]) box(site.main, u, 0.494, d, 0.061, 0.988, 0.061, ivory)
+    for (const u of [-0.26, 0.26]) leg(u, d, 0.061, 0.988, 0.061)
     rail(-0.28, 0.24, d, 0.28, 0.24, d, 0.039, ivory)
   }
   site.barrier([x, z - 0.82], [x, z + 0.82], 0.38)
   for (const v of [z - 0.49, z + 0.49]) {
     const cx = x - 0.64
+    emitContact(site, (u, h, d) => [cx + u, y + h, v + d], 0.59, 0.59, 0.43)
     site.main.cylinder(cx, y + 0.702, v, 0.187, 0.187, 0.052, 12, 0xcc9051)
     site.main.cylinder(cx, y, v, 0.134, 0.134, 0.033, 10, 0xd4d3c9)
     site.main.cylinder(cx, y + 0.03, v, 0.029, 0.025, 0.68, 6, ivory, false)
@@ -421,14 +433,15 @@ function furniture(site: Site, y: number) {
   }
   sideTable(site, -26.02, y, 15.58, -0.53)
   canopy(site, y)
-  for (const d of [16.44, 18.72]) armchair(site, -8.28, y, d, Math.PI / 2)
+  // Restrict the penumbra at the narrow deck edges and the west step.
+  for (const d of [16.44, 18.72]) armchair(site, -8.28, y, d, Math.PI / 2, 1.1)
   sideTable(site, -8.28, y, 17.58, 0)
-  for (const x of [-13.82, -12.36]) armchair(site, x, y, 23.71, Math.PI)
+  for (const x of [-13.82, -12.36]) armchair(site, x, y, 23.71, Math.PI, 1.22)
   sideTable(site, -13.09, y, 23.71, 0)
-  for (const x of [-32.06, -30.53]) lounger(site, x, y, 12.24, -0.25, false)
+  for (const x of [-32.06, -30.53]) lounger(site, x, y, 12.24, -0.25, false, 2.18)
   sideTable(site, -31.29, y, 12.24, -0.25)
   counter(site, y)
-  for (const z of [22.55, 24.35]) armchair(site, -0.49, y, z, Math.PI / 2)
+  for (const z of [22.55, 24.35]) armchair(site, -0.49, y, z, Math.PI / 2, 0.98)
   sideTable(site, -0.49, y, 23.45, 0)
   for (const x of [-14.64, -13.15]) lounger(site, x, site.ground(x, 26.66), 26.66, Math.PI - 0.09, false)
   sideTable(site, -13.9, site.ground(-13.9, 26.66), 26.66, -0.09)

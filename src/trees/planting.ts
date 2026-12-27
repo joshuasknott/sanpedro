@@ -481,6 +481,22 @@ export function plantings(streets: Streets) {
   // structures, leaving the central water jets and church approach open.
   for (const [x, z] of squareTrees) plant(x, z, 'orange', 0.94, true)
   gardens(streets, sites, plants, plant)
+  // IGN PNOA MA, July 2025 (scne.es, CC BY 4.0), Catastro parcel edges.
+  // Two merged crowns opposite the entrance and a lower pair set back
+  // from the next drive. Fill gaps after the automatic pass to keep its seeds.
+  for (const [kind, x, z, width, height, yaw, tone] of [
+    ['carob', -1418.5, 953.7, 1.13, 1.05, 0.43, 0.23],
+    ['carob', -1414.8, 957.7, 1.06, 0.91, 2.28, 0.4],
+    ['hedge', -1402.4, 999.9, 0.92, 2.35, 1.38, 0.37],
+    ['hedge', -1401.1, 1001.7, 0.98, 2.87, 2.19, 0.62],
+  ] as const) {
+    const radius = spacing[kind] * width
+    const trunk = trunks[kind] * width
+    if (!sites.free(x, z, radius, !trunk, false, trunk ? 0 : 1.4 * width)) continue
+    plants.push({ kind, x, z, width, height, yaw, tone })
+    if (trunk) solids.push({ x, z, r: trunk })
+    reserve(x, z, radius, trunk * 1.45)
+  }
   // The detailed garden replaces the automatic canopy pass. Cull after
   // placement to retain the exact same spacing and seeds on adjoining lots.
   for (const entries of [plants, solids]) {

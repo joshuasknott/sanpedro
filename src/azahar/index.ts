@@ -5,12 +5,15 @@ import type { District } from '../view/scene.ts'
 import { masonryMaterial } from '../villas/material.ts'
 import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial } from '../world/batch.ts'
+import { trimVilla } from './cull.ts'
 import { drive } from './drive.ts'
-import { frontage } from './frontage.ts'
+import { frontage, gateMaterial } from './frontage.ts'
 import { details } from './garden.ts'
-import { glazing, wash } from './glazing.ts'
+import { gardenBounce, groundLights, lightFoliage } from './garden-lights.ts'
+import { glazing, illuminate } from './glazing.ts'
 import { house } from './house.ts'
 import { seating } from './seating.ts'
+import { wash } from './shade.ts'
 import { angle, east, level, south } from './site.ts'
 import { teakMaterial, terrace } from './terrace.ts'
 import type { GardenVisit } from './visit.ts'
@@ -31,6 +34,7 @@ export function createAzahar(
   terrace(site, y, blue)
   seating(site, y)
   details(site, y)
+  groundLights(site)
   const doors = frontage(site, visit)
 
   const { root, near } = site
@@ -48,6 +52,9 @@ export function createAzahar(
     shininess: 22,
     side: THREE.DoubleSide,
   })
+  illuminate(paving, night)
+  const timber = teakMaterial()
+  illuminate(timber, night, true)
   const balustrade = new THREE.MeshPhongMaterial({
     vertexColors: true,
     transparent: true,
@@ -58,16 +65,18 @@ export function createAzahar(
     depthWrite: false,
     forceSinglePass: true,
   })
-  const sliders = doors.map((batch) => batch.addTo(root, paint, true)!)
-  site.lime.addTo(root, masonryMaterial(textures.tile, textures.plaster), true)
-  site.main.addTo(root, paint, true)
+  const bronze = gateMaterial(night, rain, visit)
+  const sliders = doors.map((batch) => batch.addTo(root, bronze, true)!)
+  trimVilla(site.lime.addTo(root, masonryMaterial(textures.tile, textures.plaster), true))
+  trimVilla(gardenBounce(site.main.addTo(root, paint, true)!, y))
   site.panels.addTo(root, glazing(lighting), true)
-  site.fine.addTo(near, paint)
-  site.stone.addTo(root, teakMaterial())
-  stone.addTo(root, paving)
+  trimVilla(gardenBounce(site.fine.addTo(near, paint)!, y))
+  lightFoliage(paint, night)
+  site.stone.addTo(root, timber)
+  trimVilla(stone.addTo(root, paving))
   glass.addTo(near, balustrade)
   blue.addTo(root, water)
-  const illum = site.veil.addTo(near, lamps, false, false)!
+  site.veil.addTo(near, lamps, false, false)
   root.visible = false
   return {
     root,
@@ -80,8 +89,7 @@ export function createAzahar(
       if (!root.visible) return
       near.visible = d2 < (detail + site.radius) ** 2
       rain.value = wet ? 1 : 0
-      illum.visible = evening
-      lamps.opacity = 0.55 + night.value * 0.71
+      lamps.opacity = evening ? 0.55 + night.value * 0.71 : 0
       water.map!.offset.set(time * 0.011, time * -0.009)
       water.normalMap!.offset.set(-time * 0.019, time * 0.007)
       paving.specular.setHex(wet ? 0x777a7d : 0x292927)

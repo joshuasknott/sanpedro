@@ -1,3 +1,5 @@
+import * as THREE from 'three'
+import { level } from './site.ts'
 import { bar, frame, tri, type Frame, type Site, type P } from '../heritage/site.ts'
 import { random, TAU } from '../math.ts'
 import { Batch, type V } from '../world/batch.ts'
@@ -21,6 +23,83 @@ function pier(site: Site, x: number, z: number, base: number, h: number, w = 0.3
   ]
   for (let i = 0; i < 4; i++) tri(site.main, corners[i], corners[(i + 1) % 4], [x, top + w * 0.47, z], 0xe7e2d4)
   site.solid(x, z, w * 0.55)
+}
+
+// Powder-coated panels retain their brush pattern while the pool of light
+// under each lintel stays on the street as the leaf slides sideways.
+export function gateMaterial(night: THREE.IUniform<number>, rain: THREE.IUniform<number>, visit: GardenVisit) {
+  const gate = new THREE.MeshPhongMaterial({
+    side: THREE.DoubleSide,
+    vertexColors: true,
+    shininess: 48,
+    specular: 0x52483c,
+  })
+  gate.name = 'Azahar · bronce satinado'
+  gate.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      dusk: night,
+      shower: rain,
+      travel: {
+        get value() {
+          return visit.east.offset
+        },
+      },
+    })
+    shader.vertexShader =
+      'varying vec3 surfacePoint;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+      surfacePoint = vec3(position.x, position.y + modelMatrix[3].y - ${level.toFixed(3)},position.z);`,
+      )
+    shader.fragmentShader =
+      `
+    varying vec3 surfacePoint;
+    uniform float dusk, shower, travel;
+    float patina(vec2 u){
+      vec3 p=fract(vec3(u.xyx)*vec3(.1031,.11369,.13787));
+      p+=dot(p,p.yzx+19.19);
+      return fract((p.x+p.y)*p.z);
+    }
+    ` +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `
+      #include <color_fragment>
+      vec2 s=surfacePoint.zy+vec2(9.16,0.);
+      float aa=fwidth(s.y);
+      float brushed=(patina(floor(s*vec2(5.,312.)))-.5)*(1.-smoothstep(.001,.008,aa));
+      float grain=(patina(floor(s*vec2(7.,92.)))-.5)*(1.-smoothstep(.003,.021,aa));
+      float drip=sin(s.x*38.+.33*sin(s.y*2.6))*sin(s.x*57.56-s.y*1.46);
+      float grit=(1.-smoothstep(.045,.37,s.y+.038*drip))*(1.-shower*.63);
+      diffuseColor.rgb *= 1.+brushed*.163+grain*.089+drip*.019;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.237,.164,.1),grit*.24);
+      `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+      bool street = surfacePoint.x > -5.;
+      float under=street ? s.x+travel : s.x;
+      float fall=clamp(2.53-s.y,0.,3.);
+      float edge=min(under,6.64-under);
+      float occlusion=smoothstep(.0,.19,edge)*smoothstep(.0,.33,fall);
+      float grazing=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);
+      float lobe=1./(1.+pow(abs(s.y-1.32)*.97,2.));
+      outgoingLight*=.65+.35*occlusion;
+      outgoingLight+=vec3(.043,.055,.062)*(.34+.61*lobe+grazing)*(1.-dusk)*(.73+.34*shower);
+      if (street) {
+        float along = min(abs(under-1.34),min(abs(under-3.34),abs(under-5.34)));
+        float k=along/(.135+.52*fall);
+        float wash = (.085+exp(-1.8*k*k)*smoothstep(.00,.22,fall))/(1.+fall*fall*1.34);
+        outgoingLight+=vec3(1.,.64,.28)*diffuseColor.rgb*wash*2.65*smoothstep(.03,.53,dusk)*smoothstep(0.,.38,edge);
+      }
+      #include <opaque_fragment>
+      `,
+        )
+  }
+  return gate
 }
 
 function fanIron(site: Site, p: Frame, lo: number, hi: number, y: number) {
@@ -85,28 +164,44 @@ function wall(site: Site, start: P, end: P, kind: 'east' | 'west' | 'side') {
 }
 
 function trailing(site: Site, p: Frame, span: number, y: number, face: number) {
-  const r = random(13379)
-  const foliage = [0x3f622f, 0x78943c, 0x698232, 0x577232, 0x334b25]
-  for (let i = 0; i < 9; i++) {
-    const u = (span * (i + 0.36 + r() * 0.3)) / 9
-    const height = 0.43 + r() * 0.46
-    for (let j = 0; j < 5; j++) {
-      let last = p(u, y + 0.071, face - 0.08)
-      const length = height * (0.55 + r() * 0.53)
-      const drift = 0.3 * r() - 0.15
-      for (let k = 0; k <= 9; k++) {
-        const t = k / 9,
-          angle = r() * TAU
-        const w = (0.045 + r() * 0.031) * (1.06 - 0.58 * t)
-        const d = face + 0.066 * Math.sin(t * 3.14) + 0.06 * r()
-        const lx = u + drift * t + 0.085 * (r() - 0.5),
-          h = y + 0.065 - t * length
-        const pt = p(lx, h, d)
-        bar(site.fine, last, pt, 0.009, 0x51472b)
+  const r = random(face > 1 ? 1405 : 13379)
+  const foliage = [0x344e28, 0x607835, 0x697f39, 0x405c25, 0x263c22, 0x698739]
+  // Several vines share each planting pocket. Keep the layer on the
+  // coping dense and let the individual leaders thin out as they drop.
+  for (let i = 0; i < 10; i++) {
+    const root = (span * (i + 0.28 + r() * 0.46)) / 10
+    const height = 0.24 + r() * 0.47 + (i === 2 || i === 7 ? 0.15 : 0)
+    const cluster = 0.15 + r() * 0.17
+    const count = 4 + Math.floor(r() * 4)
+    for (let j = 0; j < count; j++) {
+      const u = root + (j / count - 0.5) * cluster
+      const length = height * (0.35 + 0.67 * r())
+      const tucks = 6 + Math.floor(length * 10)
+      const phase = TAU * r()
+      const drift = 0.39 * (r() - 0.5)
+      let last = p(u, y + 0.077, face - 0.115)
+      let right = p(u + 0.009, y + 0.077, face - 0.115)
+      for (let k = 0; k <= tucks; k++) {
+        const t = k / tucks
+        const h = y + 0.104 - t * length + 0.038 * Math.sin(phase + t * 5)
+        const x = u + drift * t + 0.038 * Math.sin(phase + t * 7.9)
+        const depth = face + 0.117 * Math.sin(t * 2.62 + 0.19) + 0.05 * r()
+        const start = p(x, h, depth)
+        const end = p(x + 0.005, h, depth + 0.004)
+        site.fine.quad(last, right, end, start, 0x525335)
+        right = end
+        last = start
+        const a = phase + 2.4 * k + r() * 0.38
+        const w = (0.043 + 0.034 * r()) * (1.1 - 0.5 * t)
+        const dir = Math.cos(a) * w * 1.48,
+          raised = k < 3 ? 0.049 : 0.0
+        const tip = p(x + dir, h - w * 1.34 + raised, depth + 0.08 + 0.046 * Math.sin(a))
+        const mid = p(x + dir * 0.49, h - w * 0.7 + raised * 0.65, depth + 0.091)
+        const left = p(x + 0.51 * dir - w, h - 0.32 * w + raised, depth + 0.058)
+        const side = p(x + 0.47 * dir + w, h - 0.54 * w + raised, depth + 0.065)
         const c = foliage[Math.floor(r() * foliage.length)]
-        const leaf = p(lx + Math.cos(angle) * 1.27 * w, h - w * 1.44, d + 0.067)
-        site.main.quad(pt, p(lx - w, h - 0.44 * w, d + 0.02), leaf, p(lx + w, h - 0.59 * w, d + 0.044), c)
-        last = pt
+        site.main.quad(start, left, tip, mid, c, 1, 1, 0, 0, 0.79, 1)
+        site.main.quad(start, mid, tip, side, c, 1, 1, 0, 0, 0.94, 0.73)
       }
     }
   }

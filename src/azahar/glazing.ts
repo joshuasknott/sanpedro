@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { level } from './site.ts'
 import { coat, type Lighting } from './reflections.ts'
 
 // The reveal, fine linen, decorative panels and diffused back wall sit
@@ -31,46 +32,98 @@ export function glazing(lighting: Lighting) {
     vec2 pane=azUV-vec2(tag*2.,0.);
     float edge = min(min(pane.x,1.-pane.x),min(pane.y,1.-pane.y));
     float ambient = smoothstep(.03,.53,dusk);
-    bool entrance = kind>2.5;
+    bool high = azPoint.y>3.54;
+    bool clerestory=high && abs(azNormal.x)>.72 && abs(azNormal.x)<.81 && azPoint.z<0.;
+    bool entrance = kind>2.5 || clerestory;
     bool frosted = kind>1.5 && !entrance;
     bool garden = azPoint.z>6. && azNormal.z>-.3;
     vec3 street=surroundings(reflect(ray,azNormal),garden);
-    vec2 linen=pane+slope*vec2(.046,.068);
-    float drape = entrance ? .003 : (frosted ? .69 : (kind<.5?.055:.139)+seed2*.097);
-    float opening = min(linen.x,1.-linen.x+.022+(flip-.5)*.087);
-    float voile = 1. - smoothstep(drape-.009,drape+.009,opening);
-    float wave = linen.x*142. + sin(linen.x*31.+seed)*.81+linen.y*.44;
-    float pleat = 1.+(.21*cos(wave)+.065*sin(wave*2.+.3)+.066*cos(.57*wave))
+    vec2 linen=pane+slope*vec2(.039,.064);
+    float draw = high && seed==1. ? .45 : seed==6.? .32 : (kind<.5?.047:.115)+seed2*.118;
+    float drape = entrance ? .002 : (frosted ? .82 : draw);
+    float opening=min(linen.x,(1.-linen.x)*(.77+.54*seed2)+.02+(flip-.5)*.09);
+    float voile=1.-smoothstep(drape-.008,drape+.008,opening);
+    float wave=linen.x*(121.+seed2*63.)+sin(linen.x*32.+seed)*.81+linen.y*.44;
+    float pleat=1.+(.187*cos(wave)+.061*sin(wave*2.+.3)+.068*cos(.57*wave))
                   *(1.-smoothstep(.5,4.,fwidth(wave)));
     vec2 back=pane+slope*vec2(.36,.53);
     vec2 nearPane=pane+slope*vec2(.15,.23);
     if(flip>.5) {back.x=1.-back.x; nearPane.x=1.-nearPane.x;}
-    vec2 reeded=vec2(.18+.055*seed2,.5);
-    float wall=panel(back-.5,vec2(.5),0.);
-    float floorLevel=1.-smoothstep(.14,.29,back.y);
-    float radius=length((back-vec2(.7,.84))*vec2(1.,.73));
-    float pool=.048/(.018+radius*radius);
-    float slots=.89+.11*cos(260.*back.x)*(1.-smoothstep(.5,3.,fwidth(back.x)*260.));
-    float timber=panel(back-reeded,vec2(.115,.35),.003);
-    float frieze=panel(back-vec2(.61,.59),vec2(.169,.117),.004);
-    float spot=panel(back-vec2(.66,.61),vec2(.049),.048);
-    vec3 decor=mix(vec3(.59,.54,.468),vec3(.29,.235,.165),floorLevel);
-    decor=mix(decor,vec3(.195,.107,.058)*slots,timber);
-    decor=mix(decor,vec3(.16,.28,.27)+vec3(.32,.16,.04)*spot,frieze*(1.-step(.77,seed2)));
-    vec3 inner=mix(vec3(.219,.182,.143)*(.88-.45*floorLevel),decor,wall);
-    float cushion=panel(nearPane-vec2(.41,.20),vec2(.29,.09),.02);
-    float join=panel(nearPane-vec2(.415,.205),vec2(.008,.082),.005);
-    inner=mix(inner,vec3(.37,.345,.31)*(.67+nearPane.y-.14*join),cushion*(entrance?0.:1.));
-    float lit=entrance?1.:(frosted?.12:(.31+.68*seed2));
-    float lamp=panel(nearPane-vec2(.817,.575),vec2(.061,.054),.009);
-    float stem=panel(nearPane-vec2(.817,.323),vec2(.003,.20),.002);
-    inner=mix(inner,vec3(.12,.082,.044),stem);
-    vec3 illumination = mix(vec3(.23,.26,.27),vec3(1.76,1.025,.42)*lit*(.49+pool*.87),ambient);
+    float floorLevel=1.-smoothstep(.12,.26,back.y);
+    float lighting = .33+.59*fract(.13+seed*.67);
+    // Vary the intensity between bays. The porch has one light well
+    // behind the transom and door, independent of the side curtains.
+    float lit=entrance?1.04:frosted?.095+seed2*.09:lighting;
+    if(!entrance && !frosted) {
+      if(high) lit*=.22+.84*smoothstep(.17,.52,seed2);
+      if(seed==4.||seed==1.) lit*=.31;
+      if(azPoint.z<.1 && abs(azNormal.z)>.94 && !high) lit=.83;
+    }
+    float src=entrance?.52:.23+.54*seed2;
+    vec2 r=(back-vec2(src,.86))*vec2(1.,.83);
+    float pool=.051/(.032+dot(r,r));
+    float slots=.88+.12*cos(256.*back.x)*(1.-smoothstep(.5,3.,fwidth(back.x)*256.));
+    vec3 timber = vec3(.237,.147,.088)*slots;
+    vec3 decor = mix(vec3(.57,.547,.49),vec3(.27,.207,.147),floorLevel);
+    float shade=panel(back-.5,vec2(.498),.002);
+    float lamp=0.;
+    if(entrance) {
+      float rib = smoothstep(.24,.27,abs(back.x-.5));
+      decor=mix(decor,timber*1.21,rib*.74);
+      float well=panel(back-vec2(.5,.586),vec2(.175,.323),.003);
+      decor=mix(decor,vec3(.68,.62,.52)*(.79+.23*back.y),well);
+      // The narrow higher pane shows the bounced light from the entry.
+      if (clerestory) {
+        decor=mix(vec3(.66,.535,.42),vec3(.94,.88,.69),.6*pool);
+        float drop=panel(nearPane-vec2(.5,.76),vec2(.004,.265),.0);
+        float ring=length((nearPane-vec2(.5,.48))*vec2(.79,1.36));
+        lamp=1.-smoothstep(.009,.018,abs(ring-.068));
+        decor*=1.-drop*.54;
+      }
+    } else if (seed<2.5) {
+      // Deep limewash reveals and a recessed sideboard with paired niches.
+      float plinth=panel(back-vec2(.49,.286),vec2(.373,.091),.006);
+      vec2 recess=vec2(.3+step(.5,back.x)*.39,.57);
+      float niche=panel(back-recess,vec2(.15,.156),.039);
+      decor*=1.-.35*niche;
+      decor=mix(decor,timber,plinth);
+      lamp=niche*.28*smoothstep(.48,.734,back.y);
+    } else if (seed<5.5) {
+      // Linen, a thin framed diptych and a shaded occasional lamp.
+      vec2 q=back-vec2(.336+step(.45,back.x)*.223,.605);
+      float frame=panel(q,vec2(.102,.151),.003);
+      float art=panel(q,vec2(.095,.142),0.);
+      vec3 ink=mix(vec3(.135,.192,.17),vec3(.48,.335,.213),seed2);
+      float mark=smoothstep(.015,.022,q.y+.056*sin(q.x*16.+seed));
+      decor=mix(decor,vec3(.22,.151,.097),frame);
+      decor=mix(decor,mix(ink,vec3(.599,.51,.382),mark),art);
+      vec2 stand=nearPane-vec2(.783,.537);
+      lamp=panel(stand,vec2(.063-stand.y*.23,.057),.009);
+      decor*=1.-.69*panel(stand+vec2(0.,.206),vec2(.003,.15),.002);
+    } else {
+      float divider=panel(back-vec2(.19,.535),vec2(.151,.371),.002);
+      decor=mix(decor,timber,divider);
+      float bands=panel(back-vec2(.63,.488),vec2(.221,.248),.005);
+      float shelves=1.-smoothstep(.015,.05,abs(fract((back.y+.11)*6.)-.5));
+      decor*=1.-(.24+.28*shelves)*bands;
+      lamp=bands*.13*smoothstep(.36,.58,back.y);
+    }
+    vec3 inner=mix(vec3(.25,.216,.18)*(.74-.35*floorLevel),decor,shade);
+    if(!entrance && !frosted && seed!=5. && seed!=2.) {
+      vec2 edgeOfSeat=nearPane-vec2(.32+seed2*.21,.148);
+      float cushion=panel(edgeOfSeat,vec2(.306,.083+seed2*.03),.033);
+      float crease=smoothstep(.006,.012,abs(edgeOfSeat.x));
+      inner=mix(inner,vec3(.398,.385,.357)*(.64+nearPane.y+.145*crease),cushion);
+    }
+    vec3 lightColour = mix(vec3(1.74,.93,.41),vec3(1.56,1.181,.724),seed2);
+    if(entrance) lightColour=vec3(1.95,1.20,.605);
+    float spill = .47+.78*pool;
+    vec3 illumination=mix(vec3(.221,.25,.279),lightColour*lit*spill+vec3(.01,.016,.034),ambient);
     inner *= illumination;
-    inner += vec3(1.64,1.06,.56)*lamp*(ambient*lit+.08);
-    vec3 gauze=mix(vec3(.21,.242,.25),vec3(.71,.466,.214)*(.28+lit),ambient);
+    inner += lightColour*lamp*(ambient*lit+.047);
+    vec3 gauze=mix(vec3(.207,.232,.247),lightColour*vec3(.368,.406,.46)*(.048+lit),ambient);
     gauze *= pleat*(.66+.23*smoothstep(.04,.85,linen.y)+.08*cos(linen.x*21.));
-    inner = mix(inner,gauze,voile*(frosted?1.:.94));
+    inner=mix(inner,gauze,voile*(frosted?1.:.95));
     float glint = pow(1.-cosine, 3.5);
     float reflectivity = mix(.32,.19,ambient)+.63*glint+shower*.046;
     outgoingLight=mix(inner,street*vec3(.88,1.,1.02),min(.9,reflectivity))*(.71+.29*smoothstep(0.,.031,edge));
@@ -78,41 +131,72 @@ export function glazing(lighting: Lighting) {
   )
 }
 
-// The tiny up/down wall lights have a bounded pool of illumination. An
-// additive decal avoids dozens of dynamic point lights on the town scene.
-export function wash() {
-  const material = new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    forceSinglePass: true,
-  })
-  material.name = 'Azahar · luz rasante'
+// Low spill falls on the actual paving, planks and sloping soffits. Evaluate
+// in house space, so rain and shadows move across a stationary pool of light.
+export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUniform<number>, timber = false) {
+  material.customProgramCacheKey = () => (timber ? 'az-timber' : 'az-drive')
   material.onBeforeCompile = (s) => {
+    s.uniforms.dusk = night
     s.vertexShader =
-      'varying vec2 offsetUV;\n' +
+      'varying vec3 forecourt;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
-        `
-      #include <begin_vertex>
-      offsetUV = uv*2.-1.;
-    `,
+        `#include <begin_vertex>
+      forecourt = vec3(position.x,position.y + modelMatrix[3].y - ${level.toFixed(3)},position.z);`,
       )
     s.fragmentShader =
-      'varying vec2 offsetUV;\n' +
+      'uniform float dusk; varying vec3 forecourt;\n' +
       s.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-      vec2 d=abs(offsetUV);
-      float beam=1.-smoothstep(.019+.45*d.y,.16+.89*d.y,d.x);
-      float hot=exp(-23.*length(d*vec2(.61,1.)));
-      float light=beam*exp(-3.8*d.y)+hot*1.9 +.21*exp(-6.*length(d));
-      diffuseColor.a*= light*(1.-smoothstep(.69,1.,max(d.x,d.y)));
-      #include <opaque_fragment>
-    `,
+        vec2 approach=forecourt.xz-vec2(-10.29,-1.47);
+        vec2 local=vec2(dot(approach,vec2(-.64172,-.76694)),dot(approach,vec2(.76694,-.64172)));
+        float lit=smoothstep(.03,.64,dusk);
+        vec3 warm=vec3(1.,.59,.245);
+        ${
+          timber
+            ? `
+        if (forecourt.z<0.) {
+          float side=abs(local.x);
+          float canopy=smoothstep(2.,3.,forecourt.y);
+          vec2 v=vec2(local.x*.62,(local.y-1.29)*.53);
+          float glow=.35+1.55/(1.+dot(v,v));
+          float led=1.-smoothstep(0.,.27,abs(side-.91));
+          vec3 planks=diffuseColor.rgb;
+          outgoingLight+=warm*(planks*vec3(1.,1.28,1.6)+vec3(.038,.023,.012))*
+              (glow*(.072+.41*lit+canopy*.40*lit)+lit*led*.32);
+          outgoingLight+=planks*vec3(.26,.3,.34)*canopy;
+        } else if(forecourt.y>3.3) {
+          // Teak over the high, open-sided dining porch.
+          outgoingLight+=diffuseColor.rgb*vec3(.28,.24,.17)*(.42+lit);
+        }
+        `
+            : `
+        vec2 v=vec2(local.x*.5,(local.y-3.65)*.56);
+        vec2 door=forecourt.xz-vec2(3.2,-5.84);
+        vec2 lamps=vec2(door.x*.86,(abs(door.y)-2.)*.81);
+        float spill=.41/(1.+dot(v,v))+.32/(1.+dot(lamps,lamps));
+        float shade=smoothstep(.01,.45,abs(door.x));
+        // The original grey setts give way to a pale apron at Calle 16.
+        // A cross-band of larger slabs meets the runner at the gate.
+        float apron=smoothstep(3.30,3.54,forecourt.x);
+        float sill=abs(forecourt.x-3.88);
+        float aa=clamp(fwidth(sill),.001,.055);
+        float strip=1.-smoothstep(.156-aa,.156+aa,sill);
+        float joint=abs(fract((door.y+.07)/.84)-.5)*.84;
+        float seam=1.-smoothstep(.005,.014+aa,min(abs(sill-.155),mix(1.,joint,strip)));
+        float dry=1.-.085*smoothstep(27.,65.,shininess);
+        vec3 chalk=vec3(1.,.94,.83);
+        vec3 limestone=diffuseColor.rgb*vec3(1.68,1.56,1.37)+.155*chalk;
+        vec3 band=diffuseColor.rgb*.44+chalk*.51;
+        outgoingLight+=(mix(limestone,band,strip)*dry*(1.-.48*seam)-diffuseColor.rgb)*
+          (reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(vec3(.022),diffuseColor.rgb)*apron;
+        outgoingLight*=.88+.12*shade;
+        outgoingLight+=(diffuseColor.rgb*1.35+vec3(.013))*warm*lit*spill;
+        `
+        }
+        #include <opaque_fragment>
+      `,
       )
   }
-  return material
 }

@@ -100,7 +100,12 @@ function gable(
   const ridge = y + slope * half
   for (const side of [-1, 1]) {
     function edge(u: number, h: number, d: number) {
-      return p(side * u, h, d)
+      // The loggia runs into a V in the upper outline. Tuck each rear
+      // course into that return instead of stopping at a straight lintel.
+      const run = side < 0 ? 2.26 : 2.34
+      const back = side < 0 ? 1.98 : 2.16
+      const extra = bearing === 0 ? Math.max(0, 1.87 - (back * u) / run) : 0
+      return p(side * u, h, d * (1 + extra / depth))
     }
     for (let i = 0; i < n; i++) {
       const u = half - step * i,

@@ -93,9 +93,9 @@ export function coat<T extends THREE.Material>(
 
 export function poolWater(lighting: Lighting) {
   const m = waterMaterial()
-  m.normalScale.set(0.33, 0.3)
+  m.normalScale.set(0.139, 0.126)
   m.specular.setHex(0xd5f4fa)
-  m.shininess = 135
+  m.shininess = 178
   return coat(
     m,
     lighting,
@@ -107,14 +107,20 @@ export function poolWater(lighting: Lighting) {
                   dot(worldN.xz,vec2(${-sin},${cos})));
     vec3 sight = normalize(azRay);
     bool swim = azPoint.z>9.;
+    // Short cross-waves split up the longer repeating swell. The sheltered
+    // door pools stay calmer than the open water between the palms.
+    vec2 ring = vNormalMapUv * mat2(1.83,-1.22,1.22,1.83) - 1.87*vMapUv.yx;
+    vec2 chisel = texture2D(normalMap,ring+n.zx*.22).xy-.5;
+    n.xz = (n.xz + chisel*.197)*(swim?1.:.52);
+    n = normalize(n);
     float graze = 1.-clamp(abs(dot(n,sight)),0.,1.);
     vec3 reflection = surroundings(reflect(sight,n), swim);
-    float fresnel = .095 + .69*pow(graze,4.2);
-    vec3 water = outgoingLight*vec3(.61,.8,.73);
-    vec2 drift = vMapUv*1.87 + n.xz*.045 - vNormalMapUv*1.92;
+    float fresnel = (swim?.071:.15) + .715*pow(graze,4.6);
+    vec3 water = outgoingLight*vec3(.59,.86,.78);
+    vec2 drift = mat2(.57,-.95,.95,.57)*vMapUv + n.xz*.184 - vNormalMapUv*.72;
     float caustic = texture2D(map,drift).r;
     float crest = smoothstep(.79,1.,caustic);
-    water *= .72 + .35*caustic + .49*crest;
+    water *= .73 + .326*caustic + .412*crest;
     vec2 p = azPoint.xz;
     vec2 offset = p - vec2(-11.72,18.35);
     float island = length(offset)-1.13;
@@ -126,9 +132,18 @@ export function poolWater(lighting: Lighting) {
     vec2 d1 = p-vec2(-10.,15.2), d2 = p-vec2(-25.8,25.);
     float illumination = .46 + 2.4/(1.+dot(d1,d1)*.41) + 3.1/(1.+dot(d2,d2)*.44);
     if (p.x>-7.) illumination=.71+1.2/(1.+dot(p-vec2(-3.4,22.),p-vec2(-3.4,22.)));
-    vec3 glow = swim ? vec3(.006,.21,.41)*illumination : vec3(.007,.03,.037);
+    vec3 glow = swim ? vec3(.008,.246,.47)*illumination : vec3(.034,.041,.038);
     water += glow*lit*(.47+.6*caustic+.41*crest);
     water *= 1.-scatter*.46;
+    if(!swim) {
+      vec2 q=p-vec2(-10.29,-1.47);
+      float u=abs(dot(q,vec2(-.64172,-.76694)));
+      float d=dot(q,vec2(.76694,-.64172));
+      float strip=exp(-3.*abs(u-1.02))*(1.-smoothstep(3.51,4.46,d));
+      float rim=1.-smoothstep(.02,.45,abs(u-1.7));
+      water+=vec3(.335,.174,.052)*lit*strip;
+      reflection+=vec3(.72,.29,.055)*lit*rim*exp(-abs(d-1.14+n.x*.44));
+    }
     outgoingLight = mix(water,reflection*1.1,fresnel);
   `,
   )

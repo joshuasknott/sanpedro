@@ -1,6 +1,7 @@
 import { bar, frame, type Frame, type Site } from '../heritage/site.ts'
 import { TAU } from '../math.ts'
 import type { V } from '../world/batch.ts'
+import { emitBulb, emitContact, emitSpill } from './shade.ts'
 
 const ivory = 0xf6f2e9,
   canvas = 0xe2dfd5,
@@ -12,8 +13,9 @@ function place(x: number, y: number, z: number, angle = 0): Frame {
   return (u, h, d) => at(u, y + h, d)
 }
 
-// Darken the foot of each post against the stone without adding floor decals.
+// The post darkens towards its foot, over a small patch of contact shade.
 function leg(site: Site, p: Frame, u: number, d: number, h: number, w: number, color = ivory, rake = 0) {
+  emitContact(site, (x, h, z) => p(u + x, h, d + z), w + 0.13, w + 0.13, 0.32)
   const r = w / 2
   const ring = (k: number, z: number) => [
     p(u - r, k, z + r),
@@ -32,6 +34,7 @@ function leg(site: Site, p: Frame, u: number, d: number, h: number, w: number, c
 // Warm grain in the inset, with a slightly darker solid edge.
 function table(site: Site, x: number, y: number, z: number, w: number, d: number, h: number) {
   const p = place(x, y, z)
+  emitContact(site, p, w + 0.58, d + 0.5, h > 0.6 ? 0.22 : 0.31)
   site.main.box(x, y + h - 0.035, z, w, 0.06, d, teak, 1, 0, true)
   const u = w / 2 - 0.015,
     v = d / 2 - 0.015
@@ -44,12 +47,59 @@ function table(site: Site, x: number, y: number, z: number, w: number, d: number
   }
 }
 
+// Two coffees left at the garden end. Only this end of the long table
+// is laid, with one length of striped linen folded over the near edge.
+function coffee(site: Site, y: number) {
+  const m = site.fine
+  const x = -19.1
+  const bands = [-0.228, -0.204, -0.19, -0.172, -0.165, 0.165, 0.172, 0.19, 0.204, 0.228]
+  function hem(u: number): V[] {
+    const curl = Math.sin(33 * u)
+    return [
+      [x + u - 0.021, y + 0.008, 10.99],
+      [x + u, y + 0.008, 11.96],
+      [x + u, y - 0.012, 11.986],
+      [x + u + 0.012, y - 0.143 + 0.044 * u, 11.992 + 0.016 * curl],
+    ]
+  }
+  for (let i = 1; i < bands.length; i++) {
+    const left = hem(bands[i - 1]),
+      right = hem(bands[i])
+    const dye = i % 2 ? 0xe9dcc3 : 0x448387
+    for (let j = 0; j < left.length - 1; j++) {
+      m.quad(left[j + 1], right[j + 1], right[j], left[j], dye, 1, 1, 0, 0, j === 2 ? 0.61 : 1, 1)
+    }
+  }
+  for (const [u, z, angle] of [
+    [x - 0.062, 11.757, 2.79],
+    [x + 0.042, 11.223, 0.47],
+  ]) {
+    const h = y + 0.008
+    m.cylinder(u, h, z, 0.058, 0.091, 0.016, 12, 0xd8c4a4)
+    m.cylinder(u, h + 0.016, z, 0.033, 0.051, 0.078, 10, ivory, false)
+    m.cylinder(u, h + 0.094, z, 0.051, 0.046, 0.003, 10, 0xfbf1d6, false)
+    m.cylinder(u, h + 0.079, z, 0.043, 0.046, 0.018, 10, 0xbaa182, false)
+    m.cylinder(u, h + 0.077, z, 0.043, 0.043, 0.002, 10, 0x60361d)
+    const p = place(u, h, z, angle)
+    bar(m, p(0.046, 0.083, 0), p(0.077, 0.079, 0), 0.012, ivory)
+    bar(m, p(0.077, 0.079, 0), p(0.074, 0.048, 0), 0.012, ivory)
+    bar(m, p(0.074, 0.048, 0), p(0.038, 0.043, 0), 0.012, ivory)
+  }
+}
+
 function dining(site: Site, y: number) {
   table(site, -18, y, 11.45, 3.16, 1.04, 0.76)
   for (const side of [-1, 1]) {
     const row = 11.45 + side * 0.81
     for (const u of [-1.14, -0.38, 0.38, 1.14]) {
-      const p = place(-18 + u, y, row + 0.04 * Math.sin(u * 4), (side > 0 ? Math.PI : 0) + u * 0.042)
+      const pulledBack = side > 0 && u === -1.14
+      const p = place(
+        -18 + u,
+        y,
+        row + (pulledBack ? 0.115 : 0.04 * Math.sin(u * 4)),
+        (side > 0 ? Math.PI : 0) + (pulledBack ? -0.23 : u * 0.042),
+      )
+      emitContact(site, p, 0.91, 0.84, 0.24)
       for (const i of [-0.246, 0.246]) {
         leg(site, p, i, 0.22, 0.436, 0.027, ivory, -0.03)
         leg(site, p, i, -0.24, 0.43, 0.027, ivory, 0.03)
@@ -57,18 +107,13 @@ function dining(site: Site, y: number) {
       }
       bar(site.main, p(-0.26, 0.89, -0.29), p(0.26, 0.89, -0.29), 0.029, ivory)
       site.main.quad(
-        p(-0.25, 0.45, 0.23),
-        p(0.25, 0.45, 0.23),
-        p(0.25, 0.45, -0.22),
-        p(-0.25, 0.45, -0.22),
-        canvas,
-        1,
-        1,
-        0,
-        0,
-        1,
-        0.67,
+        p(-0.25, 0.445, 0.23),
+        p(0.25, 0.445, 0.23),
+        p(0.25, 0.445, -0.22),
+        p(-0.25, 0.445, -0.22),
+        0xb9b1a2,
       )
+      pad(site, p, 0, 0.445, 0.01, 0.47, 0.443, 0.052)
       bar(site.main, p(-0.258, 0.43, 0.215), p(0.258, 0.43, 0.215), 0.04, ivory)
       for (let i = 0; i < 4; i++) {
         const h = 0.55 + i * 0.082,
@@ -91,21 +136,25 @@ function dining(site: Site, y: number) {
     const z = 11.45 + side * 0.54
     site.barrier([-19, z], [-17, z], 0.6)
   }
-  // A low tray and two glazed bottles.
+  coffee(site, y + 0.76)
+  // Offset the bottles across the tray so their different profiles read
+  // from both the pool and the approach along the portico.
   site.fine.cylinder(-18, y + 0.761, 11.45, 0.22, 0.24, 0.028, 14, 0xc9b393)
-  for (const [x, h, color] of [
-    [-18.08, 0.22, 0x4d8686],
-    [-17.91, 0.14, 0xfff4d9],
+  for (const [x, z, h, color] of [
+    [-18.067, 11.39, 0.207, 0x4d8686],
+    [-17.931, 11.536, 0.124, 0xfff4d9],
   ]) {
-    site.fine.cylinder(x, y + 0.789, 11.45, 0.068, 0.08, h, 10, color, false)
-    site.fine.cylinder(x, y + 0.789 + h, 11.45, 0.08, 0.034, 0.064, 10, color, false)
-    site.fine.cylinder(x, y + 0.853 + h, 11.45, 0.034, 0.034, 0.073, 10, color, false)
+    site.fine.cylinder(x, y + 0.789, z, 0.068, 0.08, h, 10, color, false)
+    site.fine.cylinder(x, y + 0.789 + h, z, 0.08, 0.032, 0.064, 10, color, false)
+    site.fine.cylinder(x, y + 0.853 + h, z, 0.032, 0.032, 0.073, 10, color, false)
+    site.fine.cylinder(x, y + 0.926 + h, z, 0.032, 0.037, 0.012, 10, color, false)
   }
 }
 
 // Two sets of narrow cane strips wind in opposite directions around a
 // pear-shaped former. Leave real openings so the bulb shows through.
 function pendant(site: Site, x: number, y: number, z: number) {
+  emitBulb(site, x, y + 0.26, z)
   const profile = [
     [0, 0.086],
     [0.14, 0.207],
@@ -148,6 +197,17 @@ function lights(site: Site, y: number) {
   ]) {
     bar(site.main, p(u, 3.64, 0), p(u, h + 0.65, 0), 0.015, graphite)
     pendant(site, -17.93 + u, y + h, 11.45)
+    // The night wash falls entirely on the inset teak tabletop.
+    const top = 0.035 + 0.76 + 0.004
+    emitSpill(
+      site,
+      p(u - 0.88, top, 0.49),
+      p(u + 0.88, top, 0.49),
+      p(u + 0.88, top, -0.49),
+      p(u - 0.88, top, -0.49),
+      0xffb968,
+      0.11,
+    )
   }
 }
 
@@ -206,6 +266,7 @@ function pillow(site: Site, p: Frame, u: number, tilt: number, color: number) {
 
 function sofa(site: Site, p: Frame, seats: number, accent = false) {
   const half = 0.365 * seats
+  emitContact(site, p, half * 2 + 0.63, 1.38, 0.4)
   for (const u of [-half, half]) {
     for (const d of [-0.36, 0.36]) leg(site, p, u, d, 0.6, 0.053)
     bar(site.main, p(u, 0.3, -0.36), p(u, 0.81, -0.44), 0.052, ivory)
@@ -268,8 +329,9 @@ function sofa(site: Site, p: Frame, seats: number, accent = false) {
     pad(site, p, u, 0.448, -0.252, pitch - 0.013, 0.185, 0.437, 0.16)
   }
   if (accent) {
-    pillow(site, p, -half + 0.299, -0.18, 0x097e92)
-    pillow(site, p, half - 0.327, 0.31, 0x34acb3)
+    pillow(site, p, -half + 0.3, -0.18, 0x097e92)
+    if (seats === 3) pillow(site, p, -half + 0.78, 0.12, 0xce875d)
+    pillow(site, p, half - (seats === 3 ? 0.43 : 0.31), seats === 3 ? 0.29 : -0.08, 0x34acb3)
   }
 }
 
@@ -296,6 +358,7 @@ function lounge(site: Site, y: number) {
 
 function chaise(site: Site, p: Frame, mesh: boolean) {
   const metal = mesh ? graphite : ivory
+  emitContact(site, p, 1.14, 2.34, mesh ? 0.19 : 0.33)
   for (const u of [-0.36, 0.36]) {
     for (const d of [-0.69, 0.79]) leg(site, p, u, d, 0.3, 0.035, metal)
     bar(site.main, p(u, 0.29, -0.83), p(u, 0.29, 0.98), 0.047, metal)

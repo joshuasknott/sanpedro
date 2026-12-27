@@ -1,4 +1,6 @@
+import { ShapeUtils, Vector2 } from 'three'
 import { bar, frame, type Frame, type P, type Site } from '../heritage/site.ts'
+import { emitSpill } from './shade.ts'
 import type { Batch } from '../world/batch.ts'
 import { porch, roofs, span } from './roofs.ts'
 import { walls } from './site.ts'
@@ -190,10 +192,11 @@ function elevations(
     const p = frame(x, z, Math.atan2(b - z, a - x))
     const wall = (l: number, r: number, lo: number, hi: number) => {
       if (r - l < 0.001 || hi - lo < 0.001) return
-      // Keep weathering and eave shade continuous over the strips around
-      // each opening. Each UV spans a storey, even on the short lintels.
-      const floor = Math.max(bottom, y - 0.14)
-      const height = roof - floor
+      // Where both storeys share a plane the splash line belongs at
+      // ground level and the eave shadow belongs under the upper roof.
+      const stacked = plan === upper ? (i >= 9 && i <= 19) || i === 3 : (i >= 13 && i <= 22) || i === 6
+      const floor = plan === upper && stacked ? bottom - 3.69 : Math.max(bottom, y - 0.14)
+      const height = (plan === walls && stacked ? y + 6.72 : roof) - floor
       site.lime.quad(
         p(l, lo, 0),
         p(r, lo, 0),
@@ -242,11 +245,17 @@ export function house(site: Site, y: number, glass: Batch) {
   const slab = (a: number, b: number, c: number, d: number, h: number, t: number, tint: number) => {
     m.box((a + b) / 2, y + h - t / 2, (c + d) / 2, b - a, t, d - c, tint, 1, 0, true)
   }
-  // Flat areas link the four stepped roofs. No slab over the open apex
-  // of the timber canopy, which can be seen from the lower garden.
-  slab(-25.11, -18.92, 1.82, 5.85, 6.68, 0.27, 0xe2dfdb)
-  slab(-23.15, -19.69, -2.14, 1.825, 6.685, 0.27, 0xe2dfdb)
-  slab(-19.67, -15.49, 1.07, 4.46, 6.69, 0.27, 0xebe8e3)
+  // Cap both actual outlines, including the concave junction between
+  // the pool loggia and the angled entrance, leaving the garden well open.
+  function lid(ring: P[], h: number, tint: number) {
+    const flat = ring.map(([x, z]) => new Vector2(x, z))
+    const idx = ring.map(([x, z]) => m.vertex([x, y + h, z], tint, 0.5, 1))
+    for (const [a, b, c] of ShapeUtils.triangulateShape(flat, [])) m.triangle(idx[c], idx[b], idx[a])
+  }
+  lid(upper, 6.694, 0xeeeae1)
+  lid(walls, 3.538, stone)
+  // The little walls flanking the open roof terraces are set back from
+  // the lower outline. Keep an edge course visible below their parapets.
   slab(-26.18, -19.69, -4.09, 1.8, 3.55, 0.23, stone)
   slab(-33.38, -28.29, 4.98, 10.95, 3.55, 0.22, stone)
   slab(-28.31, -27.91, 5.01, 10.85, 3.549, 0.224, stone)
@@ -309,6 +318,25 @@ export function house(site: Site, y: number, glass: Batch) {
     const [a, , b] = porch(u, 0, 0.33)
     m.box(a, y + 2.11, b, 0.44, 4.42, 0.56, white, -0.6417, -0.76696)
     site.solid(a, b, 0.244)
+    // Low reflected light under the porch, on the inside faces of
+    // the four masonry uprights. The exterior faces remain in moonlight.
+    for (const [d, w, depth] of [
+      [span - 0.27, 0.213, 0.236],
+      [0.33, 0.22, 0.28],
+    ]) {
+      const face = (v: number, h: number) => porch(u - Math.sign(u) * (w + 0.004), y + h, d + v)
+      emitSpill(
+        site,
+        face(-depth, -0.09),
+        face(depth, -0.09),
+        face(depth, 4.25),
+        face(-depth, 4.25),
+        0xffc183,
+        d < 1 ? 0.316 : 0.168,
+      )
+      const jamb = (a: number, h: number) => porch(u + a, y + h, d + depth + 0.004)
+      emitSpill(site, jamb(-w, 0.03), jamb(w, 0.03), jamb(w, 4.13), jamb(-w, 4.13), 0xffc792, d < 1 ? 0.206 : 0.062)
+    }
   }
   roofs(site, y)
 }
