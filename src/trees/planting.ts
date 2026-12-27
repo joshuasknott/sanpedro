@@ -1,10 +1,9 @@
 import { TAU, edges, inside, random } from '../math.ts'
-import { puebloClearance } from '../pueblo/sites.ts'
 import type { Streets } from '../world/town.ts'
 import { bridges, trees } from '../urban/sites.ts'
 import { cover } from './canopy.ts'
 import type { Species } from './crowns.ts'
-import { bounds, plantingSites } from './siting.ts'
+import { bounds, keepOpen, plantingSites } from './siting.ts'
 import { treeRows } from './survey.ts'
 
 export interface Planting {
@@ -190,7 +189,7 @@ export function plantings(streets: Streets) {
     const px = byRamp ? -1437.201 : x,
       pz = byRamp ? 706.301 : z
     // Keep the same spacing and random sequence on the rest of the route.
-    if (!puebloClearance(x, z, (shrub ? 1.4 * width : radius) + 0.55)) {
+    if (!keepOpen(x, z, (shrub ? 1.4 * width : radius) + 0.55)) {
       plants.push({ x: px, z: pz, kind, width, height, yaw, tone })
       if (!shrub) solids.push({ x: px, z: pz, r: trunks[kind] * width })
     }

@@ -4,6 +4,8 @@ import { Batch, colorMaterial } from '../world/batch.ts'
 import type { V } from '../world/batch.ts'
 import { gate } from './sites.ts'
 import { azulejo, entries } from './entries.ts'
+import { paveLane } from './lane.ts'
+import { houses } from './houses.ts'
 
 const chalk = 0xfffbf2,
   oxide = 0x984f45,
@@ -140,45 +142,47 @@ export function createPueblo({ streets, textures }: Assets) {
   wall.cylinder(x, base + 6.07, z, 0.26, 0.19, 0.075, 12, 0xb08c50)
   wall.cylinder(x, base + 5.99, z, 0.045, 0.04, 0.13, 6, 0x4c4030)
 
-  // Closed private vehicle barrier. Only the two side passages remain open.
-  box(-1.72, 0.5, -0.54, 0.34, 1.31, 0.39, 0x414746)
-  box(-1.72, 1.16, -0.54, 0.37, 0.07, 0.42, 0xe7e4d9)
-  box(0, 0.96, -0.76, 3.7, 0.114, 0.078, 0xfffef6)
-  for (let i = -3; i <= 3; i++) box(i * 0.5, 0.96, -0.76, 0.22, 0.117, 0.084, 0xbd352a)
-  for (let i = -4; i <= 4; i++) stop(i * 0.43, -0.76, 0.22)
-
-  // Follow the rendered surface, leaving Calle 8 and its pavement untouched.
-  const paved = (u: number, d: number): V => {
-    const [a, , b] = point(u, 0, d)
-    return [a, streets.surface(a, b) + 0.018, b]
+  // OSM node 5531029859: closed chain. Keep the collision line under
+  // the span and both pedestrian passages open. Alternating open links
+  // and edge-on links follow the same sag from either side of the gate.
+  for (const side of [-1, 1]) {
+    box(side * 1.8, 0.44, -0.76, 0.15, 1.12, 0.16, 0x434645)
+    box(side * 1.8, 1.01, -0.76, 0.18, 0.06, 0.19, stone)
+    box(side * 1.8, 0.9, -0.76, 0.165, 0.075, 0.17, oxide)
   }
-  const bands = [-3.59, -2.34, -2.19, 0, 2.19, 2.34, 3.59]
-  for (let j = 0; j < 32; j++) {
-    const d = j - 5
-    for (let k = 1; k < bands.length; k++) {
-      const a = bands[k - 1],
-        b = bands[k]
-      const kerb = k === 2 || k === 5,
-        side = k === 1 || k === 6
-      const tint = kerb ? 0xfff9ec : side ? 0xe7b497 : 0xd6d8d7
-      lane.quad(
-        paved(a, d),
-        paved(a, d + 1),
-        paved(b, d + 1),
-        paved(b, d),
-        tint,
-        0.62,
-        (b - a) * 1.06,
-        d * 0.62,
-        a * 1.06,
-        kerb ? 3.8 : 1.55,
-        kerb ? 3.8 : 1.55,
-      )
+  const link = (u: number, y: number, d = 0) => local(u, 0.47 + 0.146 * u * u + y, -0.76 + d)
+  for (let i = -17; i <= 17; i++) {
+    const a = i * 0.1
+    if (i % 2) {
+      const l = a - 0.062,
+        r = a + 0.062
+      wall.quad(link(l, -0.011), link(r, -0.011), link(r, 0.011), link(l, 0.011), 0x554e44)
+      wall.quad(link(l, 0, -0.025), link(r, 0, -0.025), link(r, 0, 0.025), link(l, 0, 0.025), 0xc8bca5)
+    } else {
+      for (const s of [-1, 1]) {
+        const l = a + s * 0.062,
+          r = a + s * 0.044
+        wall.quad(link(l, -0.026), link(r, -0.014), link(r, 0.014), link(l, 0.026), 0x766e61)
+        wall.quad(
+          link(a - 0.062, s * 0.026),
+          link(a + 0.062, s * 0.026),
+          link(a + 0.044, s * 0.014),
+          link(a - 0.044, s * 0.014),
+          s > 0 ? 0xe2d9c5 : 0x4c473e,
+        )
+      }
     }
   }
-  const greenery = new Batch()
-  entries(streets, wall, lane, greenery)
-  wall.addTo(root, colorMaterial(), true)
+  for (let i = -4; i <= 4; i++) stop(i * 0.43, -0.76, 0.22)
+
+  paveLane(streets, point, lane)
+  const greenery = new Batch(),
+    joinery = new Batch(),
+    plaster = colorMaterial()
+  entries(streets, wall, lane, greenery, solids)
+  houses(streets, joinery, solids)
+  wall.addTo(root, plaster, true)
+  const trim = joinery.addTo(root, plaster, true)
   const paving = colorMaterial(textures.stone)
   paving.polygonOffset = true
   paving.polygonOffsetFactor = paving.polygonOffsetUnits = -1
@@ -189,9 +193,11 @@ export function createPueblo({ streets, textures }: Assets) {
   return {
     root,
     solids,
-    update(px: number, pz: number, _time: number, range: number) {
-      // The three batches now extend from the gate to the Calle 10 corner.
+    update(px: number, pz: number, _time: number, range: number, _evening: boolean, detail: number) {
+      // Keep the gate silhouette at range. Only resolve window trim and
+      // fine ironwork near the entrance and the first bend.
       root.visible = (px + 1371) ** 2 + (pz - 1652) ** 2 <= (range + 82) ** 2
+      if (trim) trim.visible = (px + 1339) ** 2 + (pz - 1604) ** 2 < Math.min(detail + 8, 88) ** 2
     },
   }
 }

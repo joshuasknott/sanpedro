@@ -29,6 +29,8 @@ import { Lens } from './lens.ts'
 import { createCentro } from '../centro/index.ts'
 import { createFabrica } from '../fabrica/index.ts'
 import { createPueblo } from '../pueblo/index.ts'
+import { createParque } from '../parque/index.ts'
+import { createPasaje } from '../pasaje/index.ts'
 import { createSanLuis } from '../sanluis/index.ts'
 import { createIngenio } from '../ingenio/index.ts'
 import { createGroundcover } from '../groundcover/index.ts'
@@ -173,6 +175,8 @@ export class WorldView {
       createFabrica,
       createSanLuis,
       createPueblo,
+      createParque,
+      createPasaje,
       createGroundcover,
       () => beachfront,
       () => litoral,

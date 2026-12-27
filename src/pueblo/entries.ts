@@ -26,7 +26,13 @@ export function azulejo(batch: Batch, at: Point, size: number) {
 
 // Selected wall endpoints from town.json in the same order as the townhouse
 // bays in villas/facades. All depths are measured outwards from the limewash.
-export function entries(streets: Streets, wall: Batch, lane: Batch, leaves: Batch) {
+export function entries(
+  streets: Streets,
+  wall: Batch,
+  lane: Batch,
+  leaves: Batch,
+  solids: { x: number; z: number; r: number }[],
+) {
   function frontage(x: number, z: number, endX: number, endZ: number, bays: number, bay: number) {
     const length = Math.hypot(endX - x, endZ - z),
       span = length / bays
@@ -87,7 +93,7 @@ export function entries(streets: Streets, wall: Batch, lane: Batch, leaves: Batc
       dado(half, length - center - 0.01, tint)
       const height = ground(0, 0.16)
       azulejo(wall, (u, y, d) => at(side * (half + 0.285) + u, height + 1.53 + y, 0.017 + d), 0.139)
-      paving(-half, half, 0.055, depth, skew, clay)
+      if (depth) paving(-half, half, 0.055, depth, skew, clay)
     }
     function paving(start: number, end: number, from: number, depth: number, skew: number, clay: boolean) {
       const rows = Math.ceil((depth - from) / 0.41)
@@ -141,14 +147,44 @@ export function entries(streets: Streets, wall: Batch, lane: Batch, leaves: Batc
         )
       }
     }
-    function pot(u: number, flower: boolean) {
+    function pot(u: number, flower: boolean, raised = false) {
       const d = 0.285,
-        y = ground(u, d),
+        y = ground(u, d) + (raised ? 0.079 : 0),
         [a, , b] = at(u, y, d)
+      if (raised) solids.push({ x: a, z: b, r: 0.208 })
       wall.cylinder(a, y - 0.03, b, 0.145, 0.226, 0.4, 10, 0xad5d3e, false)
       wall.cylinder(a, y + 0.35, b, 0.245, 0.245, 0.072, 10, 0xd38b60)
       wall.cylinder(a, y + 0.422, b, 0.207, 0.207, 0.006, 10, 0x543523)
       spray(u, y + 0.34, d, 0.67, flower ? 0.61 : 0.79, flower)
+    }
+    // Tapered clipped crown beneath the leaf cards keeps its volume at
+    // grazing angles, especially through the gate from across Calle 8.
+    function shrub(u: number, r: number, h: number, flower: boolean) {
+      const d = r + 0.09,
+        y = ground(u, d) + 0.075,
+        [x, , z] = at(u, y, d)
+      solids.push({ x, z, r: r * 0.87 })
+      wall.cylinder(x, y - 0.045, z, r * 0.81, r * 0.89, 0.19, 8, 0xba7954)
+      wall.cylinder(x, y + 0.14, z, r * 0.54, r, h * 0.3, 8, 0x344825, false)
+      wall.cylinder(x, y + 0.14 + h * 0.3, z, r, r * 0.91, h * 0.48, 8, 0x47612f, false)
+      wall.cylinder(x, y + 0.14 + h * 0.78, z, r * 0.91, r * 0.48, h * 0.22, 8, 0x617b3b)
+      spray(u, y + 0.09, d + r * 0.78, 2.22 * r, h * 1.13, flower)
+      for (const side of [-1, 1]) {
+        const a = u + side * r * 0.86
+        leaves.quad(
+          at(a, y + 0.13, d - r * 0.83),
+          at(a, y + 0.13, d + r * 0.83),
+          at(a - side * 0.07, y + h + 0.23, d + r * 0.83),
+          at(a - side * 0.11, y + h + 0.23, d - r * 0.83),
+          0xffffff,
+          0.49,
+          0.49,
+          0.005,
+          0.005,
+          0.47,
+          1,
+        )
+      }
     }
     function vine(u: number, lean: number) {
       const y = ground(u, 0.19)
@@ -158,7 +194,7 @@ export function entries(streets: Streets, wall: Batch, lane: Batch, leaves: Batc
       spray(u + lean * 0.28, y + 2.3, 0.206, 1.38, 0.94, true)
       spray(u + lean * 0.93, y + 2.69, 0.237, 1.1, 0.59, true)
     }
-    return { entry, paving, pot, vine, dado, center }
+    return { entry, paving, pot, shrub, vine, dado, center }
   }
 
   // Calle 9 and its turn onto Calle 10. Leave the sign and lamp on the
@@ -194,8 +230,26 @@ export function entries(streets: Streets, wall: Batch, lane: Batch, leaves: Batc
   const garden = frontage(-1352.32, 1591.67, -1362.19, 1597.98, 3, 1)
   garden.entry(1.38, 0, true, 1)
   garden.vine(-2.04, 1)
+  const corner = frontage(-1349.11, 1597.26, -1352.32, 1591.67, 2, 0)
+  corner.shrub(0.08, 0.49, 1.78, false)
+  corner.vine(1.57, -1)
+  corner.pot(-0.89, true, true)
   const right = frontage(-1344.93, 1587.43, -1333.87, 1604.38, 5, 2)
-  right.entry(0.89, 0.023, false, -1)
+  right.entry(0, 0, false, -1)
+  right.vine(-7.02, 1)
+  right.shrub(-6.27, 0.53, 1.44, true)
+  right.shrub(-3.34, 0.57, 1.05, false)
+  right.pot(2.21, true, true)
+  right.vine(5.74, -1)
+  right.shrub(6.14, 0.45, 1.71, false)
   const left = frontage(-1340.39, 1611.18, -1347.3, 1599.8, 4, 1)
-  left.entry(0.772, -0.009, true, 1)
+  left.entry(0, 0, true, 1)
+  left.pot(-1.36, true, true)
+  left.pot(1.48, false, true)
+  left.shrub(3.72, 0.52, 1.36, true)
+  left.vine(5.14, 1)
+  const turn = frontage(-1333.87, 1604.38, -1328.29, 1614.78, 3, 1)
+  turn.shrub(-3.04, 0.52, 1.18, false)
+  turn.pot(1.25, false, true)
+  turn.pot(2.07, true, true)
 }

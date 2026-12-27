@@ -4,6 +4,8 @@ import { practicePins } from '../golf/survey.ts'
 import { isLandmarkArea } from '../landmarks/sites.ts'
 import { Grid, clamp, edges, inside } from '../math.ts'
 import { puebloClearance } from '../pueblo/sites.ts'
+import { parkFootprint } from '../parque/sites.ts'
+import { passageClear } from '../pasaje/sites.ts'
 import { nodeKey, signals, zebra } from '../roads/survey.ts'
 import { banks, bridges, stops } from '../urban/sites.ts'
 import type { Streets } from '../world/town.ts'
@@ -56,6 +58,10 @@ interface Area {
   building: boolean
   plaza: boolean
   margin: number
+}
+
+export function keepOpen(x: number, z: number, radius: number) {
+  return puebloClearance(x, z, radius) || parkFootprint(x, z, radius) || passageClear(x, z, radius)
 }
 
 export function plantingSites(streets: Streets) {
@@ -193,7 +199,7 @@ export function plantingSites(streets: Streets) {
   }
   function free(x: number, z: number, crown: number, shrub: boolean, plaza: boolean, bed = 0) {
     const extent = Math.max(crown, bed)
-    if (puebloClearance(x, z, extent + 0.55)) return false
+    if (keepOpen(x, z, extent + 0.55)) return false
     return fits(x, z, crown, shrub, plaza, bed)
   }
   return { free, fits, reserve, limits }

@@ -17,6 +17,7 @@ import { chapel } from './chapel.ts'
 import { pueblo } from './pueblo.ts'
 import { linda } from './linda.ts'
 import { shore } from './shore.ts'
+import { publicLane } from '../../pasaje/sites.ts'
 
 export const walk = [
   [-1513.73, 2022.94],
@@ -50,6 +51,8 @@ export const coastalPaths = [
   walk.flatMap((p) => [p.x, p.z]),
   ...shore,
   ...linda,
+  // South pavement of Calle 3, then the signed passage east of the baths.
+  [-507.1, 1182.15, -503.8, 1185.25, ...publicLane.flatMap((p) => [p.x, p.z])],
 ]
 
 export interface WalkPoint extends Point {
