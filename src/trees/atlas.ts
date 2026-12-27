@@ -318,16 +318,25 @@ function flowers(ctx: Brush, [x, y, w, h]: Rect, fruit = 0) {
   }
 }
 
-// Wrap the seamless bark through the six-pixel gutter. Two courses down
-// the trunk keep the grain close to scale at pavement height.
+// The tall trunks are about five circumferences high. A softer, offset
+// layer at a different scale breaks up the repeated knots and moss stripes.
 function bark(ctx: Brush, image: HTMLImageElement) {
   const [x, y, w, h] = tiles.bark
   ctx.save()
+  ctx.translate(x, y)
   ctx.beginPath()
-  ctx.rect(x - 6, y - 6, w + 12, h + 12)
+  ctx.rect(-6, -6, w + 12, h + 12)
   ctx.clip()
-  for (let row = -1; row <= 2; row++)
-    for (let col = -1; col <= 1; col++) ctx.drawImage(image, x + col * w, y + row * h * 0.5, w, h * 0.5)
+  // Keep the horizontal wrap continuous through the six-pixel gutter.
+  function courses(height: number) {
+    for (let row = -1; row * height <= h; row++)
+      for (let col = -1; col <= 1; col++) ctx.drawImage(image, col * w, row * height, w, height)
+  }
+  courses(h / 5)
+  ctx.translate(285, -28)
+  ctx.scale(-1, 1)
+  ctx.globalAlpha = 0.3
+  courses(166)
   ctx.restore()
 }
 

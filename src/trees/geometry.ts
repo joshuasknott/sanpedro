@@ -11,13 +11,16 @@ export type Level = 0 | 1 | 2
 
 const transmission: Partial<Record<Tile, number>> = { date: 62, fan: 89, pine: 54, gum: 82, orange: 73, carob: 71 }
 
+type BarkNode = { point: V; growth: V; shade: number; index: number }
+type Joint = [point: V, radius: number, growth?: V]
+
 class Plant extends Batch {
   // Local displacement at full growth, in metres. A whole tuft and the
   // end of its supporting branch use the same vector, even across LODs.
   growth: V = [0, 0, 0]
   private shape: number[] = []
   private barkLight = 1
-  private wraps: [number, number][] = []
+  private wraps = new Map<number, number[]>()
   private leafNormals: [number, number, number, number][] = []
 
   uv(
@@ -40,22 +43,29 @@ class Plant extends Batch {
     return this.vertex(p, color, (x + w * u) / SIZE, 1 - (y + h * (1 - v)) / SIZE, light)
   }
 
+  // A trunk seam can meet one or two limb seams at the same point.
+  private seam(index: number, copy: number) {
+    const group = this.wraps.get(index)
+    if (group) group.push(copy)
+    else this.wraps.set(index, [index, copy])
+  }
+
   canopy() {
     const g = this.build()
     // Save the true plane before rounding the normals for lighting. Zero
     // marks solid wood, palms and shrubs which don't use the spray mask.
     const plane = new THREE.Int8BufferAttribute(g.attributes.position.count * 3, 3, true)
     const normal = g.attributes.normal
-    // Both UV seam vertices describe the same surface.
     const n = new THREE.Vector3()
-    for (const [a, b] of this.wraps) {
-      n.set(
-        normal.getX(a) + normal.getX(b),
-        normal.getY(a) + normal.getY(b),
-        normal.getZ(a) + normal.getZ(b),
-      ).normalize()
-      normal.setXYZ(a, n.x, n.y, n.z)
-      normal.setXYZ(b, n.x, n.y, n.z)
+    for (const group of this.wraps.values()) {
+      n.set(0, 0, 0)
+      for (const i of group) {
+        n.x += normal.getX(i)
+        n.y += normal.getY(i)
+        n.z += normal.getZ(i)
+      }
+      n.normalize()
+      for (const i of group) normal.setXYZ(i, n.x, n.y, n.z)
     }
     for (const [index, x, y, z] of this.leafNormals) {
       plane.setXYZ(index, normal.getX(index), normal.getY(index), normal.getZ(index))
@@ -89,7 +99,7 @@ class Plant extends Batch {
     let prev = 0
     for (const [i, [cx, y, r]] of rings.entries()) {
       const h = (y - rings[0][1]) / (rings[rings.length - 1][1] - rings[0][1])
-      const v = tree ? Math.sqrt(h) : h
+      const v = tree ? h * (0.78 + 0.22 * h) : h
       let start = 0
       for (let j = 0; j <= sides; j++) {
         const a = (TAU * (j % sides)) / sides
@@ -107,14 +117,73 @@ class Plant extends Batch {
         if (j === 0) start = k
         if (i && j) this.face(prev + j - 1, prev + j, k, k - 1)
       }
-      this.wraps.push([start, start + sides])
+      this.seam(start, start + sides)
       prev = start
     }
   }
 
+  // Leave two adjacent panels open at each fork. The six points around
+  // each opening become the limb's first ring, with a separate bark unwrap.
+  forkedTrunk(kind: keyof typeof forms, lean: number) {
+    const { y, trunk } = forms[kind]
+    const gum = kind === 'gum',
+      pine = kind === 'pine'
+    const phase = pine ? 0.02 : kind === 'carob' ? 0.64 : 0.29
+    // Sector at the centre of each limb, in ascending order on the stem.
+    const forks = pine ? [0, 4, 2, 4] : gum ? [0, 4, 2, 0] : [0, 3, 1, 4]
+    this.barkLight = gum ? 1.78 : 1
+    // Height, two axes of sweep, radius and variation across instances.
+    // The foot stays fixed. Above it the bole bends back under the leader.
+    const profile = [
+      [-0.33, 0, 0, 1.48, 0],
+      [0.24, 0, 0, 1.09, 0],
+      [y * 0.21, 0.1, -0.05, 0.93, 0.08],
+      [y * 0.365 + (kind === 'orange' ? 0.12 : 0), 0.49, -0.1, 0.89, 0.23],
+      [y * 0.487, 0.94, 0.05, 0.85, 0.23],
+      [y * 0.59, 0.62, 0.17, 0.76, -0.11],
+      [y * 0.682, 0.31, 0.06, 0.68, -0.26],
+      [y * 0.77, 0.15, -0.06, 0.54, -0.13],
+    ]
+    const sockets: BarkNode[][] = []
+    let prev: BarkNode[] = []
+    for (const [i, [height, x, z, radius, sway]] of profile.entries()) {
+      const row: BarkNode[] = []
+      const fork = forks[i - 4]
+      const growth: V = [-0.21 * sway * trunk, 0, sway * trunk]
+      const rib = 0.095 + 0.17 * Math.max(0, 1 - height / (y * 0.27))
+      const t = (height + 0.33) / (y + 0.33)
+      for (let j = 0; j <= 6; j++) {
+        const k = j % 6
+        const angle = phase + (k * TAU) / 6 + (0.35 * height) / y
+        const flute = 0.69 * Math.cos(3 * angle + 0.48) + 0.31 * Math.sin(2 * angle)
+        const crotch = k === fork
+        const width = trunk * radius * (1 + rib * flute) * (crotch ? 0.86 : 1)
+        const rise =
+          i < 2 ? 0 : trunk * (0.15 * Math.cos(2 * angle + i * 0.49) + 0.08 * flute - (crotch ? 0.06 : 0))
+        const point: V = [lean * x + Math.sin(angle) * width, height + rise, trunk * z + Math.cos(angle) * width]
+        const shade =
+          this.barkLight * (i === 0 ? 0.38 : i === 1 ? 0.74 : i === 7 ? 0.78 : 0.99) * (1 + 0.16 * flute)
+        const index = this.uv(point, 'bark', j / 6, t * (0.78 + 0.22 * t), shade, 0xffffff, growth)
+        row.push({ point, growth, shade, index })
+        if (i && j && k !== fork && j - 1 !== fork) this.face(prev[j - 1].index, prev[j].index, index, index - 1)
+      }
+      this.seam(row[0].index, row[6].index)
+      if (fork !== undefined) {
+        const left = (fork + 5) % 6,
+          right = (fork + 1) % 6
+        sockets.push([prev[fork], prev[right], row[right], row[fork], row[left], prev[left]])
+      }
+      prev = row
+    }
+    const tip = this.uv([-lean * 0.35, y, 0], 'bark', 0.5, 1, 0.53 * this.barkLight)
+    for (let j = 0; j < 6; j++) this.triangle(prev[j].index, prev[j + 1].index, tip)
+    return sockets
+  }
+
   // Keep one ring at each bend. Carry the previous ring's side axis
   // along the curve so the bark follows the limb without twisting at a fork.
-  branch(path: [point: V, radius: number, growth?: V][], sides = 3, tint = 0xffffff) {
+  branch(path: Joint[], tint = 0xffffff, socket?: BarkNode[]) {
+    const sides = 3
     const [a] = path[0],
       [b] = path[1]
     const side = new THREE.Vector3(b[2] - a[2], 0, a[0] - b[0])
@@ -124,6 +193,18 @@ class Plant extends Batch {
     const last = path.length - 1
     let prev = 0
     for (const [i, [p, radius, growth = this.growth]] of path.entries()) {
+      if (socket && !i) {
+        for (let j = 0; j <= 6; j++) {
+          const node = socket[j % 6]
+          // Smooth the lower collar into the stem. Keep a dark crease
+          // where the upper side turns sharply back toward the trunk.
+          const crease = j === 3
+          const copy = this.uv(node.point, 'bark', j / 6, 0, node.shade * (crease ? 0.55 : 1), tint, node.growth)
+          if (j < 2 || j > 4) this.seam(node.index, copy)
+          if (!j) prev = copy
+        }
+        continue
+      }
       if (!radius) {
         const tip = this.uv(p, tile, 0.5, 1, 0.94 * this.barkLight, tint, growth)
         for (let j = 0; j < sides; j++) this.triangle(prev + j, prev + j + 1, tip)
@@ -134,10 +215,10 @@ class Plant extends Batch {
       axis.set(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize()
       cross.crossVectors(axis, side).normalize()
       side.crossVectors(cross, axis)
-      const t = i / last
+      const t = socket && last === 4 ? [0, 0.17, 0.46, 0.74, 1][i] : i / last
       let start = 0
       for (let j = 0; j <= sides; j++) {
-        const angle = (TAU * (j % sides)) / sides
+        const angle = (TAU * (j % sides)) / sides - (socket ? Math.PI / 2 : 0)
         const u = radius * Math.cos(angle),
           v = radius * Math.sin(angle)
         const point: V = [
@@ -145,11 +226,18 @@ class Plant extends Batch {
           p[1] + side.y * u + cross.y * v,
           p[2] + side.z * u + cross.z * v,
         ]
-        const k = this.uv(point, tile, j / sides, t, (0.66 + 0.28 * t) * this.barkLight, tint, growth)
+        const light = socket ? 0.85 + 0.11 * t : 0.66 + 0.28 * t
+        const k = this.uv(point, tile, j / sides, t, light * this.barkLight, tint, growth)
         if (!j) start = k
-        if (i && j) this.face(prev + j - 1, prev + j, k, k - 1)
+        else if (socket && i === 1) {
+          // Join the six-sided crotch to the narrower triangular branch.
+          const mid = prev + 2 * j - 1
+          this.triangle(mid - 1, mid, k - 1)
+          this.triangle(mid, k, k - 1)
+          this.triangle(mid, mid + 1, k)
+        } else if (i) this.face(prev + j - 1, prev + j, k, k - 1)
       }
-      if (tile === 'bark') this.wraps.push([start, start + sides])
+      if (tile === 'bark') this.seam(start, start + sides)
       prev = start
     }
   }
@@ -380,7 +468,6 @@ function palm(m: Plant, kind: Palm, level: Level) {
             [[lean, h + 0.1 - leaf.age * 0.25, 0], 0.078],
             [tip, 0.039],
           ],
-          3,
           0xaca854,
         )
       else
@@ -457,16 +544,18 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
   const pine = kind === 'pine'
   const close = level === 0
   const lean = r * (pine ? 0.093 : 0.065)
-  const rings: V[] = [
-    [0, -0.33, trunk * (close ? 1.48 : 1.16)],
-    [lean, y * 0.48, trunk * 0.86],
-    [-lean * 0.35, y, trunk * 0.36],
-  ]
-  if (close) {
-    rings.splice(1, 0, [0, 0.24, trunk * 1.16], [lean * 0.18, y * 0.21, trunk * 0.98])
-    rings.splice(4, 0, [lean * 0.23, y * 0.74, trunk * 0.61])
-  }
-  m.trunk(rings, close ? 9 : 5, 'bark', gum ? 1.78 : 1)
+  const sockets = close ? m.forkedTrunk(kind, lean) : undefined
+  if (!close)
+    m.trunk(
+      [
+        [0, -0.33, trunk * 1.16],
+        [lean, y * 0.48, trunk * 0.86],
+        [-lean * 0.35, y, trunk * 0.36],
+      ],
+      5,
+      'bark',
+      gum ? 1.78 : 1,
+    )
   const size = gum ? 0.55 : pine ? 0.71 : 0.7
   const depth = gum ? 0.61 : 0.69
   m.bough(
@@ -497,7 +586,7 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
     const light = (gum ? 1.21 : 1.04) + 0.27 * rise + rand() * 0.22
     const yaw = 0.14 - a + rand() * 0.91
     const bend = swing * span * (0.14 + rand() * 0.18)
-    if (close) {
+    if (sockets) {
       const elbow: V = [
         fork[0] * 0.52 + tip[0] * 0.48 + bend * dz,
         fork[1] + (tip[1] - fork[1]) * (pine ? 0.37 : 0.41 + 0.04 * i),
@@ -526,17 +615,20 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
       ]
       const from: V = [half[0] * (1 + t), half[1] * (1 + t), half[2] * (1 + t)]
       m.growth = growth
-      // Keep four sides on the exposed lowest limb. Smaller limbs taper
-      // through triangular rings, with each side shoot rooted at its joint.
-      m.branch(
-        [
-          [fork, trunk * (0.8 - 0.34 * start), fixed],
-          [elbow, trunk * 0.38, half],
-          [at, trunk * 0.21, from],
-          [tip, 0],
-        ],
-        i ? 3 : 4,
-      )
+      // Limb order follows the sprays. Fork heights alternate low and high.
+      const socket = sockets[[0, 2, 1, 3][i]]
+      const path: Joint[] = [[fork, 0]] // the socket supplies the whole first ring
+      if (i === 0 || i === 2) {
+        // The exposed low limbs swell out of the stem before turning up.
+        const collar: V = [
+          fork[0] + (elbow[0] - fork[0]) * 0.46,
+          fork[1] + (elbow[1] - fork[1]) * 0.39,
+          elbow[2] * 0.46,
+        ]
+        path.push([collar, trunk * (i ? 0.57 : 0.65), socket[0].growth])
+      }
+      path.push([elbow, trunk * 0.38, half], [at, trunk * 0.21, from], [tip, 0])
+      m.branch(path, 0xffffff, socket)
       m.branch([
         [elbow, trunk * 0.25, half],
         [shoulder, 0],
