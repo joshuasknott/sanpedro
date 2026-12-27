@@ -16,6 +16,18 @@ const { root, solids, update } = createParking({ streets, textures: { worn } } a
 const meshes = root.children.filter((m): m is Mesh => m instanceof Mesh)
 const surface = meshes.find((m) => !Array.isArray(m.material) && 'map' in m.material && m.material.map === worn)!
 
+test('the Calle 12 parking kerb borders a continuous lawn without a dividing wall', () => {
+  const solids: Solid[] = []
+  layout(solids)
+  for (let i = 0; i <= 40; i++) {
+    const point = { x: -1223.2 + i * 0.8, z: 1709.9 - i * 0.784 }
+    assert.ok(
+      solids.every((s) => distance(s, point) > s.r + 0.38),
+      `blocked at ${point.x},${point.z}`,
+    )
+  }
+})
+
 test('Playa marks only the five mapped parking lots, leaving their approaches open', () => {
   assert.equal(streets.data.parking.filter(playaLot).length, 5)
   assert.equal(

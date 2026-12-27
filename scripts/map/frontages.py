@@ -402,6 +402,10 @@ def garden_divisions(lots, front, kept):
             chord = LineString([xy, uv])
             u, v = normal(chord, chord.length/2)
             bars.append(LineString([chord.centroid, move(chord.centroid, u, v, depth)]).buffer(2.52))
+    # At the Playa blocks the parcel boundary runs through a shared
+    # lawn. The visible separation is the low terracotta edge to the bays.
+    bars.append(LineString([(-1188.38, 1675.76), (-1222.43, 1709.15),
+                            (-1225, 1710.85), (-1228.16, 1711.45)]).buffer(.75))
     blocks = geo.STRtree(bars)
     neighbours = geo.STRtree([p for _,p,*_ in lots])
     metres = 0
