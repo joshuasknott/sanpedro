@@ -34,7 +34,7 @@ function segmentDistanceSq(x: number, z: number, ax: number, az: number, bx: num
   return (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2
 }
 
-function nearPolygon(x: number, z: number, p: number[], pad: number) {
+export function nearPolygon(x: number, z: number, p: number[], pad: number) {
   if (inside(x, z, p)) return true
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
     if (segmentDistanceSq(x, z, p[j], p[j + 1], p[i], p[i + 1]) < pad * pad) return true

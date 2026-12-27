@@ -167,32 +167,42 @@ function barrier(out: Solid[], a: Point, b: Point) {
   }
 }
 
+// Keep the surface and planting plans on the same seeded entrance dimensions.
+// Ground cover only needs rows with a gate. It never builds the collision discs.
+export function frontage(rowIndex: number) {
+  const row = fronts[rowIndex]
+  const surveyed = profiles[rowIndex - (fronts.length - profiles.length)]
+  // The two street walls of the through plot are part of the house model.
+  if (surveyed?.[0] === 53967 && surveyed[1] > 0) return
+  const r = random(Math.imul(Math.round(row[2] * 100), 173957) ^ Math.imul(Math.round(row[3] * 100), 43751))
+  const style = surveyed
+    ? surveyedFinish(random(surveyed[0] * 12433), surveyed[1], surveyed[2])
+    : palette(r, random(Math.round(row[2] * 1103) ^ Math.round(row[3] * 73689))())
+  const point = (i: number) => ({ x: row[2 + i * 2], z: row[3 + i * 2] })
+  const gate = row[0] < 0 ? undefined : entry(point(row[0]), point(row[0] + 1), row[1], style, r, surveyed?.[3])
+  if (surveyed && surveyed[1] > 0) {
+    dressNeighbour(surveyed[0], style, gate)
+    dressCrossing(surveyed[0], style, gate)
+    dressCourt(surveyed[0], style, gate)
+  }
+  return { style, gate, surveyed }
+}
+
 export function layout(solids: Solid[]) {
   const plots: Plot[] = []
   const starts = new Set(fronts.map((r) => r[2] + ',' + r[3]))
-  const firstSurvey = fronts.length - profiles.length
   for (const [rowIndex, row] of fronts.entries()) {
+    const plan = frontage(rowIndex)
+    if (!plan) continue
+    const { style, gate, surveyed } = plan
+    const index = row[0]
     const points: Point[] = []
     for (let i = 2; i < row.length; i += 2) points.push({ x: row[i], z: row[i + 1] })
     const begin = points[0],
       end = points[points.length - 1]
-    const r = random(Math.imul(Math.round(begin.x * 100), 173957) ^ Math.imul(Math.round(begin.z * 100), 43751))
-    const surveyed = profiles[rowIndex - firstSurvey]
-    // The two street walls of the through plot are part of the house model.
-    if (surveyed?.[0] === 53967 && surveyed[1] > 0) continue
-    const style = surveyed
-      ? surveyedFinish(random(surveyed[0] * 12433), surveyed[1], surveyed[2])
-      : palette(r, random(Math.round(begin.x * 1103) ^ Math.round(begin.z * 73689))())
-    const index = row[0]
-    const gate = index < 0 ? undefined : entry(points[index], points[index + 1], row[1], style, r, surveyed?.[3])
-    if (surveyed && surveyed[1] > 0) {
-      dressNeighbour(surveyed[0], style, gate)
-      dressCrossing(surveyed[0], style, gate)
-      dressCourt(surveyed[0], style, gate)
-      if (gate && style.crossing === 'fairway') {
-        for (let i = 1; i < fairway.length; i++) barrier(solids, fairway[i - 1], fairway[i])
-        solids.push({ ...fairway.at(-1)!, r: 0.33 })
-      }
+    if (gate && style.crossing === 'fairway') {
+      for (let i = 1; i < fairway.length; i++) barrier(solids, fairway[i - 1], fairway[i])
+      solids.push({ ...fairway.at(-1)!, r: 0.33 })
     }
     const endPost = !starts.has(end.x + ',' + end.z)
     for (let i = 1; i < points.length; i++) {

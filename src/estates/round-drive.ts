@@ -28,6 +28,44 @@ const court: Section[] = [
   [-851.78, 1418.2, -855.37, 1413.86],
 ]
 
+export function carriageway(g: Gate) {
+  function gate(depth: number, half: number): Section {
+    const x = g.x + g.uz * depth,
+      z = g.z - g.ux * depth
+    return [x + g.ux * half, z + g.uz * half, x - g.ux * half, z - g.uz * half]
+  }
+
+  const apron: Section[] = [
+    // Back of the footway, oblique to the gate. Keep the paving off the kerb.
+    [-859.2, 1367.13, -852.2, 1368.88],
+    gate(0, g.span - 0.15),
+    gate(g.inset, g.half - 0.07),
+    gate(4.6, 2.1),
+    [-849, 1383.68, -844.92, 1382.08],
+    [-848.13, 1387.72, -843.59, 1387.16],
+    [-847.93, 1391.83, -843.24, 1391.78],
+    [-848.21, 1397.2, -843.35, 1397.68],
+    [court[0][2], court[0][3], court[1][2], court[1][3]],
+  ]
+  // From the existing side gate's 9 m apron back into the eastern bend.
+  const side: Section[] = [
+    [-825.930775, 1434.810091, -825.313951, 1437.86851],
+    [-828.18, 1434.55, -829.15, 1437.7],
+    [-830.37, 1432.9, -832.53, 1435.8],
+    [-833.84, 1428.36, -836.27, 1431.58],
+    [court[5][2], court[5][3], court[6][2], court[6][3]],
+  ]
+  // The pale stone ring within the lawn is separate from the carriageway.
+  const ring: Section[] = []
+  for (let i = 0; i <= 24; i++) {
+    const angle = (i * Math.PI) / 12
+    const dx = Math.cos(angle),
+      dz = Math.sin(angle)
+    ring.push([-849.4 + 3.95 * dx, 1431.25 + 3.95 * dz, -849.4 + 4.48 * dx, 1431.25 + 4.48 * dz])
+  }
+  return { apron, loop: [...court, court[0]], side, ring }
+}
+
 export function roundDrive(m: Work, streets: Streets, g: Gate, style: Palette): void {
   const stone = 0xeee7d8
   function point(x: number, z: number, lift: number): V {
@@ -84,51 +122,19 @@ export function roundDrive(m: Work, streets: Streets, g: Gate, style: Palette): 
     }
   }
 
-  function gate(depth: number, half: number): Section {
-    const x = g.x + g.uz * depth,
-      z = g.z - g.ux * depth
-    return [x + g.ux * half, z + g.uz * half, x - g.ux * half, z - g.uz * half]
-  }
-
-  lay(
-    [
-      // Back of the footway, oblique to the gate. Keep the paving off the kerb.
-      [-859.2, 1367.13, -852.2, 1368.88],
-      gate(0, g.span - 0.15),
-      gate(g.inset, g.half - 0.07),
-      gate(4.6, 2.1),
-      [-849, 1383.68, -844.92, 1382.08],
-      [-848.13, 1387.72, -843.59, 1387.16],
-      [-847.93, 1391.83, -843.24, 1391.78],
-      [-848.21, 1397.2, -843.35, 1397.68],
-      [court[0][2], court[0][3], court[1][2], court[1][3]],
-    ],
-    'apron',
-  )
-  lay([...court, court[0]], 'court')
-  // The pale ring within the lawn is separate from the carriageway.
-  function rim(i: number, radius: number) {
-    const angle = (i * Math.PI) / 12
-    return point(-849.4 + radius * Math.cos(angle), 1431.25 + radius * Math.sin(angle), 0.035)
-  }
-  for (let i = 0; i < 24; i++) {
-    const a = rim(i, 3.95),
-      b = rim(i + 1, 3.95)
-    const c = rim(i + 1, 4.48),
-      d = rim(i, 4.48)
+  const { apron, loop, side, ring } = carriageway(g)
+  lay(apron, 'apron')
+  lay(loop, 'court')
+  for (let i = 1; i < ring.length; i++) {
+    const [x, z, a1, b1] = ring[i - 1],
+      [u, v, c1, d1] = ring[i]
+    const a = point(x, z, 0.035),
+      b = point(u, v, 0.035)
+    const c = point(c1, d1, 0.035),
+      d = point(a1, b1, 0.035)
     m.quad(a, b, c, d, stone)
     skirt(a, b)
     skirt(c, d)
   }
-  // From the existing side gate's 9 m apron back into the eastern bend.
-  lay(
-    [
-      [-825.930775, 1434.810091, -825.313951, 1437.86851],
-      [-828.18, 1434.55, -829.15, 1437.7],
-      [-830.37, 1432.9, -832.53, 1435.8],
-      [-833.84, 1428.36, -836.27, 1431.58],
-      [court[5][2], court[5][3], court[6][2], court[6][3]],
-    ],
-    'side',
-  )
+  lay(side, 'side')
 }

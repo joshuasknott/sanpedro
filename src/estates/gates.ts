@@ -1,4 +1,5 @@
 import { mix, random } from '../math.ts'
+import { apronRows, cornerLip, driveLip } from './apron.ts'
 import { finish, Work } from './finishes.ts'
 import { crossingGate } from './crossing.ts'
 import { courtGate } from './court-entries.ts'
@@ -23,17 +24,7 @@ function floor(s: Streets, x: number, z: number) {
 // at the corner. The 2 cm overlap hides the join without covering the path.
 function cornerCourt(m: Work, streets: Streets, g: Gate, row: V[], tint: number) {
   const tile = (x: number, z: number): V => [x, floor(streets, x, z) + 0.007, z]
-  const perimeter = [
-    tile(-1415.46, 902.65),
-    tile(-1415.55, 901.51),
-    tile(-1419, 899.98),
-    tile(-1419.2, 899.88),
-    tile(-1419.35, 899.98),
-    tile(-1420, 900.48),
-    tile(-1423.04, 902.67),
-    tile(-1422.99, 903.26),
-    ...row.slice().reverse(),
-  ]
+  const perimeter = [...cornerLip.map(([x, z]) => tile(x, z)), ...row.slice().reverse()]
   // Project one continuous bond across the fan, aligned to the gate.
   // Stay within the 6..122 texel inset of the paver strip in the atlas.
   const vertex = (p: V) => {
@@ -49,15 +40,8 @@ function cornerCourt(m: Work, streets: Streets, g: Gate, row: V[], tint: number)
 }
 
 function drive(m: Work, streets: Streets, g: Gate, style: Palette) {
-  // The face of each entrance meets the back of the pavement, never its kerb.
   const corner = style.frontage === 'ochre'
-  let lip = corner ? 0 : 1.04
-  for (const u of [0, g.span, -g.span]) {
-    const [x, , z] = at(g, u, 0, 0)
-    lip = Math.min(lip, (streets.nearest(x, z)?.edge ?? 2.5) - 1.76)
-  }
-  // The kerb bends inward between the two ends of the fairway apron.
-  if (style.crossing === 'fairway') lip -= 0.04
+  const lip = driveLip(streets, g, style)
   function point(u: number, d: number, lift: number): V {
     const [x, , z] = at(g, u, 0, d)
     return [x, floor(streets, x, z) + lift, z]
@@ -95,12 +79,7 @@ function drive(m: Work, streets: Streets, g: Gate, style: Palette) {
     }
     last = next
   }
-  lay(-g.inset, g.half - 0.07)
-  const n = Math.ceil((g.depth - g.inset) / 1.85)
-  for (let i = 1; i <= n; i++) {
-    const t = i / n
-    lay(-mix(g.inset, g.depth, t), mix(g.half - 0.07, 1.56, Math.min(1, t * 2)))
-  }
+  apronRows(g, lay)
   edge(last[4], last[2])
   edge(last[2], last[0])
 }

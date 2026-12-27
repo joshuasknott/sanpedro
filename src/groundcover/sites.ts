@@ -9,6 +9,7 @@ import * as basins from '../places/plans.ts'
 import { cover } from '../trees/canopy.ts'
 import { bounds, plantingSites } from '../trees/siting.ts'
 import type { Assets } from '../world/assets.ts'
+import { drivewayMask } from './driveways.ts'
 import { checksums, packed } from './survey.ts'
 
 // Use the same tile order as golf/turf.ts. The 147 KiB bitset is unpacked
@@ -56,6 +57,7 @@ export const TRIALS = 32
 
 export function nursery({ streets, fairways }: Assets) {
   const golf = golfExclusion(fairways)
+  const paved = drivewayMask(streets)
   const { free, reserve } = plantingSites(streets)
   for (const polygons of Object.values(basins)) {
     for (const p of polygons) {
@@ -141,7 +143,7 @@ export function nursery({ streets, fairways }: Assets) {
       const tint = 0.72 + roll() * 0.46
       // These sites have planting or paving laid over the soil.
       // Consume the same random sequence either side of the parcel wall.
-      if (gardenPlot(x, z) || laneClearance(x, z, r) || gardenClearance(x, z, r)) continue
+      if (gardenPlot(x, z) || laneClearance(x, z, r) || gardenClearance(x, z, r) || paved(x, z, r)) continue
       out.push(x, y, z, Math.cos(yaw), Math.sin(yaw), dx, dz, width, height, variant + (litter ? 8 : 0), tint)
     }
     return new Float32Array(out)
