@@ -41,10 +41,16 @@ class Plant extends Batch {
 
   canopy() {
     const g = this.build()
+    // Save the true plane before rounding the normals for lighting. Zero
+    // marks solid wood, palms and shrubs which don't use the spray mask.
+    const plane = new THREE.Int8BufferAttribute(g.attributes.position.count * 3, 3, true)
+    const normal = g.attributes.normal
     for (const [index, x, y, z] of this.leafNormals) {
+      plane.setXYZ(index, normal.getX(index), normal.getY(index), normal.getZ(index))
       const scale = 1 / Math.hypot(x, y, z)
-      g.attributes.normal.setXYZ(index, x * scale, y * scale, z * scale)
+      normal.setXYZ(index, x * scale, y * scale, z * scale)
     }
+    g.setAttribute('treePlane', plane)
     g.setAttribute('treeShape', new THREE.Int8BufferAttribute(this.shape, 4, true))
     return g
   }
@@ -131,7 +137,7 @@ class Plant extends Batch {
     light: number,
     close: boolean,
     seed: number,
-    shoulder = false,
+    sprays?: number,
   ) {
     const rand = random(4303 + 3721 * seed)
     const pine = tile === 'pine',
@@ -139,7 +145,7 @@ class Plant extends Batch {
       leader = seed === 0
     const compact = !pine && !gum
     const core = leader ? (compact ? 3 : 4) : 2
-    const count = close && !shoulder ? (leader ? 7 : 5) : core
+    const count = sprays ?? (close ? (leader ? 7 : 5) : core)
     for (let i = 0; i < count; i++) {
       const outer = close && i >= 2
       const cap = i === 2
@@ -149,8 +155,8 @@ class Plant extends Batch {
         dz = Math.sin(a)
       const sin = Math.sin(tilt),
         cos = Math.cos(tilt)
-      const scale = outer ? 0.53 + rand() * 0.13 : !close && !leader && compact && i ? 0.6 : 1
-      const width = r * scale * (close && !outer ? 0.91 : 1)
+      const scale = outer ? 0.5 + rand() * 0.13 : !close && !leader && compact && i ? 0.6 : 1
+      const width = r * scale * (close && !outer ? 0.89 : 1)
       const height = cap ? r * (outer ? 0.6 : 0.67) : h * (outer ? scale : close ? 0.84 : 1)
       const reach = r * (cap ? 0.06 : outer ? 0.54 + rand() * 0.14 : 0.08)
       const rise = h * (cap ? 0.5 : (rand() - 0.5) * (outer ? 1.03 : 0.21))
@@ -456,11 +462,27 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
       ]
       const half: V = [growth[0] * 0.5, growth[1] * 0.5, growth[2] * 0.5]
       m.growth = half
-      m.branch(fork, elbow, trunk * 0.62, trunk * 0.36, 0xffffff, 5, fixed)
+      m.branch(fork, elbow, trunk * 0.62, trunk * 0.36, 0xffffff, 4, fixed)
       m.growth = growth
-      m.branch(elbow, tip, trunk * 0.38, trunk * 0.08, 0xffffff, 4, half)
-      m.branch(elbow, shoulder, trunk * 0.24, trunk * 0.05, 0xffffff, 3, half)
-      m.bough(tile, ...shoulder, span * 0.67, thick * 0.74, yaw + 0.67, light * 0.93, true, 5 + i, true)
+      m.branch(elbow, tip, trunk * 0.39, 0, 0xffffff, 4, half)
+      m.branch(elbow, shoulder, trunk * 0.25, 0, 0xffffff, 3, half)
+      // A finer offshoot breaks the straight run to the tip. Grow its
+      // foot with the parent limb so no gap opens at either extreme.
+      const t = 0.42 + 0.067 * i
+      const at: V = [
+        elbow[0] + (tip[0] - elbow[0]) * t,
+        elbow[1] + (tip[1] - elbow[1]) * t,
+        elbow[2] + (tip[2] - elbow[2]) * t,
+      ]
+      const offshoot: V = [
+        tip[0] * 0.89 - dz * swing * span * 0.54,
+        tip[1] - thick * (i % 2 ? 0.54 : 0.45),
+        tip[2] * 0.89 + dx * swing * span * 0.54,
+      ]
+      const from: V = [half[0] * (1 + t), half[1] * (1 + t), half[2] * (1 + t)]
+      m.branch(at, offshoot, trunk * 0.122, 0, 0xffffff, 3, from)
+      m.bough(tile, ...offshoot, span * 0.49, thick * 0.48, yaw - 0.45, light * 0.83, true, 9 + i, 1)
+      m.bough(tile, ...shoulder, span * 0.67, thick * 0.74, yaw + 0.67, light * 0.93, true, 5 + i, 2)
     } else {
       m.growth = growth
       m.branch(fork, tip, trunk * 0.66, 0, 0xffffff, 3, fixed)

@@ -135,15 +135,38 @@ function canopyPasses(source: THREE.MeshLambertMaterial, wind: boolean) {
   for (const pass of [material, depth]) {
     pass.onBeforeCompile = (shader) => {
       const color = pass === material
-      const varying = 'varying float leafTransmission;\n'
+      const varying = 'varying float leafTransmission, sprayCoverage;\n'
       if (color) {
         shader.fragmentShader =
-          varying + shader.fragmentShader.replace('#include <lights_lambert_pars_fragment>', leafLighting)
+          varying +
+          shader.fragmentShader
+            .replace('#include <lights_lambert_pars_fragment>', leafLighting)
+            .replace(
+              '#include <alphatest_fragment>',
+              'diffuseColor.a *= sprayCoverage;\n#include <alphatest_fragment>',
+            )
+        // A spray viewed edge-on collapses to a single dark stripe in
+        // the coarse mips. Thin that stripe with the existing alpha test.
+        // Do this only in the camera pass so shadows don't follow the eye.
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `
+          #include <project_vertex>
+          sprayCoverage = 1.0;
+          if (dot(treePlane, treePlane) > 0.5) {
+            mat3 axes = mat3(instanceMatrix);
+            vec3 scale2 = vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
+            vec3 plane = normalMatrix * (axes * (treePlane / scale2));
+            float facing = abs(dot(normalize(plane), normalize(mvPosition.xyz)));
+            sprayCoverage = smoothstep(0.04, 0.34, facing);
+          }
+          `,
+        )
       }
       if (wind) shader.uniforms.treeTime = time
       shader.vertexShader =
         'attribute vec4 treeShape;\n' +
-        (color ? varying : '') +
+        (color ? 'attribute vec3 treePlane;\n' + varying : '') +
         (wind ? 'uniform float treeTime; attribute float treeFlex;\n' : '') +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
