@@ -17,6 +17,7 @@ class Plant extends Batch {
   growth: V = [0, 0, 0]
   private shape: number[] = []
   private barkLight = 1
+  private wraps: [number, number][] = []
   private leafNormals: [number, number, number, number][] = []
 
   uv(
@@ -45,6 +46,17 @@ class Plant extends Batch {
     // marks solid wood, palms and shrubs which don't use the spray mask.
     const plane = new THREE.Int8BufferAttribute(g.attributes.position.count * 3, 3, true)
     const normal = g.attributes.normal
+    // Both UV seam vertices describe the same surface.
+    const n = new THREE.Vector3()
+    for (const [a, b] of this.wraps) {
+      n.set(
+        normal.getX(a) + normal.getX(b),
+        normal.getY(a) + normal.getY(b),
+        normal.getZ(a) + normal.getZ(b),
+      ).normalize()
+      normal.setXYZ(a, n.x, n.y, n.z)
+      normal.setXYZ(b, n.x, n.y, n.z)
+    }
     for (const [index, x, y, z] of this.leafNormals) {
       plane.setXYZ(index, normal.getX(index), normal.getY(index), normal.getZ(index))
       const scale = 1 / Math.hypot(x, y, z)
@@ -69,25 +81,33 @@ class Plant extends Batch {
     )
   }
 
-  // A ring profile with an offset axis forms the buttress, taper and collar.
+  // Carry the same root flutes up the trunk, fading them into the thin
+  // leader. The profile is closed even where the bark texture wraps.
   trunk(rings: V[], sides: number, tile: Tile, light = 1) {
     this.barkLight = light
+    const tree = tile === 'bark'
     let prev = 0
     for (const [i, [cx, y, r]] of rings.entries()) {
-      const v = (y - rings[0][1]) / (rings[rings.length - 1][1] - rings[0][1])
+      const h = (y - rings[0][1]) / (rings[rings.length - 1][1] - rings[0][1])
+      const v = tree ? Math.sqrt(h) : h
       let start = 0
       for (let j = 0; j <= sides; j++) {
-        const a = (TAU * j) / sides
+        const a = (TAU * (j % sides)) / sides
+        const rib = tree ? Math.cos(3 * a + h) * 0.69 + 0.31 * Math.sin(a * 2) : 0
+        const radius = r * (1 + rib * (0.06 + 0.22 * Math.max(0, 1 - h * 5)))
+        const angle = a + (tree ? 0.23 * h : 0)
+        const shade = i === 0 ? 0.38 : i === 1 ? 0.69 : i === rings.length - 1 ? 0.53 : 0.97
         const k = this.uv(
-          [cx + Math.sin(a) * r, y, Math.cos(a) * r],
+          [cx + Math.sin(angle) * radius, y, Math.cos(angle) * radius],
           tile,
           j / sides,
           v,
-          light * (i === 0 ? 0.38 : i === 1 ? 0.69 : i === rings.length - 1 ? 0.53 : 0.97),
+          light * shade * (1 + rib * 0.14),
         )
         if (j === 0) start = k
         if (i && j) this.face(prev + j - 1, prev + j, k, k - 1)
       }
+      this.wraps.push([start, start + sides])
       prev = start
     }
   }
@@ -155,9 +175,9 @@ class Plant extends Batch {
         dz = Math.sin(a)
       const sin = Math.sin(tilt),
         cos = Math.cos(tilt)
-      const scale = outer ? 0.5 + rand() * 0.13 : !close && !leader && compact && i ? 0.6 : 1
-      const width = r * scale * (close && !outer ? 0.89 : 1)
-      const height = cap ? r * (outer ? 0.6 : 0.67) : h * (outer ? scale : close ? 0.84 : 1)
+      const scale = outer ? 0.53 + rand() * 0.14 : !close && !leader && compact && i ? 0.64 : 1
+      const width = r * scale * (close && !outer ? 0.96 : 1)
+      const height = cap ? r * (outer ? 0.6 : 0.67) : h * (outer ? scale : close ? 0.9 : 1)
       const reach = r * (cap ? 0.06 : outer ? 0.54 + rand() * 0.14 : 0.08)
       const rise = h * (cap ? 0.5 : (rand() - 0.5) * (outer ? 1.03 : 0.21))
       const cant = (rand() - 0.5) * 0.44
@@ -169,13 +189,13 @@ class Plant extends Batch {
         const up = height * (v + u * cant)
         const out = reach - sin * up
         const p: V = [x + dx * along - dz * out, y + rise + up * cos, z + dz * along + dx * out]
-        const tint = pine ? 0xdeeacc : gum ? 0xf1ffff : v > 0 ? 0xfff9d9 : 0xeaf4ff
+        const tint = pine ? 0xd2dfc2 : gum ? (v > 0 ? 0xfff9d6 : 0xd8eae4) : v > 0 ? 0xfff9d9 : 0xdbeaff
         const index = this.uv(
           p,
           tile,
           (1 + mirror * u) / 2,
           (1 + v) / 2,
-          lightness * (1.19 + v * 0.29),
+          lightness * (1.11 + v * 0.37),
           tint,
           this.growth,
           region,
@@ -414,10 +434,10 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
     [-lean * 0.35, y, trunk * 0.36],
   ]
   if (close) {
-    rings.splice(1, 0, [0, 0.3, trunk * 1.13])
-    rings.splice(3, 0, [lean * 0.23, y * 0.74, trunk * 0.61])
+    rings.splice(1, 0, [0, 0.24, trunk * 1.16], [lean * 0.18, y * 0.21, trunk * 0.98])
+    rings.splice(4, 0, [lean * 0.23, y * 0.74, trunk * 0.61])
   }
-  m.trunk(rings, close ? 8 : 5, 'bark', gum ? 1.94 : 1)
+  m.trunk(rings, close ? 9 : 5, 'bark', gum ? 1.78 : 1)
   const size = gum ? 0.55 : pine ? 0.71 : 0.7
   const depth = gum ? 0.61 : 0.69
   m.bough(
@@ -464,15 +484,14 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
       m.growth = half
       m.branch(fork, elbow, trunk * 0.62, trunk * 0.36, 0xffffff, 4, fixed)
       m.growth = growth
-      m.branch(elbow, tip, trunk * 0.39, 0, 0xffffff, 4, half)
       m.branch(elbow, shoulder, trunk * 0.25, 0, 0xffffff, 3, half)
-      // A finer offshoot breaks the straight run to the tip. Grow its
-      // foot with the parent limb so no gap opens at either extreme.
+      // Secondary forks bend into the light before dividing. Pin the
+      // offshoot to the bend even on trees at the two extremes of growth.
       const t = 0.42 + 0.067 * i
       const at: V = [
-        elbow[0] + (tip[0] - elbow[0]) * t,
-        elbow[1] + (tip[1] - elbow[1]) * t,
-        elbow[2] + (tip[2] - elbow[2]) * t,
+        elbow[0] + (tip[0] - elbow[0]) * t - dz * bend * 0.23,
+        elbow[1] + (tip[1] - elbow[1]) * t + thick * 0.073,
+        elbow[2] + (tip[2] - elbow[2]) * t + dx * bend * 0.23,
       ]
       const offshoot: V = [
         tip[0] * 0.89 - dz * swing * span * 0.54,
@@ -480,8 +499,12 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
         tip[2] * 0.89 + dx * swing * span * 0.54,
       ]
       const from: V = [half[0] * (1 + t), half[1] * (1 + t), half[2] * (1 + t)]
-      m.branch(at, offshoot, trunk * 0.122, 0, 0xffffff, 3, from)
-      m.bough(tile, ...offshoot, span * 0.49, thick * 0.48, yaw - 0.45, light * 0.83, true, 9 + i, 1)
+      m.growth = from
+      m.branch(elbow, at, trunk * 0.38, trunk * 0.21, 0xffffff, 3, half)
+      m.growth = growth
+      m.branch(at, tip, trunk * 0.22, 0, 0xffffff, 3, from)
+      m.branch(at, offshoot, trunk * 0.15, 0, 0xffffff, 3, from)
+      m.bough(tile, ...offshoot, span * 0.49, thick * 0.5, yaw - 0.45, light * 0.83, true, 9 + i, 2)
       m.bough(tile, ...shoulder, span * 0.67, thick * 0.74, yaw + 0.67, light * 0.93, true, 5 + i, 2)
     } else {
       m.growth = growth

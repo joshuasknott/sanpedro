@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
-import { SIZE, sprayTile } from '../src/trees/atlas.ts'
+import { SIZE, sprayTile, tiles } from '../src/trees/atlas.ts'
 import { crowns, palms } from '../src/trees/crowns.ts'
 import { addFlex, geometry } from '../src/trees/geometry.ts'
 
@@ -70,6 +70,34 @@ test('the same fan petioles support the folded blades at both detail levels', ()
     assert.ok(tips > roots.length)
     g.dispose()
   }
+})
+
+test('tree trunks have continuous light and position across the bark seam', () => {
+  for (const kind of [...broadleaf, 'date', 'fan'] as const)
+    for (const level of [0, 1] as const) {
+      const g = geometry(kind, level)
+      const { position, normal, uv } = g.attributes
+      const [x, y, w, h] = tiles[kind === 'date' ? 'dateBark' : kind === 'fan' ? 'palm' : 'bark']
+      let rows = 0
+      for (let i = 0; i < position.count; i++) {
+        if (uv.getX(i) * SIZE !== x || (1 - uv.getY(i)) * SIZE < y || (1 - uv.getY(i)) * SIZE > y + h) continue
+        // The first trunk is laid out in horizontal rings. Branch triangles
+        // can reuse the same tile after the last ring.
+        if (rows && position.getY(i) <= position.getY(i - 1)) break
+        let j = i + 1
+        while (j < position.count && uv.getX(j) * SIZE !== x + w) j++
+        assert.ok(j < position.count)
+        for (const attr of [position, normal])
+          assert.ok(
+            new Vector3().fromBufferAttribute(attr, i).distanceTo(new Vector3().fromBufferAttribute(attr, j)) <
+              1e-6,
+          )
+        rows++
+        i = j
+      }
+      assert.ok(rows >= 3)
+      g.dispose()
+    }
 })
 
 test('shared crown meshes retain finite unit normals and stay within the previous triangle budgets', () => {

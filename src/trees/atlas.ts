@@ -318,6 +318,19 @@ function flowers(ctx: Brush, [x, y, w, h]: Rect, fruit = 0) {
   }
 }
 
+// Wrap the seamless bark through the six-pixel gutter. Two courses down
+// the trunk keep the grain close to scale at pavement height.
+function bark(ctx: Brush, image: HTMLImageElement) {
+  const [x, y, w, h] = tiles.bark
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x - 6, y - 6, w + 12, h + 12)
+  ctx.clip()
+  for (let row = -1; row <= 2; row++)
+    for (let col = -1; col <= 1; col++) ctx.drawImage(image, x + col * w, y + row * h * 0.5, w, h * 0.5)
+  ctx.restore()
+}
+
 const atlases = new WeakMap<Textures, ReturnType<typeof canvasTexture>['texture']>()
 export function treeAtlas(textures: Textures) {
   const existing = atlases.get(textures)
@@ -333,7 +346,7 @@ export function treeAtlas(textures: Textures) {
   ctx.drawImage(foliage, 1, h + 1, w - 2, h - 2, ...tiles.blossom)
   flowers(ctx, tiles.blossom)
   trunk(ctx, textures.palm.image as HTMLImageElement)
-  ctx.drawImage(textures.bark.image as HTMLImageElement, 1536, 0, 512, 512)
+  bark(ctx, textures.bark.image as HTMLImageElement)
   ctx.fillStyle = '#fff'
   ctx.fillRect(1632, 1952, 320, 84)
   feather(ctx, plot(tiles.date), false)
