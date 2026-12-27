@@ -37,14 +37,31 @@ export function pavingOrigin(s: Segment) {
   return origin
 }
 
-// A narrow recessed joint with a worn shoulder. Widen only by the pixel
-// footprint and conserve contrast as it recedes into the distance.
+// A signed profile leaves a thin lit shoulder opposite a shaded bevel.
+// Filter each axis separately so lengthwise joints survive grazing angles.
 export const pavingShader = `
-  float paverJoint(vec2 uv, vec2 pitch, vec2 footprint) {
-    vec2 gap = abs(fract(uv + .5) - .5) * pitch;
-    vec2 radius = vec2(.006) + .5 * footprint;
-    vec2 line = (1. - smoothstep(vec2(0.), radius, gap)) * (.006 / radius);
-    return max(line.x, line.y);
+  float paverRelief(vec2 uv, vec2 pitch, vec2 footprint, float width) {
+    vec2 radius = width + .5 * footprint;
+    vec2 d = (fract(uv + .5) - .5) * pitch / radius;
+    vec2 bevel = max(1. - .5 * abs(d), 0.);
+    vec2 bed = max(1. - abs(d), 0.);
+    vec2 relief = (.51 * d * bevel * bevel - .12 * bevel - .5 * bed) * (width / radius);
+    return (1. + relief.x) * (1. + relief.y);
+  }
+  // These three Azahar fan palms (trees/planting.ts) sit too near the
+  // kerb for the full grate. Cut a flush, road-aligned soil square in the
+  // finish with a narrow stone surround and contact under the trunk.
+  vec3 palmOpening(vec3 tile, vec2 p, vec2 footprint, float grit) {
+    vec2 trunk=p.y<977.45 ? vec2(-1417.651,972.539) :
+               p.y<986.71 ? vec2(-1410.574,982.353) : vec2(-1404.286,991.072);
+    vec2 q=abs(mat2(.59326,-.80501,.80501,.59326)*(p-trunk));
+    float r=max(q.x,q.y);
+    float aa=clamp(.5*max(footprint.x,footprint.y),.004,.19);
+    vec3 soil=vec3(.53,.315,.17)*grit*(.36+.64*smoothstep(.16,.34,r));
+    vec3 rim=vec3(.25,.214,.17)*(.56+2.6*grit);
+    vec3 well=mix(soil,rim,smoothstep(.38-aa,.38+aa,r));
+    float contact=1.-.32*(1.-smoothstep(.44,.58,r+grit*.095));
+    return mix(well,tile*contact,smoothstep(.45-aa,.45+aa,r));
   }
   float paverGrain(vec2 cell) {
     vec2 h = fract(cell * vec2(.1031,.11369));

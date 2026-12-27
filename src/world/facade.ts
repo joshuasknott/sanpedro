@@ -320,6 +320,7 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
       vAddress = roomAddress;
       vRise = wallRise * .01;
       vFinish = finishPlane(position, normal);
+      vFinish.x += .61 * dot(position.xz, normal.xz);
       // World-space vertical quads. Reflecting the eye ray reverses only
       // its normal component. Project the other two onto a parallel plane
       // 12 m away, softening the denominator near grazing incidence.
@@ -356,7 +357,8 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
           panel = mod(panel + 8., 16.);
         }
         vec2 cell = vec2(mod(panel,6.),5.-floor(panel/6.));
-        vec2 uvTile = (cell + .016 + fract(vBay)*.968)/6.;
+        vec2 localBay = .016 + fract(vBay) * .968;
+        vec2 uvTile = (cell + localBay) / 6.;
         vec2 bayDx = dFdx(vBay), bayDy = dFdy(vBay);
         vec2 streetDx = dFdx(vStreetUV), streetDy = dFdy(vStreetUV);
         vec2 fineDx = dFdx(vFinish), fineDy = dFdy(vFinish);
@@ -383,6 +385,21 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
           vec4 detail = textureGrad(facades, uvTile, bayDx / 6., bayDy / 6.);
           pane = clamp((1. - detail.a) / .7, 0., 1.);
           vec3 finish = limewash(fineDx, fineDy, vRise);
+          if (panel < 16. && localBay.y < .33) {
+            // Below the projecting sill, shade the return and carry a little
+            // mineral staining from the two ends into the absorbent plaster.
+            // Coordinates match the 320 px panel, including its cropped rim.
+            float kind = mod(panel, 4.);
+            float reach = kind < 2. ? 96. : kind < 3. ? 65. : 84.;
+            float below = (kind < 2. ? 38. : 104.) - localBay.y * 320.;
+            float side = abs(localBay.x - .5) * 320. - reach;
+            float porous = 1. - smoothstep(.81, .935, finish.r);
+            float resolved = 1. - smoothstep(.022, .085, abs(bayDx.x) + abs(bayDy.x));
+            float drip = (1. - smoothstep(1., 12., abs(side + 4.))) * porous * resolved;
+            float underSill = (1. - smoothstep(-5., 6., side)) * (1. - smoothstep(0., 24., below));
+            float trail = drip * (1. - smoothstep(3., 27. + 46. * porous, below));
+            finish *= 1. - smoothstep(-1., 2., below) * (.14 * underSill + vec3(.12, .14, .18) * trail);
+          }
           diffuseColor.rgb *= detail.rgb * mix(finish, vec3((.63 + seed * .38) * (1. - fresnel)), pane);
         }
         if (pane > .001) {

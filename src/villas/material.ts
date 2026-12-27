@@ -38,7 +38,9 @@ export function masonryMaterial(tile: Texture, plaster?: Texture) {
         `
         #include <begin_vertex>
         vFinish = finishPlane(position, normal);
-        if (abs(normal.y) > .55 && uv.x <= 1.5) vMapUv.y = 1.;
+        // Stagger the plaster on parallel walls without resetting at bay seams.
+        if (abs(normal.y) <= .55) vFinish.x += .61 * dot(position.xz, normal.xz);
+        else if (uv.x <= 1.5) vMapUv.y = 1.;
       `,
       )
     shader.fragmentShader =
@@ -50,13 +52,17 @@ export function masonryMaterial(tile: Texture, plaster?: Texture) {
         vec2 footprint = abs(dx) + abs(dy);
         vec2 mapDx = dFdx(vMapUv), mapDy = dFdy(vMapUv);
         if (vMapUv.x > 1.5) {
-          // Keep the tile pitch and stagger weathering across the hips.
-          // Pale clays chalk towards buff, darker fired tiles stay russet.
-          diffuseColor *= textureGrad(map, vMapUv, mapDx, mapDy);
+          // The photographed tile is already brown. Let the surveyed clay
+          // colour show through on chalky crowns, retaining the dark laps.
+          vec3 tile = textureGrad(map, vMapUv, mapDx, mapDy).rgb;
+          float crown = smoothstep(.073, .215, tile.r);
+          tile.gb = mix(tile.gb, tile.rr, .14 + .30 * crown);
           float patina = textureGrad(stucco, vFinish * .108, dx * .108, dy * .108).r;
           float buff = smoothstep(.33, .58, vColor.g / max(.01, vColor.r));
-          float fade = smoothstep(.20, .48, patina + .035 * buff);
-          diffuseColor.rgb *= mix(vec3(.61, .53, .51), vec3(1.01, 1.09, 1.19), fade);
+          // The second photograph averages .27 in linear red. Centre the
+          // weathering around it so it survives minification across a roof.
+          float fade = smoothstep(.175, .405, patina + .026 * buff);
+          diffuseColor.rgb *= tile * mix(vec3(.64, .56, .54), vec3(.96, 1.04, 1.08), fade);
         } else if (vMapUv.x < -.5) {
           // Negative U marks the buried plinth. V is metres relative to
           // the threshold, so courses step with the houses on a slope.
@@ -78,8 +84,16 @@ export function masonryMaterial(tile: Texture, plaster?: Texture) {
           float height = footprint.y / max(.00001, span);
           float wall = smoothstep(1.75, 2.5, height) * step(.00001, span);
           float rise = mix(1., vMapUv.y * height, wall);
-          float eave = wall * (1. - smoothstep(.02, .31, (1. - vMapUv.y) * height));
-          diffuseColor.rgb *= limewash(dx, dy, rise) * (1. - .17 * eave);
+          vec3 finish = limewash(dx, dy, rise);
+          // A thin contact shadow under copings; dirt travels further down
+          // porous patches. Use the same full-wall UV on split elevations.
+          float drop = (1. - vMapUv.y) * height;
+          float coping = smoothstep(.42, .68, height) * step(.00001, span);
+          float porous = 1. - smoothstep(.81, .935, finish.r);
+          float runoff = porous * (1. - smoothstep(.02, .16 + .46 * porous, drop));
+          float contact = 1. - smoothstep(.0, .14 + .11 * wall, drop);
+          finish *= 1. - coping * (.175 * contact + runoff * vec3(.095, .11, .135));
+          diffuseColor.rgb *= finish;
         }
       `,
       )

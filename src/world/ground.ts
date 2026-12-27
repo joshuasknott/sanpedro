@@ -187,7 +187,9 @@ function surfaceMaterial(
         // Use aggregate without the staggered joints baked into tPaving.
         vec2 aggregate=k==11. ? vec2(gStreet.x,gFloor.w) : p;
         float grit=texture2D(tSoil,aggregate*.46).r;
-        float patina=.55+1.93*grit+1.16*noiseA;
+        float patina=.38+2.46*grit+1.46*noiseA;
+        // The same aggregate breaks up the lip of the mortar by about 1 mm.
+        float jointWidth=clamp(.010-.019*grit,.005,.009);
         vec2 footprint=fwidth(gStreet);
         if(k==5.) {
           // 30 cm squares between brick runners. On Calle 16 the wider
@@ -201,24 +203,32 @@ function surfaceMaterial(
           if(brick) uv.x+=.5*mod(floor(uv.y),2.);
           vec2 cell=floor(uv);
           float batch=paverGrain(cell);
-          float joint=paverJoint(uv,pitch,footprint);
-          vec3 tile=gFinish==4. ? vec3(.435,.256,.155) :
+          float relief=paverRelief(uv,pitch,footprint,jointWidth);
+          vec3 tile=gFinish==4. ? vec3(.398,.223,.127) :
                     gFinish==3. ? vec3(.287,.285,.27) :
                     gFinish==2. ? vec3(.391,.218,.176) : vec3(.451,.327,.156);
           if(brick) tile=gFinish==3. ? vec3(.214,.212,.207) :
-                         gFinish==4. ? vec3(.319,.122,.075) : tile*vec3(.82,.73,.68);
+                         gFinish==4. ? vec3(.282,.104,.062) : tile*vec3(.82,.73,.68);
           // Small, contiguous repairs from a different batch of concrete.
           float repair=step(.933,paverGrain(floor(cell*vec2(.25,.5))+17.));
-          tile=mix(tile,vec3(.35,.303,.244),repair*.52);
+          // Fired pieces vary in hue as well as value. Keep the grey lanes neutral.
+          if(gFinish!=3.) tile.gb*=1.+(batch-.5)*(brick ? .26 : .13);
+          tile=mix(tile,vec3(.34,.284,.223),repair*.35);
           float margin=1.-smoothstep(.0,.35,min(gStreet.y-.28,end+.12-gStreet.y));
-          surf=tile*patina*(.90+.20*batch)*(1.-.61*joint)*(1.-margin*(.24-.76*grit));
+          surf=tile*patina*(.88+.24*batch)*relief*(1.-margin*(.30-1.05*grit));
+          if(gFinish==4. && abs(p.x+1411.)<8. && abs(p.y-982.)<11.)
+            surf=palmOpening(surf,p,footprint,grit);
         } else {
           // Share metre joints and the same casting shade across cap and face.
-          float joint=paverJoint(vec2(gStreet.x,.5),vec2(1.),footprint);
+          float relief=paverRelief(vec2(gStreet.x,.5),vec2(1.),footprint,jointWidth+.003);
           float shade=paverGrain(vec2(floor(gStreet.x),.38));
-          surf=vec3(.404,.387,.35)*patina*(.92+.16*shade)*(1.-.52*joint);
-          if(k==11.) surf*=.41+.51*smoothstep(.04,.95,gStreet.y);
-          else surf*=.89+.14*(1.-smoothstep(.01,.09,abs(gStreet.y)));
+          surf=mix(vec3(.241,.226,.202),vec3(.338,.329,.307),shade)*patina*relief;
+          if(k==11.) surf*=.35+.59*smoothstep(.02,.97,gStreet.y);
+          else {
+            // Weathered nose with a narrow highlight and a darker bed at the bricks.
+            float lip=abs(gStreet.y);
+            surf*=.79+.21*smoothstep(.0,.075,.28-lip)+.12*(1.-smoothstep(.0,.036,lip));
+          }
         }
       } else if (k == 2.0 || k >= 11.0) {
         bool upright=k>=11.;
