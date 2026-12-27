@@ -23,6 +23,22 @@ const size = 256,
   rowsTotal = height * strips,
   maskRows = strips * 8
 
+// The small atlas supplies the low-frequency tint and cutout silhouettes.
+// Only solid hedge faces also use the seamless close-up. The longitudinal
+// coordinate follows wall mitres, while height keeps the leaves in scale
+// on low sills and full-height screens alike.
+export const privetShader = `
+  #include <map_fragment>
+  float band = vMapUv.y * ${strips}. - ${finish.privet}.;
+  if (band > 0. && band < 1.) {
+    vec2 st = vec2(vMapUv.x * 1.54 + site.y * .073,
+                   site.y * .547 + vMapUv.x * .213 + band * .23);
+    vec3 leaves = texture2D(privet, st).rgb;
+    diffuseColor.rgb = diffuseColor.rgb * .18 + leaves.g * vec3(.82,1.05,1.06)
+                       + leaves * vec3(1.75,.95,1.6);
+  }
+`
+
 function atlas() {
   const data = new Uint8ClampedArray(size * rowsTotal * 4)
   const rnd = random(52833)

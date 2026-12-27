@@ -1,6 +1,7 @@
-import { bar, frame, tri, type Site } from '../heritage/site.ts'
-import { mix, random, TAU } from '../math.ts'
-import type { V } from '../world/batch.ts'
+import type { Texture } from 'three'
+import { bar, frame, type Site } from '../heritage/site.ts'
+import { mix, random } from '../math.ts'
+import { Batch, colorMaterial, type V } from '../world/batch.ts'
 import { floor } from './rubber.ts'
 import { benches } from './sites.ts'
 
@@ -61,33 +62,86 @@ function seats(site: Site) {
   }
 }
 
-// The clipped evergreen screen follows Calle 4 behind the swing. A shaded
-// core survives the detail cutoff, with individual sprays only at close range.
-function hedge(site: Site) {
+// Wrap the privet continuously across both faces and over the crown. Tilt
+// the UV axes so the same patch of leaves never repeats at eye level.
+function hedge(site: Site, privet?: Texture) {
   const rand = random(1704)
   const z = (x: number) => -5.02 - 0.041 * x
-  for (let i = 0; i <= 23; i++) {
-    const x = -5.82 + i * 0.55
+  const foliage = privet ? new Batch() : site.main
+  const tint = privet ? 0xc7e1e5 : 0x52703e
+  const steps = 34
+  let previous: number[] = []
+  for (let i = 0; i <= steps; i++) {
+    const end = i === 0 || i === steps
+    const x = -6.15 + (13.31 * i) / steps + (end ? 0 : (rand() - 0.5) * 0.16)
     const y = site.ground(x, z(x))
-    const height = 1.12 + rand() * 0.23
-    const tint = [0x476638, 0x415e37, 0x526e3c, 0x466339][i % 4]
-    const ring = (j: number, r: number, up: number): V => {
-      const a = (j * TAU) / 7
-      return [x + r * Math.sin(a), y + up, z(x) + r * Math.cos(a)]
+    const center = z(x) + (rand() - 0.5) * 0.08
+    const width = (end ? 0.29 : 0.39) + rand() * 0.075
+    const h = 1.17 + 0.058 * Math.sin(x * 1.72) + rand() * 0.093 - (end ? 0.09 : 0)
+    const light = 0.79 + 0.13 * Math.sin(x * 2.2) + rand() * 0.19
+    const profile: V[] = []
+    const ring: number[] = []
+    function point(side: number, up: number, arc: number, tone: number) {
+      const p: V = [x, y + up, center + width * side]
+      profile.push(p)
+      ring.push(foliage.vertex(p, tint, 0.6 * x - 0.14 * arc, 0.6 * arc + 0.14 * x, light * tone))
     }
-    for (let j = 0; j < 7; j++) {
-      const a = ring(j, 0.49, height - 0.18),
-        b = ring(j + 1, 0.49, height - 0.18)
-      site.main.quad(ring(j, 0.31, -0.04), ring(j + 1, 0.31, -0.04), b, a, tint, 1, 1, 0, 0, 0.36, 1)
-      tri(site.main, a, b, [x, y + height, z(x)], tint)
-      for (let k = 0; k < 3; k++) {
-        const p = j + rand(),
-          h = height * (0.22 + rand() * 0.72)
-        const leaf = rand() > 0.6 ? 0x758d46 : 0x536e3b
-        tri(site.fine, ring(p - 0.21, 0.41, h - 0.19), ring(p + 0.24, 0.43, h), ring(p, 0.59, h + 0.19), leaf)
+    point(-0.79, -0.08, -0.08, 0.26)
+    point(-1 - rand() * 0.09, h * 0.47, h * 0.47, 0.71)
+    point(-1, h - 0.19, h - 0.19, 0.91)
+    point(-0.77, h - rand() * 0.09, h, 1.05)
+    point(0, h + rand() * 0.04, h + width * 0.8, 1.15)
+    point(0.77, h - rand() * 0.09, h + width * 1.6, 1.06)
+    point(1, h - 0.19, h + width * 1.6 + 0.19, 0.92)
+    point(1 + rand() * 0.09, h * 0.47, h * 1.53 + width * 1.6, 0.73)
+    point(0.79, -0.08, 2 * h + width * 1.6 + 0.08, 0.26)
+
+    if (i) {
+      for (let j = 1; j < ring.length; j++) {
+        foliage.triangle(previous[j - 1], previous[j], ring[j])
+        foliage.triangle(previous[j - 1], ring[j], ring[j - 1])
       }
     }
+    previous = ring
+    if (end) {
+      // Separate UVs on the short returns, facing up and down Calle 4.
+      const cap = profile.map((p) => foliage.vertex(p, tint, p[2] / 1.6, p[1] / 1.6, 0.34 + 0.54 * (p[1] - y)))
+      const mid = foliage.vertex([x, y + 0.6, center], tint, center / 1.6, (y + 0.6) / 1.6, 0.69)
+      if (!i) cap.reverse()
+      for (let j = 0; j < cap.length; j++) foliage.triangle(mid, cap[j], cap[(j + 1) % cap.length])
+    }
+
+    // New growth on the shoulders and on the street-facing side. Keep
+    // the fine stems and paired leaves in the existing close-range draw.
+    for (let j = 0; j < (i % 2 ? 2 : 1); j++) {
+      const side = rand() < 0.61 ? -1 : 1
+      const top = j === 0
+      const base = top ? h - 0.09 : h * (0.33 + rand() * 0.44)
+      const depth = top ? width * (0.36 + rand() * 0.4) : width - 0.04
+      const lean = (rand() - 0.5) * 0.16
+      const reach = top ? 0.12 + rand() * 0.065 : 0.11
+      const out = top ? 0.095 : 0.16
+      const shoot = (t: number, dx = 0, dy = 0, dz = 0): V => [
+        x + t * lean + dx,
+        y + base + reach * t + dy,
+        center + side * (depth + out * t + dz),
+      ]
+      site.fine.quad(shoot(0, -0.009), shoot(0, 0.009), shoot(1, 0.003), shoot(1, -0.003), 0x68733d)
+      const leaf = top ? 0x829945 : 0x5c7c39
+      for (const s of [-1, 1]) {
+        const t = 0.65 + s * 0.1
+        site.fine.quad(
+          shoot(t),
+          shoot(t, s * 0.028, 0.05),
+          shoot(t, s * 0.085, 0.067, 0.04),
+          shoot(t, s * 0.057, 0.016, 0.037),
+          leaf,
+        )
+      }
+      site.fine.quad(shoot(0.92), shoot(1.1, -0.026), shoot(1.32, 0, 0.02), shoot(1.14, 0.024, 0.013), leaf)
+    }
   }
+  if (privet) foliage.addTo(site.root, colorMaterial(privet), true)
   site.barrier([-5.82, z(-5.82)], [6.83, z(6.83)], 0.34)
 }
 
@@ -113,9 +167,9 @@ function light(site: Site) {
   }
 }
 
-export function garden(site: Site) {
+export function garden(site: Site, privet?: Texture) {
   paving(site)
   seats(site)
-  hedge(site)
+  hedge(site, privet)
   light(site)
 }

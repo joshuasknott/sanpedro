@@ -13,7 +13,7 @@ export function createParque(assets: Assets): District {
   const solids: Solid[] = []
   const site = new Site(assets.streets, solids, 'Parque infantil · Guadalmina Baja', east, south, 14, Math.PI / 2)
   rubber(site)
-  garden(site)
+  garden(site, assets.textures?.privet)
   tower(site)
   swings(site)
   const { root, near, radius } = site

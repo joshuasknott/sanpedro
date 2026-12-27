@@ -18,22 +18,24 @@ Place references are documented in [Guadalmina](docs/guadalmina.md), [the strand
 
 The following [Poly Haven](https://polyhaven.com/license) assets are [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The WebP images in [public/art](public/art/) are reduced-resolution derivatives.
 
-| Game texture | Original |
-| --- | --- |
-| `asphalt.webp` | [clean_asphalt](https://polyhaven.com/a/clean_asphalt) |
-| `worn.webp` | [asphalt_02](https://polyhaven.com/a/asphalt_02) |
-| `stone.webp` | [concrete_pavement](https://polyhaven.com/a/concrete_pavement) |
-| `soil.webp` | [grass_ground](https://polyhaven.com/a/grass_ground) |
-| `lawn.webp` | [leafy_grass](https://polyhaven.com/a/leafy_grass) |
-| `palm.webp` | [palm_tree_bark](https://polyhaven.com/a/palm_tree_bark) |
-| `bark.webp` | [bark_brown_02](https://polyhaven.com/a/bark_brown_02) |
-| `tile.webp` | [roof_tiles_14](https://polyhaven.com/a/roof_tiles_14) |
-| `plaster.webp` | [white_plaster_02](https://polyhaven.com/a/white_plaster_02) |
-| `sand.webp` | [coast_sand_01](https://polyhaven.com/a/coast_sand_01) |
-| `paseo.webp` | [terracotta_floor_tiles](https://polyhaven.com/a/terracotta_floor_tiles) |
-| `sky.webp` | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) |
+| Game texture   | Original                                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| `asphalt.webp` | [clean_asphalt](https://polyhaven.com/a/clean_asphalt)                                                     |
+| `worn.webp`    | [asphalt_02](https://polyhaven.com/a/asphalt_02)                                                           |
+| `stone.webp`   | [concrete_pavement](https://polyhaven.com/a/concrete_pavement)                                             |
+| `soil.webp`    | [grass_ground](https://polyhaven.com/a/grass_ground)                                                       |
+| `lawn.webp`    | [leafy_grass](https://polyhaven.com/a/leafy_grass)                                                         |
+| `palm.webp`    | [palm_tree_bark](https://polyhaven.com/a/palm_tree_bark)                                                   |
+| `bark.webp`    | [bark_brown_02](https://polyhaven.com/a/bark_brown_02)                                                     |
+| `tile.webp`    | [roof_tiles_14](https://polyhaven.com/a/roof_tiles_14)                                                     |
+| `plaster.webp` | [white_plaster_02](https://polyhaven.com/a/white_plaster_02)                                               |
+| `sand.webp`    | [coast_sand_01](https://polyhaven.com/a/coast_sand_01)                                                     |
+| `paseo.webp`   | [terracotta_floor_tiles](https://polyhaven.com/a/terracotta_floor_tiles)                                   |
+| `sky.webp`     | [kloofendal_48d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)       |
 | `showers.webp` | [overcast_soil_puresky](https://polyhaven.com/a/overcast_soil_puresky) by Sergej Majboroda and Jarod Guest |
-| `evening.webp` | [table_mountain_1_puresky](https://polyhaven.com/a/table_mountain_1_puresky) |
+| `evening.webp` | [table_mountain_1_puresky](https://polyhaven.com/a/table_mountain_1_puresky)                               |
+
+[Sisters.seamless](https://commons.wikimedia.org/wiki/File:Outdoor_green_healthy_vegetation_leaves_foliage_dense_hedge_seamless_texture.jpg) photographed the hedge texture used in Guadalmina Baja. It is included as `public/art/privet.webp` at 896 × 896 under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 [Foam001](https://ambientcg.com/view?id=Foam001) from ambientCG supplies the wave foam opacity sample. [CC0 1.0](https://docs.ambientcg.com/license/). The ironwork atlas, signs, instrument graphics, window layouts and other generated materials are project work.
 
@@ -52,11 +54,11 @@ The three instrumental tracks, **Paseo**, **Levante** and **Brisa**, were made f
 
 ## Software and type
 
-| Component | Licence |
-| --- | --- |
-| [Three.js](https://threejs.org/) | [MIT](public/licenses/three.txt) |
-| [fflate](https://github.com/101arrowz/fflate) bundled with Three.js | [MIT](public/licenses/fflate.txt) |
-| [Barlow Condensed](https://github.com/jpt/barlow) | [SIL Open Font License 1.1](public/licenses/barlow-condensed.txt) |
-| [Manrope](https://github.com/googlefonts/manrope) | [SIL Open Font License 1.1](public/licenses/manrope.txt) |
+| Component                                                           | Licence                                                           |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [Three.js](https://threejs.org/)                                    | [MIT](public/licenses/three.txt)                                  |
+| [fflate](https://github.com/101arrowz/fflate) bundled with Three.js | [MIT](public/licenses/fflate.txt)                                 |
+| [Barlow Condensed](https://github.com/jpt/barlow)                   | [SIL Open Font License 1.1](public/licenses/barlow-condensed.txt) |
+| [Manrope](https://github.com/googlefonts/manrope)                   | [SIL Open Font License 1.1](public/licenses/manrope.txt)          |
 
 Third-party terms apply to the respective materials. No general licence is granted here for the game's original source, models, sound or branding.

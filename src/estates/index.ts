@@ -4,7 +4,7 @@ import { clamp } from '../math.ts'
 import type { Assets } from '../world/assets.ts'
 import { Batch } from '../world/batch.ts'
 import { Chunks, trimBatch } from '../world/chunks.ts'
-import { finishes, Work } from './finishes.ts'
+import { finishes, privetShader, Work } from './finishes.ts'
 import { entrance } from './gates.ts'
 import { layout } from './layout.ts'
 import type { Plot, Solid } from './layout.ts'
@@ -16,7 +16,7 @@ import { putScreen, siteScreen } from './works.ts'
 
 type Feature = Plot | Pool | typeof solarCanopy | typeof siteScreen
 
-export function createEstates({ streets }: Assets) {
+export function createEstates({ streets, textures }: Assets) {
   const root = new THREE.Group()
   root.name = 'Guadalmina · jardines y entradas'
   const solids: Solid[] = []
@@ -24,14 +24,17 @@ export function createEstates({ streets }: Assets) {
     water = waterMaterial()
   const lamps = new THREE.Uniform(0)
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, streetUniforms(streets), { lampScale: lamps })
+    Object.assign(shader.uniforms, streetUniforms(streets), {
+      lampScale: lamps,
+      privet: { value: textures?.privet },
+    })
     shader.vertexShader =
       'varying vec3 site;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nsite=position;')
     shader.fragmentShader =
       streetShader +
-      'uniform float lampScale; varying vec3 site;\n' +
-      shader.fragmentShader.replace(
+      'uniform sampler2D privet; uniform float lampScale; varying vec3 site;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', privetShader).replace(
         '#include <opaque_fragment>',
         `
         if(lampScale>.0) outgoingLight+=diffuseColor.rgb*streetWall(site,inverseTransformDirection(normal, viewMatrix))*lampScale;

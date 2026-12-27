@@ -29,6 +29,7 @@ const maps = [
   'evening',
   'showers',
   'foliage',
+  'privet',
   'foam',
   'castings',
   'region',
