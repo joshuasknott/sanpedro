@@ -40,6 +40,15 @@ test('compacted centre, loose shoulders and connecting pavements at the Calle 6A
   assert.equal(core.surface, 'sand')
   assert.equal(core.packing, 1)
   assert.equal(shoulder.packing, 0)
+  for (const [px, pz] of [
+    [-558, 1412],
+    [-550, 1403.9],
+    [-544.6, 1399.24],
+  ]) {
+    const access = strike(px, pz)
+    assert.equal(access.surface, 'sand')
+    assert.equal(access.packing, 0)
+  }
   const a = render(core),
     b = render(shoulder)
   assert.ok(a.bursts[0][2] > b.bursts[0][2])
@@ -55,7 +64,7 @@ test('compacted centre, loose shoulders and connecting pavements at the Calle 6A
     assert.equal(strike(sx, sz).packing, 1)
   }
   for (const [px, pz] of [
-    [-558, 1412],
+    [-542.3, 1397.25],
     [-1119.8, 1778],
     [-1023, 1702],
     [-40.6, 978.9],

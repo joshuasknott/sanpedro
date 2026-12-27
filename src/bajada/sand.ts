@@ -3,6 +3,13 @@ import type { streetProfile } from '../world/road-profile.ts'
 import { TILE } from '../world/surface.ts'
 import type { Streets } from '../world/town.ts'
 
+// IGN PNOA shows a short landing at Calle 6A and loose beach beyond it.
+// Only the diagonal footway and the through trail have kind 5 in this box.
+// Use the midpoint of the blended landing for footfalls too.
+export function calle6aSand(x: number, z: number) {
+  return x > -562 && x < -541 && z >= 1398 && z < 1418
+}
+
 // Playa de Guadalmina, OSM 614282766 (surface=sand). The town file strips
 // way IDs but retains the ordered footway, including its two endpoints.
 // Project the existing vertices on load, never the pixels or the walker.
@@ -59,7 +66,13 @@ export function sandTrail(streets: Streets, east: number, south: number, tile: R
     // at the service road and taper into the eastern promenade.
     const fade = clamp((x - line[1]) / 4) * clamp((z - line[line.length - 1]) / 6)
     const edge = streets.nearest(x, z)?.edge ?? Infinity
-    coords[2 * i] = Math.round(64 * side * Math.sqrt(best))
-    coords[2 * i + 1] = Math.round(64 * fade * clamp((edge - 1.7) / 1.5))
+    const distance = Math.sqrt(best)
+    // The shader covers 1.17 m per unit of weight before feathering out.
+    // Widen only the loose sand. Keep the signed offset across the shared
+    // fork triangles so the compacted through tread never turns inland.
+    // The next vertex row at z=1400 blends back to the hard apron at ~1398.
+    const width = distance > 1.17 && calle6aSand(x, z) ? distance * 1.5 : 1
+    coords[2 * i] = Math.round(64 * side * distance)
+    coords[2 * i + 1] = Math.round(64 * width * fade * clamp((edge - 1.7) / 1.5))
   }
 }

@@ -69,9 +69,33 @@ test('Guadalmina sand tread follows the beach through the Calle 12, 13 and 6A fo
   assert.ok(Math.abs(a.offset + 0.75) < 0.06 && Math.abs(b.offset - 0.75) < 0.06)
 })
 
+test('Calle 6A landing fades to loose sand on the diagonal without a second compacted tread', () => {
+  const spur = streets.data.paths.find((p) => p[1] === -560.46 && p[2] === 1416.85 && p.at(-2) === -537.76)!
+  for (let i = 1; i + 3 < spur.length; i += 2) {
+    const x = spur[i],
+      z = spur[i + 1]
+    const dx = spur[i + 2] - x,
+      dz = spur[i + 3] - z
+    const length = Math.hypot(dx, dz)
+    for (let d = 0; d < length; d += 0.25) {
+      for (const across of [-0.9, 0, 0.9]) {
+        const px = x + (d * dx - across * dz) / length
+        const pz = z + (d * dz + across * dx) / length
+        if (pz < 1399.5) continue
+        const { kind, offset, weight } = sample(px, pz)
+        assert.equal(kind, 5)
+        assert.ok(weight >= 0.999 && Math.abs(offset) <= 1.17 * weight, 'no slivers of paving on the beach')
+        if (pz < 1413) assert.ok(Math.abs(offset) > 1.02, 'only the through path is compacted')
+      }
+    }
+  }
+  const blend = sample(-543.25, 1398.07)
+  assert.ok(Math.abs(blend.offset) > 1.17 * blend.weight && Math.abs(blend.offset) < 1.9 * blend.weight)
+})
+
 test('sand stays off connecting pavements, the service road and the urban promenade', () => {
   for (const [x, z] of [
-    [-558, 1412],
+    [-542.3, 1397.25],
     [-1119.8, 1778],
     [-1023, 1702],
     [-40.6, 978.9],

@@ -1,3 +1,4 @@
+import { calle6aSand } from '../bajada/sand.ts'
 import { clamp, ease, Grid } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 
@@ -60,4 +61,5 @@ export function sandPacking(streets: Streets, x: number, z: number) {
     best = Math.min(best, (u - t * leg.dx) ** 2 + (v - t * leg.dz) ** 2)
   }
   if (best <= 1.1 ** 2) return 1 - ease((Math.sqrt(best) - 0.28) / (0.87 - 0.28))
+  if (calle6aSand(x, z)) return 0
 }
