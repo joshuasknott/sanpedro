@@ -18,7 +18,7 @@ import { masonryMaterial, tileFaces } from '../villas/material.ts'
 import type { Tiles } from '../villas/material.ts'
 import { estate, plan } from '../villas/plan.ts'
 import type { Villa } from '../villas/plan.ts'
-import { elevations, reveals } from '../villas/facades.ts'
+import { elevations, revealRuns, reveals } from '../villas/facades.ts'
 import { roof as villaRoof } from '../villas/roof.ts'
 import { terraces, joinery } from '../villas/porches.ts'
 
@@ -330,7 +330,12 @@ export class Buildings {
             runs.push(geometry.build())
             yield
           }
-          reveals(villa, geometry)
+          if (slice) {
+            for (const run of revealRuns(villa, geometry, trimTriangles)) {
+              runs.push(run)
+              yield
+            }
+          } else reveals(villa, geometry)
           if (slice && geometry.count >= trimTriangles / 3) {
             runs.push(geometry.build())
             yield

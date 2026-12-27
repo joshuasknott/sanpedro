@@ -425,10 +425,11 @@ function jambs(v: Villa, s: Side, solid: Batch, u: number, w: number, foot: numb
   }
 }
 
-function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
+function* trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch, limit: number) {
   const front = y === v.base ? apartmentFront(v) : undefined
   const rowStyle = windowRow(v, y)
   for (const s of sides) {
+    if (solid.count >= limit) yield solid.build()
     if (v.fork && forkWall(v, s, y, solid)) continue
     if (v.neighbour && fittedWindows(v, s, y, solid)) continue
     if (plain(v, s)) {
@@ -451,6 +452,8 @@ function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
       const u = (i + 0.5) * span
       for (let f = 0; f < count; f++) {
         if (!f && (portal?.[0] === i || (y === v.base && s === v.entry && i === entryBay(s)))) continue
+        // Jambs, shutters and sills never share vertices across openings.
+        if (solid.count >= limit) yield solid.build()
         const foot = y + f * v.floor
         if (glass) {
           if (v.complex && f > 1) continue
@@ -487,16 +490,21 @@ function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
   }
 }
 
-export function reveals(v: Villa, solid: Batch) {
+export function* revealRuns(v: Villa, solid: Batch, limit: number) {
   if (v.pueblo) return townhouses(v, solid)
   if (!v.fork && !apartmentFront(v)?.[v.entry.id]) entrance(v, solid)
   if (v.annex) return
   if (v.tiers) {
-    for (const t of v.tiers) trim(v, t.sides, v.base + v.floor * t.start, t.count, solid)
+    for (const t of v.tiers) yield* trim(v, t.sides, v.base + v.floor * t.start, t.count, solid, limit)
     return
   }
-  trim(v, v.sides, v.base, v.upper ? 1 : v.floors, solid)
-  if (v.upper) trim(v, v.upper.sides, v.base + v.floor, 1, solid)
+  yield* trim(v, v.sides, v.base, v.upper ? 1 : v.floors, solid, limit)
+  if (v.upper) yield* trim(v, v.upper.sides, v.base + v.floor, 1, solid, limit)
+}
+
+export function reveals(v: Villa, solid: Batch) {
+  // With no limit the full elevation is written into the caller's batch.
+  revealRuns(v, solid, Infinity).next()
 }
 
 // Pueblo de Guadalmina. A mapped outline can contain a whole row of homes.
