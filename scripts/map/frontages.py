@@ -18,6 +18,7 @@ from shapely.ops import substring
 from baja import BASE, DISTRICT, compact, ortho_patch, polygon, read, ring
 from geometry import paths, polygons
 from pools import game_features, obstacles
+from returns import fill_returns
 
 # Ground observations are fixed to the map, never to temporary WFS row numbers.
 OPEN = geo.points([(-1263.67, 1168.31), (-1335.22, 1157.43), (-1337.15, 1036.52),
@@ -393,6 +394,8 @@ def fit_lines(town, survey, game):
         # The two lots on opposite sides of a division share one line.
         dividers.append((lot, p, garden, avoid, seed, era))
     # Round the full survey once. Truncating every run loses about 180 m.
+    counts["metres"] += fill_returns(out, dividers)
+    counts["lines"] = len(out)
     counts["metres"] = round(counts["metres"])
     print("Frontages", counts, "of", len(hints), "reviewed entrances")
     print("Unfitted", [list(pt.coords[0]) for i,(pt,*_) in enumerate(hints) if i not in used])

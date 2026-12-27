@@ -24,6 +24,7 @@ from shapely.geometry.polygon import orient
 
 from baja import CALLE_14, RESERVED, polygon, read
 from geometry import paths, polygons
+from returns import CALLE_7A
 
 BASE = Path(".cache/cadre-baseline/town.json")
 SURVEY = Path(".cache/cadastre/guadalmina.json")
@@ -117,7 +118,11 @@ def obstacles(town, original, survey, game):
         yield Polygon(p).buffer(.4)
     for gate, depth, *p in game["fronts"]:
         line = paths(p)
-        yield LineString(line).buffer(.7)
+        # The short plain return on Calle 7A has no hedge. A 45 cm
+        # margin keeps the surveyed pool above the area threshold and
+        # leaves half a metre between its fitted deck and the wall axis.
+        margin = .45 if gate < 0 and tuple(line) == CALLE_7A else .7
+        yield LineString(line).buffer(margin)
         if gate >= 0:
             (x, z), (a, b) = line[gate:gate + 2]
             u, v = (x+a)/2, (z+b)/2

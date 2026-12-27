@@ -36,7 +36,12 @@ ORCHARD = [
 def masks(town, survey):
     # Include roof and pool polygons from both surveys, including outlines
     # not retained in the game. Keep the crown centres back from walls.
-    obstacles = [RESERVED.buffer(5)]
+    # Exclude the four low parterres inside the Calle 7 patio and the
+    # planted west return on Calle 8. These are modelled separately in
+    # src/trees/courtyards.ts. Counting them twice would displace real
+    # crowns elsewhere when the 1,650 highest-scoring sites are selected.
+    obstacles = [RESERVED.buffer(5), box(-890, 1169, -877, 1182),
+                 box(-1157, 1399, -1147, 1412)]
     for row in survey["parts"]:
         if row["floors"] and DISTRICT.intersects(p := polygon(row)):
             obstacles.append(geo.make_valid(p).buffer(1.5))
