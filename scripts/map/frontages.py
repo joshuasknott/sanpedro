@@ -258,13 +258,43 @@ def typeset(coords):
     return [round(q, 2) for p in coords for q in p]
 
 
+def corner_return(runs):
+    # The forecourt between Calles 4 and 5 faces the roundabout. The
+    # parcel corner splits the opening across two differently named runs.
+    tip = Point(-1419.5, 900.76)
+    a = next((i for i, (name, s) in enumerate(runs)
+              if name == "Calle 5" and tip.distance(Point(s.coords[-1])) < .4), None)
+    b = next((i for i, (name, s) in enumerate(runs)
+              if name == "Calle 4" and tip.distance(Point(s.coords[0])) < .4), None)
+    if a is None or b is None:
+        return
+    left = substring(runs[a][1], 0, -4.55)
+    right = substring(runs[b][1], 4.3, runs[b][1].length)
+    runs[a] = (runs[a][0], LineString([*left.coords, right.coords[0]]))
+    runs[b] = (runs[b][0], right)
+
+
+def overlaps_crossing(point, width, raised):
+    """Pale surfacing behind a hedge is not evidence of a dropped kerb."""
+    reach = raised["halfLength"] + raised["ramp"] + width / 2
+    for table in raised["tables"]:
+        x, z = point.x - table["x"], point.y - table["z"]
+        along = abs(x*table["dx"] + z*table["dz"])
+        across = abs(x*table["dz"] - z*table["dx"])
+        if along < reach and across < table["halfWidth"] + 5:
+            return True
+    return False
+
+
 def fit_lines(town, survey, game):
     hints = observations()
+    raised = read("src/roads/tables.json")
     counts = Counter()
     used, dividers = set(), []
     out = []
     driveways = [LineString(paths(p[1:])) for p in town["paths"] if p[0] == 0]
     for lot, p, runs, homes, garden, avoid in compounds(town, survey, game):
+        corner_return(runs)
         geo.prepare(garden)
         mapped = [Point(end) for path in driveways if path.distance(p) < 3
                   for end in (path.coords[0], path.coords[-1])]
@@ -280,6 +310,11 @@ def fit_lines(town, survey, game):
             if (hint < 0 and accepted) or (hint >= 0 and hint in used):
                 continue
             pt = runs[i][1].interpolate(s)
+            # Measured and mapped openings have their own evidence. For
+            # colour-only candidates, protect the zebra and both ramps.
+            if hint == -2 and overlaps_crossing(pt, gate[-1], raised):
+                counts["protected crossings"] += 1
+                continue
             if any(pt.distance(other) < 8.9 for other in accepted):
                 continue
             accepted.append(pt)
@@ -433,4 +468,8 @@ def write(town, survey, preview=False):
 
 
 if __name__ == "__main__":
-    write(read("public/data/town.json"), read(".cache/cadastre/guadalmina.json"), True)
+    # Preview the same stage as baja.py, before adding the chapel aisle
+    # and replacing the original pools. The villa shells must already exist.
+    town = read(BASE / "town.json")
+    town["buildings"] = read("public/data/town.json")["buildings"]
+    write(town, read(".cache/cadastre/guadalmina.json"), True)

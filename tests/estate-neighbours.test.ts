@@ -51,6 +51,18 @@ test('only the seven street elevations receive custom joinery, including their c
   assert.ok(profiles.some(([key]) => key === 53967))
 })
 
+test('the corner drive opens onto the roundabout clear of the raised Calle 16 zebra', () => {
+  const corner = surveyed.filter((_, i) => standard[i][0] === 50415)
+  const gate = corner.find((p) => p.gate)?.gate
+  assert.ok(gate && Math.hypot(gate.x + 1419.3, gate.z - 902.7) < 1.1)
+  const hedge = corner.find((p) => p.points.some(({ z }) => z > 960))
+  assert.ok(hedge && !hedge.gate)
+  assert.deepEqual(hedge.points, [
+    { x: -1441.69, z: 925.33 },
+    { x: -1413.1, z: 963.75 },
+  ])
+})
+
 test('the neighbouring walls and recessed gates fit behind the footway at both detail levels', () => {
   const streets = loadStreets()
   let triangles = 0,
