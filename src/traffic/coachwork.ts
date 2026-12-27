@@ -76,8 +76,11 @@ function lettering(b: Batch, text: string, y: number, z: number, scale: number) 
     for (let r = 0; r < 5; r++)
       for (let c = 0; c < 3; c++) {
         if (!(code & (1 << (14 - r * 3 - c)))) continue
-        const x = (i - (text.length - 1) / 2) * 4 + c - 1
-        panel(b, sign * x * scale, y + (2 - r) * scale * 1.23, z, scale, scale * 1.23, black)
+        // Merge contiguous pixels so the lamp details fit the same mesh budget.
+        const start = c
+        while (c < 2 && code & (1 << (13 - r * 3 - c))) c++
+        const x = (i - (text.length - 1) / 2) * 4 + (start + c) / 2 - 1
+        panel(b, sign * x * scale, y + (2 - r) * scale * 1.23, z, scale * (c - start + 1), scale * 1.23, black)
       }
   }
 }
@@ -206,7 +209,7 @@ export function coachwork(kind: number, near: boolean) {
   for (const t of [0, 1]) {
     const sign = t * 2 - 1
     const wind = (s: number, u: number) => pane(t, s, u)
-    const shade = t === 0 ? 0x597987 : 0x354957
+    const shade = t === 0 ? 0x597987 : suv ? 0x2c3c47 : 0x354957
     loft(
       glass,
       cross.map((u) => [wind(0, u), wind(1, u)]),
@@ -260,7 +263,7 @@ export function coachwork(kind: number, near: boolean) {
       loft(
         glass,
         columns.map((u) => [glassPanel(u, 0, 0.007), glassPanel(u, 0.51, 0.007), glassPanel(u, 1, 0.007)]),
-        [0x18222a, 0x293944, 0x506672],
+        suv && lo > pillar ? [0x101a22, 0x182631, 0x31434d] : [0x18222a, 0x293944, 0x506672],
       )
       if (near) {
         for (const s of [0, 1]) {
@@ -408,7 +411,11 @@ export function coachwork(kind: number, near: boolean) {
       }
       stripe(trim, 0.382, 0.941, -0.053, 0.138, 0.009, front ? black : 0x670e1b)
       stripe(trim, 0.411, 0.925, -0.031, 0.076, 0.013, front ? 0xacc1c9 : 0xc5252b)
-      stripe(front ? head : brake, 0.408, 0.904, 0.026, front ? 0.023 : 0.041, 0.019, white)
+      // Distinct running-light outlines, still in the existing lamp batches.
+      const lamp = front ? head : brake
+      stripe(lamp, 0.408, 0.904, 0.026, front ? 0.023 : 0.041, front ? 0.027 : 0.019, white)
+      if (suv) stripe(lamp, 0.408, 0.448, -0.038, 0.065, 0.019, white)
+      else if (saloon && !front) stripe(lamp, 0.416, 0.654, -0.028, 0.019, 0.019, white)
       if (side > 0) stripe(signal, 0.71, 0.891, -0.038, 0.041, 0.023, white)
       if (!near) continue
       stripe(trim, 0.424, 0.673, -0.038, 0.022, 0.017, front ? white : 0xe4948c)
@@ -432,7 +439,7 @@ export function coachwork(kind: number, near: boolean) {
         a = suv ? 0.46 : 0.535
       loft(
         trim,
-        [-1, -0.5, 0, 0.5, 1].map((u) => [
+        (near ? [-1, -0.5, 0, 0.5, 1] : [-1, 0, 1]).map((u) => [
           [u * a, bottom, z - 0.013],
           [u * (a - 0.036), 0.355, z - 0.013],
           [u * (a - 0.064), top, z - 0.013],
@@ -478,7 +485,14 @@ export function coachwork(kind: number, near: boolean) {
       panel(trim, 0, y, e + sign * 0.003, 0.061, 0.018, black)
     }
   }
-  if (!saloon) panel(brake, 0, h - 0.061, cPillar + 0.13, 0.433, 0.017, white)
+  if (saloon) {
+    // Flush with the sloped rear glass, just above the parcel shelf.
+    loft(
+      brake,
+      [-0.24, 0, 0.24].map((u) => [pane(1, 0.13, u, 0.012), pane(1, 0.17, u, 0.012)]),
+      white,
+    )
+  } else panel(brake, 0, h - 0.061, cPillar + 0.13, 0.433, 0.017, white)
   if (!near) {
     // Replace the spinning wheel assemblies with a low-poly silhouette.
     for (const sign of sides)

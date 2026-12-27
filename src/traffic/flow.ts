@@ -25,6 +25,7 @@ export class Driver {
   speed = 0
   goal = 0
   braking = false
+  private brakeHold = 0
   distance = 0
   signal = 0
   waiting = 0
@@ -88,7 +89,10 @@ export class Driver {
   move(dt: number) {
     const before = this.speed
     this.speed += clamp(this.goal - before, -dt * 5.9, dt * 1.95)
-    this.braking = this.speed < 0.35 || this.goal < before - 0.35
+    // Gentle braking trims only ~0.2 m/s per decision. Keep the lamps
+    // steady across the smaller display steps between decisions.
+    this.brakeHold = this.goal < before - 0.08 ? 0.3 : Math.max(0, this.brakeHold - dt)
+    this.braking = this.speed < 0.35 || this.brakeHold > 0
     this.waiting = this.speed < 0.25 ? this.waiting + dt : 0
     const travel = (before + this.speed) * 0.5 * dt
     this.distance += travel

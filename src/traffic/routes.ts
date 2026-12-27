@@ -1,7 +1,9 @@
 import { clamp, Grid, mix, random } from '../math.ts'
 import type { Point } from '../math.ts'
 import { giveWay, lanes1, lanes2, limits, nodeKey, quiet, signals, stop, zebra } from '../roads/survey.ts'
+import { foot, tables } from '../roads/tables.ts'
 import type { Road, Streets } from '../world/town.ts'
+import { models } from './vehicles.ts'
 
 interface Control extends Point {
   kind: 'signal' | 'stop' | 'yield' | 'crossing'
@@ -27,7 +29,21 @@ export const radius = 315
 const step = 1.35
 const half = 4
 
+const raised = new Map<number, Point[]>()
+for (const t of tables) {
+  if (!raised.has(t.road)) raised.set(t.road, [])
+  raised.get(t.road)!.push(t)
+}
+// Include the front axle and one guide interval before the ramp. The rolling
+// speed planner then handles the approach, holding until the rear axle is clear.
+const tableReach = foot + Math.max(...models.map((m) => m.axle)) + step
+
+function singleFile(r: Road) {
+  return r.one && !r.curve && r.width <= 4.5
+}
+
 function offset(r: Road) {
+  if (singleFile(r)) return 0
   if (!r.one) return Math.min(2.26, r.width * (r.width < 6 ? 0.224 : 0.245))
   if (lanes1.has(r.id)) return 0.35
   if (r.width >= 10.6) return r.width * 0.315
@@ -84,6 +100,15 @@ export function network(streets: Streets) {
   }
   const starts = new Grid<Start>(140)
   const rng = random(71249)
+  // Calle 16 has two starts bunched at the Calle 8 junction and none for
+  // almost 300 m through the villas. Reuse the short exit's arrival upstream
+  // without increasing the population or changing other streets' random seeds.
+  const middle = tables.find((t) => t.node === 784845808)
+  const villas =
+    middle &&
+    outgoing
+      .get(nodeKey(middle.x, middle.z))
+      ?.find((a) => a.road.id === middle.road && a.length > 16 && a.next.length)
   let id = 0
   for (const lane of lanes) {
     const { road, x, z, dx, dz, length, right } = lane
@@ -97,6 +122,13 @@ export function network(streets: Streets) {
     }
     const spacing = road.rank === 1 ? (road.one ? 154 : 228) : road.rank === 2 ? 77 : 95
     for (let s = 7.2 + rng() * spacing; s < length - 2; s += (0.8 + rng() * 0.4) * spacing) {
+      if (villas && road === villas.road && lane.next.every((b) => b.road !== road)) {
+        const along = villas.length - 8
+        const px = villas.x + along * villas.dx,
+          pz = villas.z + along * villas.dz
+        starts.add(px, pz, { x: px, z: pz, lane: villas, along, id: ++id }, radius)
+        continue
+      }
       const px = x + s * dx - right * dz,
         pz = z + s * dz + right * dx
       starts.add(px, pz, { x: px, z: pz, lane, along: s, id: ++id }, radius)
@@ -219,6 +251,13 @@ export class Route {
     p.control = mid.control
     p.cleared = false
     p.limit = p.road.curve ? 5.6 : p.road.rank === 1 ? 7.55 : p.road.rank === 2 ? 10.2 : 14.5
+    if (singleFile(p.road)) p.limit = Math.min(p.limit, 5.4)
+    const crossings = raised.get(p.road.id)
+    if (crossings) {
+      for (const t of crossings) {
+        if ((mid.x - t.x) ** 2 + (mid.z - t.z) ** 2 <= tableReach ** 2) p.limit = Math.min(p.limit, 3.65)
+      }
+    }
     const posted = limits.get(p.road.id)
     if (posted) p.limit = Math.min(p.limit, posted / 3.72)
     if (quiet.has(p.road.id)) p.limit = Math.min(p.limit, 4.8)
