@@ -28,8 +28,10 @@ function footprint(lit: boolean) {
       z = (Math.floor(i / w) + 0.5) / h
     const t = Math.abs(z * 2 - 1)
     const feather = clamp((1 - x) * 3) * clamp((1 - t) * 5)
-    const body = 0.56 * clamp(1.42 - x * x - 0.78 * t ** 4)
-    const tyre = 0.56 * Math.exp(-90 * (x - 0.57) ** 2 - 235 * (t - 0.505) ** 2)
+    // Keep the deep core under the sills. Stretch each contact patch
+    // just past the outer sidewall so it reads from a shallow viewing angle.
+    const body = 0.76 * clamp(1.45 - 1.12 * x * x - 0.8 * t ** 4)
+    const tyre = 0.54 * Math.exp(-68 * (x - 0.604) ** 2 - 162 * (t - 0.505) ** 2)
     const beam = Math.exp(-(((x - 0.24) / (0.12 + z * 0.4)) ** 2)) * (1 - z) ** 1.35
     data[i * 4] = lit ? 255 : 0
     data[i * 4 + 1] = lit ? 222 : 0
@@ -47,6 +49,36 @@ function footprint(lit: boolean) {
     polygonOffset: true,
     polygonOffsetFactor: -1,
   })
+}
+
+// One small linear mask for the near glass. The lower strip looks through
+// the seats from either end, the upper strip across a door. Only attenuate
+// diffuse light so the sky reflections can travel across the entire pane.
+function cabin() {
+  const width = 128,
+    height = 64
+  const data = new Uint8Array(width * height * 4)
+  for (let i = 0; i < width * height; i++) {
+    const u = ((i % width) + 0.5) / width
+    const row = Math.floor(i / width)
+    const side = row >= height / 2
+    const v = ((row % (height / 2)) + 0.5) / (height / 2)
+    const x = side ? u - 0.72 : Math.abs(u - 0.5) - 0.254
+    // Soft-edged upholstery falls away from the light above the belt line.
+    const seat = clamp((0.39 - v - 2.9 * x * x) * 10) * clamp((0.17 - Math.abs(x)) * 24)
+    const headrest = clamp((1 - (x / 0.093) ** 4 - ((v - 0.5) / 0.19) ** 4) * 2)
+    const seal = clamp((v - 0.77) * 5)
+    const level = 1 - 0.44 * Math.max(seat, headrest) - 0.36 * seal
+    const c = Math.round(255 * level)
+    data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = c
+    data[i * 4 + 3] = 255
+  }
+  const map = new THREE.DataTexture(data, width, height)
+  map.magFilter = THREE.LinearFilter
+  map.minFilter = THREE.LinearMipmapLinearFilter
+  map.generateMipmaps = true
+  map.needsUpdate = true
+  return map
 }
 
 export function renderer(streets: Streets, parked: Grid<Car>) {
@@ -88,6 +120,7 @@ export function renderer(streets: Streets, parked: Grid<Car>) {
     metalness: 0.22,
   })
   const glass = new THREE.MeshStandardMaterial({
+    map: cabin(),
     vertexColors: true,
     side: THREE.DoubleSide,
     roughness: 0.106,

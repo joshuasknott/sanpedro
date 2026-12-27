@@ -11,12 +11,15 @@ const sides = [-1, 1]
 
 // Indexed ribbons share normals across each pressed panel. Separate ribbons
 // keep sharp folds, shut lines and the cut edges of the wheel arches crisp.
-function loft(b: Batch, rows: V[][], colors: number | number[]) {
+function loft(b: Batch, rows: V[][], colors: number | number[], uv?: (r: number, i: number) => [number, number]) {
   let prev: number[] = []
-  for (const row of rows) {
-    const ids = row.map((v, i) => b.vertex(v, typeof colors === 'number' ? colors : colors[i]))
+  for (let r = 0; r < rows.length; r++) {
+    const ids = rows[r].map((v, i) => {
+      const point = uv?.(r, i)
+      return b.vertex(v, typeof colors === 'number' ? colors : colors[i], point?.[0], point?.[1])
+    })
     if (prev.length)
-      for (let i = 1; i < row.length; i++) {
+      for (let i = 1; i < ids.length; i++) {
         b.triangle(prev[i - 1], prev[i], ids[i])
         b.triangle(prev[i - 1], ids[i], ids[i - 1])
       }
@@ -215,6 +218,7 @@ export function coachwork(kind: number, near: boolean) {
       glass,
       cross.map((u) => [wind(0, u), wind(1, u)]),
       [0x182632, shade],
+      (r, i) => [(cross[r] + 1) * 0.5, 0.008 + i * 0.484],
     )
     if (near) {
       for (const end of sides) {
@@ -265,6 +269,7 @@ export function coachwork(kind: number, near: boolean) {
         glass,
         columns.map((u) => [glassPanel(u, 0, 0.007), glassPanel(u, 0.51, 0.007), glassPanel(u, 1, 0.007)]),
         suv && lo > pillar ? [0x101a22, 0x182631, 0x31434d] : [0x18222a, 0x293944, 0x506672],
+        (r, i) => [columns[r], 0.508 + i * 0.242],
       )
       if (near) {
         for (const s of [0, 1]) {
@@ -593,7 +598,7 @@ export function wheel() {
       [0.323, 0.586],
       [0.191, 0.554],
     ],
-    [steel, white, 0x84909b, black],
+    [0x879099, steel, 0x777e84, black],
   )
   fan(
     b,
@@ -619,7 +624,7 @@ export function wheel() {
         point(a + 0.17, 0.151, 0.331),
         point(edge + 0.08, 0.614, 0.333),
         point(edge - 0.08, 0.614, 0.333),
-        steel,
+        sign > 0 ? 0xaeb6bc : 0x778087,
       )
       b.quad(
         point(a + 0.17, 0.151, 0.331),
