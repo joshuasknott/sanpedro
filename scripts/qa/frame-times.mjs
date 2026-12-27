@@ -7,8 +7,11 @@ import { launch } from './browser.mjs'
 // Straight stretches of Calle 16 (north pavement and eastbound lane), then optional beach.
 const routes = {
   walk: { x: -1403.75, z: 978.07, yaw: -2.50535 },
-  drive: { x: -1334.222, z: 1073.432, yaw: -2.273454 },
+  drive: { drive: true, x: -1305.223, z: 1097.989, yaw: -2.273454 },
   beach: { x: -1469, z: 2127, yaw: -1.17 },
+  // CASES=calle16-walk,calle16-drive uses fixed world poses across checkouts.
+  'calle16-walk': { x: -1425.11, z: 960.657, yaw: -2.506494 },
+  'calle16-drive': { drive: true, x: -1427.042, z: 954.035, yaw: -2.506494 },
 }
 
 function distribution(ms) {
@@ -40,7 +43,7 @@ export function summarize(rafMs, callbackMs) {
 }
 
 // One browser-side call per run. No readbacks, GPU fences or Playwright traffic during sampling.
-async function measure({ id, pose, level, warmupMs, durationMs }) {
+async function measure({ drive, pose, level, warmupMs, durationMs }) {
   const [{ GameApp }, { loadAssets }, { gameFonts }, { prepareDriveAudio }] = await Promise.all([
     import('/src/app.ts'),
     import('/src/world/assets.ts'),
@@ -55,7 +58,7 @@ async function measure({ id, pose, level, warmupMs, durationMs }) {
   const g = app.game
   g.roam()
   g.navigate()
-  g.walking = id !== 'drive'
+  g.walking = !drive
   if (g.walking) {
     g.car.place({ x: -1431, z: 745, yaw: 0 })
     Object.assign(g.walker, pose, { pitch: -0.055, speed: 0, steps: 0 })
@@ -95,10 +98,12 @@ async function measure({ id, pose, level, warmupMs, durationMs }) {
   const steps = []
   const frame = app.frame
   const step = g.step.bind(g)
+  let impacts = 0
   let ticks = 0
   g.step = (dt, input) => {
     ticks++
     step(dt, input)
+    if (drive && g.car.impact > 0) impacts++
   }
   let warm, moving, first, previous, start, last, wallStart, wallEnd
   let preroll = 0
@@ -173,6 +178,7 @@ async function measure({ id, pose, level, warmupMs, durationMs }) {
     start,
     end: last,
     distanceM,
+    impacts,
     displacementM: Math.hypot(last.x - start.x, last.z - start.z),
     longestStallSeconds,
     simulationSeconds: last.time - start.time,
@@ -197,7 +203,7 @@ async function main() {
   )
     throw Error('Use positive integer WIDTH, HEIGHT, DURATION_MS and nonnegative WARMUP_MS')
   if (!['Eco', 'High', 'Ultra'].includes(level)) throw Error('LEVEL must be Eco, High or Ultra')
-  if (cases.some((id) => !Object.hasOwn(routes, id))) throw Error('CASES must use walk,drive,beach')
+  if (cases.some((id) => !Object.hasOwn(routes, id))) throw Error('CASES must use ' + Object.keys(routes).join(','))
   if (!/^[\w.-]+$/.test(name)) throw Error('REPORT must be a filename stem')
   mkdirSync('.cache', { recursive: true })
   const path = '.cache/' + name + '.json'
@@ -214,12 +220,13 @@ async function main() {
   }
   try {
     for (const id of cases) {
+      const { drive = false, ...pose } = routes[id]
       console.log('Starting', id, level, path)
       await harness()
       let timeout
       try {
         const data = await Promise.race([
-          page.evaluate(measure, { id, pose: routes[id], level, durationMs, warmupMs }),
+          page.evaluate(measure, { drive, pose, level, durationMs, warmupMs }),
           new Promise((_, reject) => {
             timeout = setTimeout(() => reject(Error('Gameplay timed out')), durationMs + warmupMs + 240000)
           }),
@@ -228,11 +235,13 @@ async function main() {
         const valid =
           summary.frames >= 2 &&
           data.simulationSteps > 0 &&
+          data.impacts === 0 &&
           data.longestStallSeconds < 0.5 &&
-          data.displacementM >= Math.max(0.1, data.simulationSeconds * (id === 'drive' ? 2 : 1)) &&
+          data.displacementM >= Math.max(0.1, data.simulationSeconds * (drive ? 2 : 1)) &&
           !errors.length
         report.results.push({ id, valid, ...summary, ...data })
         console.log(id, data.renderer, data.drawingWidth, data.drawingHeight, summary, data.distanceM, 'm', {
+          impacts: data.impacts,
           valid,
         })
         if (!valid) process.exitCode = 1
