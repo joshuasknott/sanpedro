@@ -38,7 +38,7 @@ function crown(kind: Palm) {
     const yaw = 2.399963 * i + (rand() - 0.5) * 0.43
     const dx = Math.cos(yaw),
       dz = Math.sin(yaw)
-    const inclination = 1.52 - Math.pow(age, 1.13) * (fan ? 2.49 : 1.56) + (rand() - 0.5) * 0.37
+    const inclination = (fan ? 1.43 - age * 2.26 : 1.52 - age ** 1.13 * 1.56) + (rand() - 0.5) * (fan ? 0.55 : 0.37)
     const sin = Math.sin(inclination),
       cos = Math.cos(inclination)
     const curl = 0.4 + 1.03 * age ** 0.8 + rand() * 0.39
@@ -46,19 +46,23 @@ function crown(kind: Palm) {
     const width = (fan ? 0.72 : 0.59) + rand() * 0.21
     const sweep = (rand() - 0.5) * 1.34,
       roll = (rand() - 0.5) * 0.78
-    const stem = 0.9 + rand() * 0.64
-    const brightness = 0.93 + rand() * 0.32 - age ** 4 * 0.23
+    const stem = 0.56 + rand() * 0.72
+    const brightness = (fan ? 1.03 : 0.93) + rand() * 0.32 - age ** 4 * 0.23
     const point = (t: number, s: number): V => {
       let radial, y, lateral
       if (fan) {
         // A stiff, narrow petiole opens out into a pleated, almost circular
         // fan. The free ends of the outer folds hang below its central rib.
-        const angle = s * 1.35
-        const axis = stem + t * length * 0.37 * Math.cos(angle)
-        const folds = (0.091 * Math.cos(4 * Math.PI * s) - 0.31 * s * s) * t
+        const angle = s * 1.32
+        const axis = stem + t * length * 0.389 * Math.cos(angle)
+        const folds = (0.051 * Math.cos(4 * Math.PI * s + yaw) - 0.25 * s * s) * t
         radial = axis * cos - folds * sin
-        y = axis * sin + folds * cos - (0.46 + 0.23 * age + 0.11 * s * s) * t ** 3 + roll * s * t
-        lateral = Math.sin(angle) * width * 1.84 * t + sweep * t * t * 0.35
+        y =
+          axis * sin +
+          folds * cos -
+          (0.79 + 0.12 * age + 0.13 * s * s + 0.13 * Math.sin(5 * s + yaw)) * t ** 3 +
+          roll * s * t
+        lateral = Math.sin(angle) * width * 1.57 * t * (1 - 0.15 * t ** 4) + sweep * t * t * 0.35
       } else {
         // Integrate the tangent of a bending rachis. Older fronds curl back
         // underneath the crown instead of lying in horizontal starbursts.

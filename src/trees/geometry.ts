@@ -2,14 +2,14 @@ import * as THREE from 'three'
 import { TAU, random } from '../math.ts'
 import { Batch } from '../world/batch.ts'
 import type { V } from '../world/batch.ts'
-import { SIZE, tiles } from './atlas.ts'
-import type { Tile } from './atlas.ts'
+import { SIZE, sprayTile, tiles } from './atlas.ts'
+import type { Rect, Tile } from './atlas.ts'
 import { crowns, palms } from './crowns.ts'
 import type { Palm, Species } from './crowns.ts'
 
 export type Level = 0 | 1 | 2
 
-const transmission: Partial<Record<Tile, number>> = { date: 62, fan: 62, pine: 29, gum: 52, orange: 41, carob: 41 }
+const transmission: Partial<Record<Tile, number>> = { date: 62, fan: 89, pine: 54, gum: 82, orange: 73, carob: 71 }
 
 class Plant extends Batch {
   // Local displacement at full growth, in metres. A whole tuft and the
@@ -17,9 +17,19 @@ class Plant extends Batch {
   growth: V = [0, 0, 0]
   private shape: number[] = []
   private barkLight = 1
+  private leafNormals: [number, number, number, number][] = []
 
-  uv(p: V, tile: Tile, u: number, v: number, light = 1, color = 0xffffff, growth = this.growth) {
-    const [x, y, w, h] = tiles[tile]
+  uv(
+    p: V,
+    tile: Tile,
+    u: number,
+    v: number,
+    light = 1,
+    color = 0xffffff,
+    growth = this.growth,
+    region: Rect = tiles[tile],
+  ) {
+    const [x, y, w, h] = region
     this.shape.push(
       Math.round(127 * growth[0]),
       Math.round(127 * growth[1]),
@@ -31,6 +41,10 @@ class Plant extends Batch {
 
   canopy() {
     const g = this.build()
+    for (const [index, x, y, z] of this.leafNormals) {
+      const scale = 1 / Math.hypot(x, y, z)
+      g.attributes.normal.setXYZ(index, x * scale, y * scale, z * scale)
+    }
     g.setAttribute('treeShape', new THREE.Int8BufferAttribute(this.shape, 4, true))
     return g
   }
@@ -40,12 +54,12 @@ class Plant extends Batch {
     this.triangle(c, d, a)
   }
 
-  panel(a: V, b: V, c: V, d: V, tile: Tile, lower = 0.69, upper = 1, tint = 0xffffff) {
+  panel(a: V, b: V, c: V, d: V, tile: Tile, lower = 0.69, upper = 1, tint = 0xffffff, region: Rect = tiles[tile]) {
     this.face(
-      this.uv(a, tile, 0, 0, lower, tint),
-      this.uv(b, tile, 1, 0, lower, tint),
-      this.uv(c, tile, 1, 1, upper, tint),
-      this.uv(d, tile, 0, 1, upper, tint),
+      this.uv(a, tile, 0, 0, lower, tint, this.growth, region),
+      this.uv(b, tile, 1, 0, lower, tint, this.growth, region),
+      this.uv(c, tile, 1, 1, upper, tint, this.growth, region),
+      this.uv(d, tile, 0, 1, upper, tint, this.growth, region),
     )
   }
 
@@ -103,6 +117,72 @@ class Plant extends Batch {
     }
   }
 
+  // The leaf mass is borne by the fork. Splay distinct sprays around it,
+  // staggering their outer edges and letting a little sky through between
+  // them. Middle distance retains the same two strongest axes per fork.
+  bough(
+    tile: Tile,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    h: number,
+    yaw: number,
+    light: number,
+    close: boolean,
+    seed: number,
+    shoulder = false,
+  ) {
+    const rand = random(4303 + 3721 * seed)
+    const pine = tile === 'pine',
+      gum = tile === 'gum',
+      leader = seed === 0
+    const compact = !pine && !gum
+    const core = leader ? (compact ? 3 : 4) : 2
+    const count = close && !shoulder ? (leader ? 7 : 5) : core
+    for (let i = 0; i < count; i++) {
+      const outer = close && i >= 2
+      const cap = i === 2
+      const a = yaw + i * (outer ? 2.39 : 1.52) + rand() * 0.46
+      const tilt = cap ? 0.92 + rand() * 0.36 : (rand() - 0.45) * (outer ? 1.26 : 0.67) + (pine ? 0.1 : 0)
+      const dx = Math.cos(a),
+        dz = Math.sin(a)
+      const sin = Math.sin(tilt),
+        cos = Math.cos(tilt)
+      const scale = outer ? 0.53 + rand() * 0.13 : !close && !leader && compact && i ? 0.6 : 1
+      const width = r * scale * (close && !outer ? 0.91 : 1)
+      const height = cap ? r * (outer ? 0.6 : 0.67) : h * (outer ? scale : close ? 0.84 : 1)
+      const reach = r * (cap ? 0.06 : outer ? 0.54 + rand() * 0.14 : 0.08)
+      const rise = h * (cap ? 0.5 : (rand() - 0.5) * (outer ? 1.03 : 0.21))
+      const cant = (rand() - 0.5) * 0.44
+      const lightness = light * (0.98 + 0.21 * rand())
+      const region = sprayTile(tile, 1 + ((i + seed) % 3))
+      const mirror = (seed + i) % 2 ? -1 : 1
+      const point = (u: number, v: number) => {
+        const along = u * width
+        const up = height * (v + u * cant)
+        const out = reach - sin * up
+        const p: V = [x + dx * along - dz * out, y + rise + up * cos, z + dz * along + dx * out]
+        const tint = pine ? 0xdeeacc : gum ? 0xf1ffff : v > 0 ? 0xfff9d9 : 0xeaf4ff
+        const index = this.uv(
+          p,
+          tile,
+          (1 + mirror * u) / 2,
+          (1 + v) / 2,
+          lightness * (1.19 + v * 0.29),
+          tint,
+          this.growth,
+          region,
+        )
+        // Bend the normals across each spray to avoid lighting a whole
+        // sheet uniformly at once.
+        this.leafNormals.push([index, dx * u * 0.69 - dz * cos, 0.56 + sin + v * 0.59, dz * u * 0.69 + dx * cos])
+        return index
+      }
+      this.face(point(-1, -1), point(1, -1), point(1, 1), point(-1, 1))
+    }
+  }
+
   // Bow the outer sprays of leaves around the branch. A smaller, pitched
   // cap closes the view from above without a flat shelf visible from below.
   crown(
@@ -116,23 +196,18 @@ class Plant extends Batch {
     count: number,
     light = 1,
     folded = false,
-    lateral = false,
   ) {
     for (let i = 0; i < count; i++) {
       const a = yaw + (i * Math.PI) / count
-      // On compact garden trees the second card faces back into the
-      // leader. At middle distance trim that overlap to the exposed tip.
-      const width = lateral && i && !folded && (tile === 'carob' || tile === 'orange') ? r * 0.58 : r
-      const dx = Math.cos(a) * width,
-        dz = Math.sin(a) * width
-      const shift = lateral ? (i ? 0.29 : -0.18) : i % 2 ? 0.15 : -0.12
-      const cant = lateral ? Math.cos(2.7 * a) * h * 0.18 : 0
+      const dx = Math.cos(a) * r,
+        dz = Math.sin(a) * r
+      const shift = i % 2 ? 0.15 : -0.12
       if (!folded) {
         this.panel(
-          [x - dx - dz * shift, y - h - cant, z - dz + dx * shift],
-          [x + dx - dz * shift, y - h + cant, z + dz + dx * shift],
-          [x + dx + dz * shift, y + h + cant, z + dz - dx * shift],
-          [x - dx + dz * shift, y + h - cant, z - dz - dx * shift],
+          [x - dx - dz * shift, y - h, z - dz + dx * shift],
+          [x + dx - dz * shift, y - h, z + dz + dx * shift],
+          [x + dx + dz * shift, y + h, z + dz - dx * shift],
+          [x - dx + dz * shift, y + h, z - dz - dx * shift],
           tile,
           0.56 * light,
           1.13 * light,
@@ -141,17 +216,14 @@ class Plant extends Batch {
         for (let v = -1; v <= 1; v++) {
           for (let u = -1; u <= 1; u++) {
             const span = u * (1 - Math.abs(v) * 0.16)
-            const bulge = lateral
-              ? shift * (-Math.abs(u) * 1.24 - v * 0.81)
-              : shift * (1.48 - Math.abs(u) * 2.75 - v)
-            const p: V = [x + dx * span + dz * bulge, y + v * h + u * cant, z + dz * span - dx * bulge]
+            const bulge = shift * (1.48 - Math.abs(u) * 2.75 - v)
+            const p: V = [x + dx * span + dz * bulge, y + v * h, z + dz * span - dx * bulge]
             const k = this.uv(p, tile, (u + 1) * 0.5, (v + 1) * 0.5, (0.94 + v * 0.31) * light)
             if (u !== -1 && v !== -1) this.face(k - 4, k - 3, k, k - 1)
           }
         }
       }
     }
-    if (lateral && !folded) return
     const span = r * 0.75
     const up = y + h * 0.24
     if (folded) {
@@ -184,6 +256,11 @@ function palm(m: Plant, kind: Palm, level: Level) {
   const fan = kind === 'fan'
   const skin = fan ? 'palm' : 'dateBark'
   const close = level === 0
+  // Reuse the old triangle budget for another lengthwise bend. All
+  // folds converge on one pinned vertex at the end of the petiole.
+  const folds = close ? [0, 0.41, 0.71, 1] : [0, 0.58, 1]
+  const across = fan ? (close ? 6 : 2) : close ? 2 : 1
+  const steps = fan ? folds.length - 1 : close ? 6 : 3
   if (close) {
     m.trunk(
       [
@@ -233,7 +310,7 @@ function palm(m: Plant, kind: Palm, level: Level) {
   for (const [i, leaf] of crowns[kind].entries()) {
     if (!close && i % 4 === 1) continue
     const tint =
-      leaf.age > 0.92
+      leaf.age > (fan ? 0.965 : 0.92)
         ? 0xffbe83
         : leaf.age > 0.81
           ? 0xffe5af
@@ -242,15 +319,15 @@ function palm(m: Plant, kind: Palm, level: Level) {
             : i % 3
               ? 0xfffdf1
               : 0xd3edff
-    const curl = (fan ? 0.32 : 0.48) * Math.sin(i * 1.71) * Math.sin(leaf.age * Math.PI)
+    const curl = (fan ? 0.42 : 0.48) * Math.sin(i * 1.71) * Math.sin(leaf.age * Math.PI)
     m.growth = [0, 0, 0]
     const point = (t: number, across: number): V => {
       const [x, y, z] = leaf.point(t, across)
       return [x + lean, y + h, z]
     }
     if (fan) {
-      const tip = point(0.025, 0)
-      if (close) m.branch([lean, h + 0.1 - leaf.age * 0.25, 0], tip, 0.078, 0.039, 0x9b944e, 3)
+      const tip = point(0, 0)
+      if (close) m.branch([lean, h + 0.1 - leaf.age * 0.25, 0], tip, 0.078, 0.039, 0xaca854, 3)
       else
         m.panel(
           [lean - 0.06, h - 0.05, 0],
@@ -263,18 +340,19 @@ function palm(m: Plant, kind: Palm, level: Level) {
           0x908948,
         )
     }
-    const across = fan ? (close ? 8 : 3) : close ? 2 : 1
-    const steps = fan ? (close ? 2 : 1) : close ? 6 : 3
     for (let j = 0; j <= steps; j++) {
-      const t = fan ? (j === 0 ? 0.012 : j === steps ? 1 : 0.63) : j / steps
-      for (let k = 0; k <= across; k++) {
-        const u = k / across
-        const light = (0.57 + Math.min(1, t * 2.4) * 0.59) * leaf.brightness
+      const t = fan ? folds[j] : j / steps
+      const segments = fan && !j ? 0 : across
+      for (let k = 0; k <= segments; k++) {
+        const u = segments ? k / segments : 0.5
+        const light = (0.57 + Math.min(1, t * 2.4) * (fan ? 0.51 : 0.59)) * leaf.brightness
         const blade = point(t, u * 2 - 1)
         const bend = t * t * curl
         m.growth = [bend * 0.31, bend * (1 - Math.abs(leaf.age - 0.5)), -bend * 0.57]
-        const p = m.uv(blade, kind, i % 2 ? 1 - u : u, j === 0 ? 0 : t, light, tint)
-        if (j && k) m.face(p - across - 2, p - across - 1, p, p - 1)
+        const p = m.uv(blade, kind, i % 2 ? 1 - u : u, t, light, tint)
+        if (!k || !j) continue
+        if (fan && j === 1) m.triangle(p - k - 1, p, p - 1)
+        else m.face(p - across - 2, p - across - 1, p, p - 1)
       }
     }
   }
@@ -293,13 +371,13 @@ const forms = {
 const limbs = {
   // azimuth, reach, rise, half width, half height
   pine: [
-    [0.04, 0.85, -0.29, 0.48, 0.46],
+    [0.04, 0.62, -0.19, 0.48, 0.46],
     [2.24, 0.67, 0.24, 0.53, 0.53],
     [4.05, 0.61, -0.17, 0.55, 0.5],
     [5.29, 0.46, 0.28, 0.5, 0.47],
   ],
   gum: [
-    [0.07, 0.89, -0.24, 0.43, 0.4],
+    [0.07, 0.63, -0.16, 0.43, 0.4],
     [2.6, 0.6, 0.12, 0.45, 0.48],
     [4.3, 0.72, -0.17, 0.48, 0.43],
     [1.24, 0.52, -0.04, 0.37, 0.48],
@@ -334,9 +412,9 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
     rings.splice(3, 0, [lean * 0.23, y * 0.74, trunk * 0.61])
   }
   m.trunk(rings, close ? 8 : 5, 'bark', gum ? 1.94 : 1)
-  const size = gum ? 0.55 : pine ? 0.74 : 0.78
-  const depth = pine ? 0.69 : gum ? 0.61 : 0.79
-  m.crown(
+  const size = gum ? 0.55 : pine ? 0.71 : 0.7
+  const depth = gum ? 0.61 : 0.69
+  m.bough(
     tile,
     -lean * 0.35,
     y + h * ((gum ? 0.8 : 1) - depth),
@@ -344,17 +422,16 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
     r * size,
     h * depth,
     0.19,
-    close || pine || gum ? 3 : 2,
-    gum ? 1.29 : 1.1,
+    gum ? 1.35 : 1.16,
     close,
+    0,
   )
-
   const fixed: V = [0, 0, 0]
   const rand = random(gum ? 917 : pine ? 873 : 581)
   for (const [i, [a, reach, rise, width, height]] of limbs[kind].entries()) {
     const dx = Math.sin(a),
       dz = Math.cos(a)
-    const start = [0.45, 0.57, 0.52, 0.68][i]
+    const start = [0.43, 0.64, 0.54, 0.71][i]
     const fork: V = [lean * (1 - (start - 0.48) * 2.8), y * start, 0]
     const tip: V = [r * reach * dx, y + h * rise, r * reach * dz]
     const span = r * width,
@@ -362,20 +439,20 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
     const swing = i % 2 ? -1 : 1
     const growth: V = [dz * swing * r * 0.065, h * (i < 2 ? 0.11 : -0.15), -dx * swing * r * 0.065]
     const light = (gum ? 1.21 : 1.04) + 0.27 * rise + rand() * 0.22
-    const yaw = 0.39 - a + rand() * 0.51
-    const bend = swing * span * (0.09 + rand() * 0.22)
+    const yaw = 0.14 - a + rand() * 0.91
+    const bend = swing * span * (0.18 + rand() * 0.29)
     if (close) {
       const elbow: V = [
-        fork[0] * 0.48 + tip[0] * 0.56 + bend * dz,
-        fork[1] + (tip[1] - fork[1]) * (pine ? 0.36 : 0.58),
-        tip[2] * 0.56 - bend * dx,
+        fork[0] * 0.52 + tip[0] * 0.48 + bend * dz,
+        fork[1] + (tip[1] - fork[1]) * (pine ? 0.34 : 0.41 + 0.055 * i),
+        tip[2] * 0.48 - bend * dx,
       ]
       // The smaller fork follows the crooked limb, opening a patch of sky
       // between the sprays instead of duplicating the entire crown.
       const shoulder: V = [
-        tip[0] * 0.74 + dz * swing * span * 0.86,
-        tip[1] + thick * (i % 2 ? -0.39 : 0.46),
-        tip[2] * 0.74 - dx * swing * span * 0.86,
+        tip[0] * 0.72 + dz * swing * span * 0.75,
+        tip[1] + thick * (i % 2 ? -0.48 : 0.4),
+        tip[2] * 0.72 - dx * swing * span * 0.75,
       ]
       const half: V = [growth[0] * 0.5, growth[1] * 0.5, growth[2] * 0.5]
       m.growth = half
@@ -383,12 +460,12 @@ function broadleaf(m: Plant, kind: keyof typeof forms, level: Level) {
       m.growth = growth
       m.branch(elbow, tip, trunk * 0.38, trunk * 0.08, 0xffffff, 4, half)
       m.branch(elbow, shoulder, trunk * 0.24, trunk * 0.05, 0xffffff, 3, half)
-      m.crown(tile, ...shoulder, span * 0.67, thick * 0.74, yaw + 0.67, 2, light * 0.93, false, true)
+      m.bough(tile, ...shoulder, span * 0.67, thick * 0.74, yaw + 0.67, light * 0.93, true, 5 + i, true)
     } else {
       m.growth = growth
-      m.branch(fork, tip, trunk * 0.59, 0, 0xffffff, 3, fixed)
+      m.branch(fork, tip, trunk * 0.66, 0, 0xffffff, 3, fixed)
     }
-    m.crown(tile, ...tip, span, thick, yaw, 2, light, close, true)
+    m.bough(tile, ...tip, span, thick, yaw, light, close, 1 + i)
   }
 }
 
@@ -408,11 +485,21 @@ function distant(kind: Species) {
       0.54,
       0.72,
     )
-    m.panel([cx - r, y - h, 0], [cx + r, y - h, 0], [cx + r, y + h, 0], [cx - r, y + h, 0], side, 0.61, 1.05)
+    const sideRegion = side === top ? sprayTile(side, 0) : tiles[side]
+    m.panel(
+      [cx - r, y - h, 0],
+      [cx + r, y - h, 0],
+      [cx + r, y + h, 0],
+      [cx - r, y + h, 0],
+      side,
+      side === top ? 0.73 : 0.61,
+      side === top ? 1.13 : 1.05,
+      0xffffff,
+      sideRegion,
+    )
     axis.push(0, -0.34, 0, -0.34, cx, y, cx, y)
     for (let i = 0; i < 4; i++) axis.push(cx, y)
-    for (const tile of [skin, top]) {
-      const [u, v, w, height] = tiles[tile]
+    for (const [u, v, w, height] of [tiles[skin], side === top ? sideRegion : tiles[top]]) {
       for (const [s, t] of [
         [0, 1],
         [1, 1],
@@ -463,9 +550,14 @@ export function addFlex(g: THREE.BufferGeometry, kind: Species) {
   const uv = g.attributes.uv
   const flex = new Uint8Array(uv.count)
   for (let i = 0; i < uv.count; i++) {
-    const u = (uv.getX(i) * SIZE - x) / w
-    const v = 1 - ((1 - uv.getY(i)) * SIZE - y) / h
+    let u = (uv.getX(i) * SIZE - x) / w
+    let v = 1 - ((1 - uv.getY(i)) * SIZE - y) / h
     if (u < 0 || u > 1 || v < 0 || v > 1) continue
+    if (!palm && !shrub) {
+      // Recover the coordinates inside the padded quadrant.
+      u = (2 * u) % 1
+      v = (2 * v) % 1
+    }
     // Pin frond roots and the centre of folded sprays. Shelter low leaves.
     const edge = Math.max(Math.abs(2 * u - 1), Math.abs(2 * v - 1))
     const weight = palm ? v * v : shrub ? edge * v * 0.31 : edge * (0.26 + 0.32 * v)

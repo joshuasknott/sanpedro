@@ -4,7 +4,7 @@ import { canvasTexture } from '../world/batch.ts'
 import { crowns, palms } from './crowns.ts'
 import type { Palm } from './crowns.ts'
 
-type Rect = readonly [x: number, y: number, w: number, h: number]
+export type Rect = readonly [x: number, y: number, w: number, h: number]
 export const SIZE = 2048
 export const tiles = {
   carob: [6, 6, 500, 500],
@@ -94,19 +94,19 @@ function feather(ctx: Brush, project: Plot, far: boolean) {
 
 function fan(ctx: Brush, project: Plot, far: boolean) {
   const rand = random(462)
-  const n = far ? 21 : 53
+  const n = far ? 21 : 41
   for (let i = 0; i < n; i++) {
     const a = (2 * i) / n - 1,
       b = a + 2 / n,
       m = (a + b) / 2
-    const h = i % 7 === 1 ? 0.53 + 0.21 * rand() : 0.79 + 0.207 * rand()
-    const split = Math.min(h - 0.16, 0.27 + 0.34 * rand())
+    const h = rand() < 0.14 ? 0.54 + 0.21 * rand() : 0.85 + 0.148 * rand()
+    const split = Math.min(h - 0.16, 0.28 + 0.18 * rand())
     const tip = project(h, m + ((rand() - 0.5) * 0.95) / n)
     const root = project(0, m)
-    polygon(ctx, i % 3 ? '#698349' : '#87924a', [root, project(0, a), project(split, a), tip])
-    polygon(ctx, i % 3 ? '#4e6d3e' : '#5f743c', [root, project(0, b), project(split, b), tip])
+    polygon(ctx, rand() > 0.36 ? '#789437' : '#95a63c', [root, project(0, a), project(split, a), tip])
+    polygon(ctx, rand() > 0.36 ? '#506425' : '#72772e', [root, project(0, b), project(split, b), tip])
     if (!far) {
-      polygon(ctx, '#a6ac6b', [root, project(0.48, m - 0.004), tip])
+      polygon(ctx, '#d2cf6f', [root, project(0.48, m - 0.004), tip])
       if (i % 3 === 0) {
         ctx.strokeStyle = '#c7b879'
         ctx.lineWidth = 0.92
@@ -218,72 +218,86 @@ function weatherStem({ width, height, data }: ImageData, kind: Palm) {
   }
 }
 
-// Preserve the photographed detail inside each spray but give the edges
-// and sky holes their own scale. The same loose silhouette must read on a
-// four-metre limb and on the last billboard beyond the shadow range.
-function sprays(ctx: Brush, image: HTMLImageElement, kind: 'pine' | 'carob' | 'gum') {
-  const pine = kind === 'pine',
-    gum = kind === 'gum'
-  const rand = random(pine ? 139 : gum ? 738 : 324)
-  const patch = document.createElement('canvas')
-  patch.width = patch.height = 500
-  const brush = patch.getContext('2d')!
-  const arms = gum ? 10 : pine ? 11 : 13
-  // Paint opaque centres surrounded by smaller, separated sprays. A
-  // trailing gum branch has finer pendulous leaves than a dense pine tip.
-  function tuft(x: number, y: number, r: number) {
-    const skew = gum ? 1.35 : pine ? 0.68 : 0.95
-    brush.beginPath()
-    brush.ellipse(x, y, r * 0.58, r * skew * 0.58, 0, 0, TAU)
-    for (let j = 0; j < 32; j++) {
-      const a = j * 2.4
-      const radius = r * (0.56 + rand() * 0.66)
-      const u = x + Math.cos(a) * radius,
-        v = y + Math.sin(a) * radius * skew
-      const size = 4 + 0.145 * r + rand() * 4
-      brush.moveTo(u, v)
-      brush.ellipse(u, v, size, size * (gum ? 0.25 : 0.53), gum ? 1.34 + rand() * 0.8 : a + rand(), 0, TAU)
-    }
-    brush.fill()
-  }
-  for (let i = 0; i < arms; i++) {
-    const a = (TAU * (i + 0.42 * rand())) / arms
-    const dx = Math.cos(a),
-      dy = Math.sin(a)
-    const reach = 150 + 48 * rand()
-    const bow = 73 * (rand() - 0.5)
-    for (let j = 0; j < 5; j++) {
-      const t = 0.21 + 0.19 * j
-      const side = bow * t * t + (j % 2 ? -1 : 1) * rand() * 29
-      const x = 250 + dx * reach * t - dy * side
-      const y = 251 + dy * reach * t + dx * side
-      tuft(x, y, (gum ? 40 : 46) - j * 5 + rand() * 7)
-    }
-  }
-  // Small gaps in a single layer are most apparent against the sky and
-  // in the speckled shadow. Keep a dense centre where the limb terminates.
-  brush.globalCompositeOperation = 'destination-out'
-  for (let i = 0; i < 41; i++) {
-    const a = i * 2.4
-    const r = 60 + rand() * 138
-    tuft(250 + Math.cos(a) * r, 250 + Math.sin(a) * r, 2 + rand() * 9)
-  }
-  brush.globalCompositeOperation = 'source-in'
-  const w = image.width / 2,
-    h = image.height / 2
-  const inset = pine ? 0.14 : 0.08
-  brush.drawImage(image, (pine ? 1.08 : 0.08) * w, inset * h, 0.84 * w, (1 - inset * 2) * h, 0, 0, 500, 500)
-  ctx.drawImage(patch, ...(tiles[kind] as Rect))
+// Each existing atlas cell holds a whole tree for the distant impostor
+// and three different branch silhouettes. Leave room for the mip footprint
+// on all four sides, particularly on cards seen edge-on from the street.
+export function sprayTile(kind: Tile, index: number): Rect {
+  const [x, y, w, h] = tiles[kind]
+  return [x + (index % 2) * (w / 2) + 3, y + (index >> 1) * (h / 2) + 3, w / 2 - 6, h / 2 - 6]
 }
 
-function flowers(ctx: Brush, [x, y, w, h]: Rect, fruit: boolean) {
-  const rand = random(fruit ? 402 : 879)
-  for (let i = 0; i < (fruit ? 24 : 14); i++) {
+function sprays(ctx: Brush, image: HTMLImageElement, kind: 'pine' | 'carob' | 'gum' | 'orange') {
+  const pine = kind === 'pine',
+    gum = kind === 'gum'
+  const rand = random(pine ? 139 : gum ? 738 : kind === 'orange' ? 822 : 324)
+  const patch = document.createElement('canvas')
+  patch.width = patch.height = 250
+  const brush = patch.getContext('2d')!
+  const w = image.width / 2,
+    h = image.height / 2
+
+  // Keep the full photographed branching pattern for distant trees only.
+  ctx.drawImage(image, pine ? w + 1 : 1, 1, w - 2, h - 2, ...sprayTile(kind, 0))
+  for (let variant = 1; variant <= 3; variant++) {
+    brush.globalCompositeOperation = 'source-over'
+    brush.clearRect(0, 0, 250, 250)
+    const arms = gum ? 11 : 13
+    // Follow bent twigs outwards, alternating sides. The fine, broken
+    // silhouette comes from individual leaves around each denser node.
+    for (let i = 0; i < arms; i++) {
+      brush.beginPath()
+      const a = (TAU * (i + rand() * 0.8)) / arms
+      const reach = 66 + 33 * rand()
+      const dx = Math.cos(a),
+        dy = Math.sin(a)
+      const bend = 48 * (rand() - 0.5)
+      for (let j = 0; j < 5; j++) {
+        const t = (j + 1) / 5
+        const side = bend * t * t + (j % 2 ? -1 : 1) * rand() * 16
+        const x = 125 + dx * t * reach - dy * side
+        const y = 125 + (dy * t * reach + dx * side) * (pine ? 0.91 : 0.96) + (gum ? 15 * t * t - 9 : 0)
+        const r = (pine || gum ? 18 : 17) - 1.5 * j + 5 * rand()
+        const skew = gum ? 1.24 : pine ? 0.69 : 0.92
+        brush.moveTo(x + r * 0.74, y)
+        brush.ellipse(x, y, r * 0.74, r * skew * 0.74, 0, 0, TAU)
+        for (let k = 0; k < 15; k++) {
+          const angle = k * 2.4
+          const radius = r * (0.61 + 0.76 * rand())
+          const u = x + Math.cos(angle) * radius
+          const v = y + Math.sin(angle) * radius * skew
+          const size = 3 + 3.2 * rand()
+          brush.moveTo(u, v)
+          brush.ellipse(u, v, size, size * (gum ? 0.23 : 0.5), gum ? 1.6 + rand() * 0.9 : angle + rand(), 0, TAU)
+        }
+      }
+      brush.fill()
+    }
+    // Crops of the leafy parts keep the scale of individual leaves
+    // consistent without stamping a miniature trunk on each bough.
+    brush.globalCompositeOperation = 'source-in'
+    const sx = pine ? [0, 1.07, 1.11, 1.16][variant] : [0, 0.03, 0.26, 0.13][variant]
+    const sy = pine ? 0.385 : variant === 2 ? 0.24 : 0.04
+    brush.drawImage(image, sx * w, sy * h, (pine ? 0.41 : 0.69) * w, (pine ? 0.17 : 0.7) * h, 0, 0, 250, 250)
+    if (kind === 'orange') {
+      brush.globalCompositeOperation = 'source-atop'
+      flowers(brush, [0, 0, 250, 250], variant)
+    }
+    // At alphaTest 0.29 this keeps tiny gaps in the mips. Otherwise
+    // a spray seen at a grazing angle becomes an opaque streak.
+    ctx.globalAlpha = 0.445
+    ctx.drawImage(patch, ...sprayTile(kind, variant))
+    ctx.globalAlpha = 1
+  }
+}
+
+function flowers(ctx: Brush, [x, y, w, h]: Rect, fruit = 0) {
+  const rand = random(fruit ? 402 + fruit : 879)
+  for (let i = 0; i < (fruit ? 8 : 14); i++) {
     const a = rand() * TAU,
       r = 0.37 * Math.sqrt(rand())
     const cx = x + w * (0.5 + Math.sin(a) * r),
       cy = y + h * (0.5 + Math.cos(a) * r)
-    const size = 3 + 3.3 * rand()
+    const size = fruit ? 1.85 + rand() * 1.64 : 3 + 3.3 * rand()
     if (fruit) {
       ctx.beginPath()
       ctx.arc(cx, cy, size, 0, TAU)
@@ -313,13 +327,11 @@ export function treeAtlas(textures: Textures) {
   const foliage = textures.foliage.image as HTMLImageElement
   const w = foliage.width / 2,
     h = foliage.height / 2
-  for (const kind of ['carob', 'pine', 'gum'] as const) sprays(ctx, foliage, kind)
+  for (const kind of ['carob', 'pine', 'gum', 'orange'] as const) sprays(ctx, foliage, kind)
   ctx.drawImage(foliage, 1, h + 1, w - 2, h - 2, ...tiles.oleander)
   ctx.drawImage(foliage, w + 1, h + 1, w - 2, h - 2, ...tiles.bougainvillea)
-  ctx.drawImage(foliage, 1, 1, w - 2, h - 2, ...tiles.orange)
   ctx.drawImage(foliage, 1, h + 1, w - 2, h - 2, ...tiles.blossom)
-  flowers(ctx, tiles.orange, true)
-  flowers(ctx, tiles.blossom, false)
+  flowers(ctx, tiles.blossom)
   trunk(ctx, textures.palm.image as HTMLImageElement)
   ctx.drawImage(textures.bark.image as HTMLImageElement, 1536, 0, 512, 512)
   ctx.fillStyle = '#fff'
