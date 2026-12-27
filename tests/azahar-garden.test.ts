@@ -5,6 +5,7 @@ import { details, garden } from '../src/azahar/garden.ts'
 import { angle, east, gardenPlot, local, south } from '../src/azahar/site.ts'
 import { Site, type Solid } from '../src/heritage/site.ts'
 import { inside, TAU } from '../src/math.ts'
+import { geometry } from '../src/trees/geometry.ts'
 import type { Planting } from '../src/trees/planting.ts'
 import { town } from './fixture.ts'
 
@@ -40,6 +41,33 @@ test('garden leaves the through-drive, gate recesses and side walk free', () => 
   assert.ok(plants.some((p) => p.kind === 'date'))
   assert.ok(plants.some((p) => p.kind === 'fan'))
   assert.ok(plants.some((p) => p.kind === 'carob' && local(p.x, p.z).x < -35))
+})
+
+test('shrubs stay inside the angled returns on both streets', () => {
+  const { plants } = makeGarden()
+  // Test both crown shapes and the actual instance rotation. Checking only
+  // the trunk leaves the end of a spray free to poke into the pavement.
+  for (const tier of [0, 1] as const) {
+    for (const kind of ['hedge', 'oleander', 'bougainvillea'] as const) {
+      const crown = geometry(kind, tier)
+      const vertices = crown.getAttribute('position')
+      for (const p of plants) {
+        if (p.kind !== kind) continue
+        const origin = local(p.x, p.z)
+        if (origin.z < -4.13 || (origin.x > -37 && origin.x < 0)) continue
+        const c = Math.cos(p.yaw + angle) * p.width
+        const s = Math.sin(p.yaw + angle) * p.width
+        for (let i = 0; i < vertices.count; i++) {
+          const x = origin.x + vertices.getX(i) * c + vertices.getZ(i) * s
+          const z = origin.z + vertices.getZ(i) * c - vertices.getX(i) * s
+          const west = -40.16 - ((z + 4.13) * 3.96) / 35.58
+          const east = 3.31 + ((z + 2.18) * 0.34) / 33.33
+          assert.ok(x > west + 0.17 && x < east - 0.17, `${kind} tier ${tier} at ${x.toFixed(2)}, ${z.toFixed(2)}`)
+        }
+      }
+      crown.dispose()
+    }
+  }
 })
 
 test('only the island fans and recessed tree pockets break the deck', () => {

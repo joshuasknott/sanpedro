@@ -32,7 +32,7 @@ export function glazing(lighting: Lighting) {
     float seed2=fract(seed*.618);
     vec2 pane=azUV-vec2(tag*2.,0.);
     float edge = min(min(pane.x,1.-pane.x),min(pane.y,1.-pane.y));
-    float ambient = smoothstep(.03,.53,dusk);
+    float ambient = smoothstep(.03,.45,dusk);
     bool high = azPoint.y>3.54;
     bool clerestory=high && abs(azNormal.x)>.72 && abs(azNormal.x)<.81 && azPoint.z<0.;
     bool entrance = kind>2.5 || clerestory;
@@ -126,7 +126,9 @@ export function glazing(lighting: Lighting) {
     gauze *= pleat*(.66+.23*smoothstep(.04,.85,linen.y)+.08*cos(linen.x*21.));
     inner=mix(inner,gauze,voile*(frosted?1.:.95));
     float glint = pow(1.-cosine, 3.5);
-    float reflectivity = mix(.32,.19,ambient)+.63*glint+shower*.046;
+    // Keep the sky at grazing angles, with a clearer view through the shaded bays.
+    float face = mix(.233,.19,ambient);
+    float reflectivity = mix(face,.92,glint)+shower*.046;
     outgoingLight=mix(inner,street*vec3(.88,1.,1.02),min(.9,reflectivity))*(.71+.29*smoothstep(0.,.031,edge));
   `,
   )

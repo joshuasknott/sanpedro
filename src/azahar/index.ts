@@ -66,7 +66,7 @@ export function createAzahar(
     depthWrite: false,
     forceSinglePass: true,
   })
-  const bronze = gateMaterial(night, rain, visit)
+  const bronze = gateMaterial(night, rain, visit, site)
   const sliders = doors.map((batch) => batch.addTo(root, bronze, true)!)
   trimVilla(site.lime.addTo(root, masonryMaterial(textures.tile, textures.plaster), true))
   trimVilla(gardenBounce(site.main.addTo(root, paint, true)!, y))

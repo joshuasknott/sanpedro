@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import { level } from './site.ts'
 import { bar, frame, tri, type Frame, type Site, type P } from '../heritage/site.ts'
 import { random, TAU } from '../math.ts'
 import { Batch, type V } from '../world/batch.ts'
@@ -25,9 +24,27 @@ function pier(site: Site, x: number, z: number, base: number, h: number, w = 0.3
   site.solid(x, z, w * 0.55)
 }
 
+function threshold(site: Site, g: Gate) {
+  const end = g.point(g.length)
+  return Math.max(site.ground(g.x, g.z), site.ground(end.x, end.z))
+}
+
 // Powder-coated panels retain their brush pattern while the pool of light
 // under each lintel stays on the street as the leaf slides sideways.
-export function gateMaterial(night: THREE.IUniform<number>, rain: THREE.IUniform<number>, visit: GardenVisit) {
+export function gateMaterial(
+  night: THREE.IUniform<number>,
+  rain: THREE.IUniform<number>,
+  visit: GardenVisit,
+  site: Site,
+) {
+  // Measure both leaves in their own frame. The driveway falls away at
+  // the return, and the rails are skewed by different amounts.
+  function panel(g: Gate) {
+    const f = (x: number) => x.toFixed(6)
+    const along = `dot(position.xz - vec2(${f(g.x)},${f(g.z)}), vec2(${f(g.dx)},${f(g.dz)}))`
+    return `vec3(${along},position.y - (${f(threshold(site, g))}),${f(g.length)})`
+  }
+  const travel = new THREE.Vector2()
   const gate = new THREE.MeshPhongMaterial({
     side: THREE.DoubleSide,
     vertexColors: true,
@@ -41,7 +58,7 @@ export function gateMaterial(night: THREE.IUniform<number>, rain: THREE.IUniform
       shower: rain,
       travel: {
         get value() {
-          return visit.east.offset
+          return travel.set(visit.east.offset, visit.west.offset)
         },
       },
     })
@@ -50,12 +67,13 @@ export function gateMaterial(night: THREE.IUniform<number>, rain: THREE.IUniform
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-      surfacePoint = vec3(position.x, position.y + modelMatrix[3].y - ${level.toFixed(3)},position.z);`,
+      surfacePoint = position.x > -5. ? ${panel(visit.east)} : ${panel(visit.west)};`,
       )
     shader.fragmentShader =
       `
     varying vec3 surfacePoint;
-    uniform float dusk, shower, travel;
+    uniform float dusk, shower;
+    uniform vec2 travel;
     float patina(vec2 u){
       vec3 p=fract(vec3(u.xyx)*vec3(.1031,.11369,.13787));
       p+=dot(p,p.yzx+19.19);
@@ -67,7 +85,7 @@ export function gateMaterial(night: THREE.IUniform<number>, rain: THREE.IUniform
           '#include <color_fragment>',
           `
       #include <color_fragment>
-      vec2 s=surfacePoint.zy+vec2(9.16,0.);
+      vec2 s=surfacePoint.xy;
       float aa=fwidth(s.y);
       float brushed=(patina(floor(s*vec2(5.,312.)))-.5)*(1.-smoothstep(.001,.008,aa));
       float grain=(patina(floor(s*vec2(7.,92.)))-.5)*(1.-smoothstep(.003,.021,aa));
@@ -80,14 +98,14 @@ export function gateMaterial(night: THREE.IUniform<number>, rain: THREE.IUniform
         .replace(
           '#include <opaque_fragment>',
           `
-      bool street = surfacePoint.x > -5.;
-      float under=street ? s.x+travel : s.x;
-      float fall=clamp(2.53-s.y,0.,3.);
-      float edge=min(under,6.64-under);
+      bool street = surfacePoint.z > 6.;
+      float under = s.x + (street ? travel.x : travel.y);
+      float fall = clamp((street ? 2.52 : 2.23) - s.y,0.,3.);
+      float edge = min(under,surfacePoint.z-under);
       float occlusion=smoothstep(.0,.19,edge)*smoothstep(.0,.33,fall);
       float grazing=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);
       float lobe=1./(1.+pow(abs(s.y-1.32)*.97,2.));
-      outgoingLight*=.65+.35*occlusion;
+      outgoingLight *= mix(street ? .65 : .79,1.,occlusion);
       outgoingLight+=vec3(.043,.055,.062)*(.34+.61*lobe+grazing)*(1.-dusk)*(.73+.34*shower);
       if (street) {
         float along = min(abs(under-1.34),min(abs(under-3.34),abs(under-5.34)));
@@ -118,6 +136,46 @@ function fanIron(site: Site, p: Frame, lo: number, hi: number, y: number) {
   }
 }
 
+// Blind openings in the west return. Share the rear face and the two
+// horizontal reveals so the whole run needs only six triangles per slot.
+function fluting(m: Batch, point: Frame, w: number, top: number) {
+  const d = 0.1255
+  const high = top - 0.19,
+    low = high - 0.88
+  const strip = (a: number, x: number, b: number, z: number, tint: number, light = 1) =>
+    m.quad(point(a, low, x), point(b, low, z), point(b, high, z), point(a, high, x), tint, 1, 1, 0, 0, light, light)
+  strip(w, -d, 0, -d, white)
+  strip(0, -d, 0, d, white)
+  strip(w, d, w, -d, white)
+  m.quad(
+    point(0, low, 0.027),
+    point(w, low, 0.027),
+    point(w, high, 0.027),
+    point(0, high, 0.027),
+    white,
+    1,
+    1,
+    0,
+    0,
+    0.94,
+    0.66,
+  )
+  m.quad(point(0, high, 0.027), point(w, high, 0.027), point(w, high, d), point(0, high, d), 0xd3cbbd)
+  const count = Math.max(3, Math.round((w - 0.67) / 0.458))
+  const pitch = (w - 0.67) / count
+  let start = 0
+  for (let j = 0; j < count; j++) {
+    const centre = 0.335 + (j + 0.5) * pitch
+    const left = centre - 0.104,
+      right = centre + 0.104
+    strip(start, d, left, d, white)
+    strip(left, d, left, 0.027, white, 0.86)
+    strip(right, 0.027, right, d, white, 0.86)
+    start = right
+  }
+  strip(start, d, w, d, white)
+}
+
 // Approach wall and the slotted white returns facing the second street.
 // Keep each cap level. Small changes in height are hidden inside the piers.
 function wall(site: Site, start: P, end: P, kind: 'east' | 'west' | 'side') {
@@ -145,16 +203,9 @@ function wall(site: Site, start: P, end: P, kind: 'east' | 'west' | 'side') {
       m.box(x, (h + upper) * 0.5, z, w, upper - h, t, c, Math.cos(bearing), Math.sin(bearing))
     }
     if (kind === 'west' && width > 2.7) {
-      const holes = 5,
-        gap = 0.147
-      const span = width * 0.59
-      const post = (span - gap * holes) / (holes - 1)
-      box(width / 2, width, foot, top - 1.06, 0.251, white)
-      box(width / 2, width, top - 0.18, top, 0.251, white)
-      for (const u of [(width - span) * 0.25, width - (width - span) * 0.25])
-        box(u, (width - span) * 0.5, top - 1.06, top - 0.18, 0.251, white)
-      for (let j = 0; j < holes - 1; j++)
-        box((width - span) * 0.5 + gap + post / 2 + j * (gap + post), post, top - 1.06, top - 0.18, 0.251, white)
+      box(width / 2, width, foot, top - 1.07, 0.251, white)
+      box(width / 2, width, top - 0.19, top, 0.251, white)
+      fluting(m, point, width, top)
     } else box(width / 2, width, foot, top, 0.256, white)
     box(width / 2, width, top, top + 0.062, 0.302, 0xddd5c4)
     const [cx, , cz] = point(width, 0, 0)
@@ -214,11 +265,7 @@ function portal(site: Site, g: Gate, east: boolean) {
     const a = g.point(u, sign * d)
     return [a.x, y, a.z]
   }
-  const ground = (u: number) => {
-    const a = g.point(u)
-    return site.ground(a.x, a.z)
-  }
-  const y = Math.max(ground(0), ground(w))
+  const y = threshold(site, g)
   const top = y + (east ? 2.52 : 2.23)
   const moving = new Batch()
   const body = (
@@ -234,18 +281,29 @@ function portal(site: Site, g: Gate, east: boolean) {
     const [x, , z] = point(u, h, d)
     batch.box(x, h, z, width, height, thickness, c, dx, dz, true)
   }
-  const base = Math.min(ground(0), ground(w)) - 0.065
+  const end = g.point(w)
+  const base = Math.min(site.ground(g.x, g.z), site.ground(end.x, end.z)) - 0.065
   const h = top - base
-  const bronze = east ? 0x625044 : 0x706254
+  // Only the large covered portal has bronze bands and a brass inset.
+  // The opposite return is shallower, with a broad satin panel and
+  // restraint rails visible from the drive.
   body(moving, w / 2, base + h / 2, 0, w + 0.04, h, 0.085, 0x302c27)
-  for (let i = 0; i < 5; i++) {
-    const color = [bronze, east ? 0x665347 : 0x746758, bronze, east ? 0x69564a : 0x726659, bronze][i]
-    body(moving, w / 2, base + ((i + 0.5) * h) / 5, 0.006, w + 0.016, h / 5 - 0.019, 0.107, color)
-    body(moving, w / 2, base + ((i + 1) * h) / 5 - 0.013, 0.062, w, 0.009, 0.008, 0x8e7967)
+  if (east) {
+    const bands = [0x625044, 0x665347, 0x625044, 0x69564a, 0x625044]
+    for (const [i, color] of bands.entries()) {
+      body(moving, w / 2, base + ((i + 0.5) * h) / 5, 0.006, w + 0.016, h / 5 - 0.019, 0.107, color)
+      body(moving, w / 2, base + ((i + 1) * h) / 5 - 0.013, 0.062, w, 0.009, 0.008, 0x8e7967)
+    }
+    body(moving, 0.434, y + 1.22, 0.066, 0.388, 0.112, 0.037, 0xb29768)
+    body(moving, 0.434, y + 1.22, 0.087, 0.301, 0.021, 0.008, 0x4e4132)
+    for (const u of [0.93, w - 1.32]) body(moving, u, base + h / 2, 0.059, 0.012, h, 0.009, 0x42382c)
+  } else {
+    for (const [i, tint] of [0x726b63, 0x787169, 0x777067].entries()) {
+      body(moving, w / 2, base + ((i + 0.5) * h) / 3, 0, w + 0.016, h / 3 - 0.013, 0.112, tint)
+    }
+    for (const v of [top - 0.04, base + 0.16]) body(moving, w / 2, v, 0, w + 0.028, 0.069, 0.14, 0x68625b)
+    for (const u of [0.07, w - 0.07]) body(moving, u, base + h / 2, -0.071, 0.075, h, 0.034, 0x625b53)
   }
-  body(moving, 0.434, y + 1.22, 0.066, 0.388, 0.112, 0.037, 0xb29768)
-  body(moving, 0.434, y + 1.22, 0.087, 0.301, 0.021, 0.008, 0x4e4132)
-  for (const u of [0.93, w - 1.32]) body(moving, u, base + h / 2, 0.059, 0.012, h, 0.009, 0x42382c)
   for (const u of [-0.2, w + 0.2]) {
     const a = g.point(u, sign * 0.345)
     site.lime.box(a.x, y + 1.034, a.z, 0.41, 3.07, 0.55, white, dx, dz)
@@ -265,8 +323,9 @@ function portal(site: Site, g: Gate, east: boolean) {
     }
     for (const u of [1.34, 3.34, 5.34]) body(site.fine, u, top - 0.064, 0.3, 0.189, 0.018, 0.099, 0xffe8ae)
   } else {
-    body(site.lime, w / 2, top + 0.136, -0.24, w + 0.908, 0.365, 1.82, white)
-    body(site.main, w / 2, top + 0.316, -0.24, w + 0.99, 0.068, 1.89, 0xdbd6c8)
+    body(site.lime, w / 2, top + 0.089, -0.035, w + 0.84, 0.164, 0.26, white)
+    body(site.main, w / 2, top + 0.182, -0.035, w + 0.88, 0.037, 0.314, 0xd4cebf)
+    body(site.main, w / 2, top - 0.012, 0.098, w, 0.032, 0.022, 0x7a7065)
   }
   return moving
 }

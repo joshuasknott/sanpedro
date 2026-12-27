@@ -28,6 +28,18 @@ function chase(session: Session, aspect: number): Rig {
 }
 
 const streets = loadStreets()
+test('both portal returns use plaster throughout, including the blind slots', () => {
+  const game = new Session(streets)
+  const site = new Site(streets, [], 'portals', east, south, 54, angle)
+  frontage(site, game.garden)
+  const wall = site.lime.build()!
+  // The shared masonry shader reserves U outside the unit interval
+  // for plinths and roof tiles, even along a single long wall.
+  const uv = wall.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++) assert.ok(uv.getX(i) >= 0 && uv.getX(i) <= 1)
+  wall.dispose()
+})
+
 for (const camera of [0, 1]) {
   test(`chase ${camera} passes below both lintels and clears the closing gates`, () => {
     const game = new Session(streets)

@@ -85,17 +85,19 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
   }
   // The street side reads as a deep, nearly continuous green edge from
   // above. Let the centre dip between the citrus and the cypress.
-  bed(2.64, 0.16, 0, 4.58, 5, 0.65, 2.32, 'oleander')
-  bed(2.68, 6.27, -0.09, 7.91, 8, 0.64, 2.06, 'oleander')
-  bed(2.67, 15.51, -0.19, 7.32, 7, 0.72, 2.41, 'bougainvillea')
-  bed(2.4, 24.21, -1.42, 5.21, 4, 1.04, 2.52, 'oleander')
+  bed(2.37, 0.16, 0, 4.58, 5, 0.57, 2.32, 'oleander')
+  bed(2.37, 6.27, 0.02, 7.91, 8, 0.6, 2.06, 'oleander')
+  bed(2.44, 15.51, -0.11, 7.32, 7, 0.65, 2.41, 'bougainvillea')
+  bed(2.34, 24.21, -1.36, 5.21, 4, 1.04, 2.52, 'oleander')
   bed(-0.34, 27.31, -7.43, 1.33, 5, 1.16, 1.9, 'oleander')
   bed(-8.17, 29.23, -10.48, 0.28, 6, 1.29, 2.78, 'bougainvillea')
   bed(-20.25, 29.73, -7.04, -0.06, 5, 1.07, 2.17, 'oleander')
   bed(-29.91, 27.17, -7.46, 2.05, 5, 1.22, 2.3, 'oleander')
-  bed(-39.03, 29.2, -2.49, -10.52, 6, 1.42, 2.89, 'bougainvillea')
-  bed(-41, 17.47, 0.87, -10.6, 6, 1.21, 2.08, 'oleander')
-  bed(-39.87, 5.78, 0.04, -8.28, 6, 0.81, 1.81, 'oleander')
+  bed(-39.03, 29.2, -1.29, -10.52, 6, 1.38, 2.89, 'bougainvillea')
+  bed(-40.58, 17.47, 0.88, -10.6, 6, 1.14, 2.08, 'oleander')
+  // Follow the skew of the fluted wall. A straight bed pushes the leaf
+  // tips through the last two reveals as the driveway approaches.
+  bed(-39.66, 5.78, 0.76, -8.28, 6, 0.77, 1.81, 'oleander')
   bed(-7.41, -9.83, 5.47, 0.04, 5, 0.54, 1.37, 'oleander')
   // The aerial shows a deep green slot open to the sky between
   // the covered west wing and the polygonal bay on the approach.
@@ -114,7 +116,10 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
   bed(-27.21, -9.99, 5.08, 0.06, 6, 0.42, 1.62, 'bougainvillea')
   bed(-20.47, -9.96, 9.92, 0.13, 10, 0.41, 1.86, 'oleander')
   bed(-9.89, -9.87, 2.04, 0.01, 3, 0.39, 1.19, 'oleander')
-  bed(-39.37, -2.48, 1.07, 3.11, 5, 0.52, 1.64, 'bougainvillea')
+  bed(-39.18, -2.48, 0.87, 3.11, 5, 0.52, 1.64, 'bougainvillea')
+  // A broad crown fills the north-west corner in the July 2025 mosaic.
+  plant('carob', -37.99, -10.28, 1.07, 1.41, 0.82)
+  plant('orange', -37.04, -9.99, 0.53, 0.68, 1.72)
 }
 
 // Three distinct axes share a small gravel opening. The normal fan instance

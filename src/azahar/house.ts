@@ -1,12 +1,13 @@
 import { ShapeUtils, Vector2 } from 'three'
 import { bar, frame, type Frame, type P, type Site } from '../heritage/site.ts'
 import { emitSpill } from './shade.ts'
-import type { Batch } from '../world/batch.ts'
+import type { Batch, V } from '../world/batch.ts'
 import { porch, roofs, span } from './roofs.ts'
 import { walls } from './site.ts'
 
 const white = 0xf5f3f0
 const stone = 0xe7dfd0
+const shadedStone = 0xbac3bc
 const aluminium = 0xc4c6c1
 
 // Openings are measured along the actual wall from its first corner. Last
@@ -130,14 +131,25 @@ export function sconce(site: Site, p: Frame, u: number, h: number, glowWidth = 0
   )
 }
 
-function recess(site: Site, p: Frame, left: number, right: number, b: number, t: number, n: number, kind: number) {
+function recess(
+  site: Site,
+  p: Frame,
+  left: number,
+  right: number,
+  b: number,
+  t: number,
+  n: number,
+  kind: number,
+  sheltered: boolean,
+) {
   const d = kind === 3 ? -0.28 : -0.154
   const reveal = site.lime,
     m = site.main
-  reveal.quad(p(left, b, 0), p(left, b, d), p(left, t, d), p(left, t, 0), 0xe9e4dc, 1, 1, 0, 0, 0.82, 1)
-  reveal.quad(p(right, b, d), p(right, b, 0), p(right, t, 0), p(right, t, d), 0xe9e4dc, 1, 1, 0, 0, 0.82, 1)
-  reveal.quad(p(left, b, d), p(left, b, 0.04), p(right, b, 0.04), p(right, b, d), stone)
-  reveal.quad(p(left, t, 0), p(left, t, d), p(right, t, d), p(right, t, 0), 0xcbc7bc)
+  const jamb = sheltered ? 0xc9cecc : 0xe9e4dc
+  reveal.quad(p(left, b, 0), p(left, b, d), p(left, t, d), p(left, t, 0), jamb, 1, 1, 0, 0, 0.82, 1)
+  reveal.quad(p(right, b, d), p(right, b, 0), p(right, t, 0), p(right, t, d), jamb, 1, 1, 0, 0, 0.82, 1)
+  reveal.quad(p(left, b, d), p(left, b, 0.04), p(right, b, 0.04), p(right, b, d), sheltered ? shadedStone : stone)
+  reveal.quad(p(left, t, 0), p(left, t, d), p(right, t, d), p(right, t, 0), sheltered ? 0xaeb3b0 : 0xcbc7bc)
   const pad = kind === 3 ? 0.13 : 0.055
   const enamel = kind === 3 ? 0x78422a : aluminium
   for (const y of [b + pad / 2, t - pad / 2]) bar(m, p(left, y, d + 0.02), p(right, y, d + 0.02), pad, enamel)
@@ -190,6 +202,9 @@ function elevations(
       [a, b] = plan[(i + 1) % plan.length]
     const length = Math.hypot(a - x, b - z)
     const p = frame(x, z, Math.atan2(b - z, a - x))
+    // The recessed rear wall and short returns see the garden through
+    // four metres of covered terrace. Keep the upstairs render exposed.
+    const sheltered = plan === walls && i >= 7 && i <= 10
     const wall = (l: number, r: number, lo: number, hi: number) => {
       if (r - l < 0.001 || hi - lo < 0.001) return
       // Where both storeys share a plane the splash line belongs at
@@ -202,7 +217,7 @@ function elevations(
         p(r, lo, 0),
         p(r, hi, 0),
         p(l, hi, 0),
-        white,
+        sheltered ? 0xcfd9db : white,
         (r - l) / length,
         (hi - lo) / height,
         l / length,
@@ -216,7 +231,7 @@ function elevations(
       wall(edge, l, bottom, roof)
       wall(l, r, bottom, y + sill)
       wall(l, r, y + head, roof)
-      recess(site, p, l, r, y + sill, y + head, n, finish)
+      recess(site, p, l, r, y + sill, y + head, n, finish, sheltered)
       edge = r
     }
     wall(edge, length, bottom, roof)
@@ -291,6 +306,16 @@ export function house(site: Site, y: number, glass: Batch) {
   ] as [P, P][])
     rail(site, glass, y + 3.55, a, b)
 
+  // Bake the loss of sky and a faint pool tint into the existing faces.
+  // These are reflectance multipliers, so they dim with clouds and night.
+  function corners(left: number, right: number, rear: number, front: number, h: number): V[] {
+    return [
+      [left, h, front],
+      [right, h, front],
+      [right, h, rear],
+      [left, h, rear],
+    ]
+  }
   for (const [x, z, w, d] of [
     [-20.71, 13.58, 0.59, 0.6],
     [-15.32, 13.58, 0.56, 0.58],
@@ -299,13 +324,37 @@ export function house(site: Site, y: number, glass: Batch) {
     [-20.7, 10.61, 0.57, 0.6],
   ]) {
     const h = x < -14.5 ? 3.97 : 3.36
-    m.box(x, y + h / 2, z, w, h, d, white)
+    const ring = (height: number) => corners(x - w / 2, x + w / 2, z - d / 2, z + d / 2, y + height)
+    const foot = ring(0),
+      head = ring(h)
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      // Leave the outer faces bright. The sides lose sky towards the beam.
+      const exposed = z > 13 && (i === 0 || (i === 3 && x < -20))
+      const tint = exposed ? white : z < 11 || i === 2 ? 0xd5dfe0 : 0xe3edeb
+      m.quad(foot[i], foot[j], head[j], head[i], tint, 1, 1, 0, 0, 1, exposed ? 1 : 0.88)
+    }
+    m.quad(head[0], head[1], head[2], head[3], white)
     site.solid(x, z, w * 0.57)
   }
   slab(-21.01, -20.39, 10.29, 13.86, 3.99, 1.05, white)
   slab(-15.62, -15.05, 9.79, 13.84, 3.99, 1.05, white)
   slab(-15.12, -7.74, 13.42, 13.9, 3.44, 0.63, white)
-  slab(-21.02, -7.68, 9.65, 13.93, 0.035, 0.204, stone)
+  // The stone floor fades from sun-warmed limestone at the step to the
+  // cooler shade at the glazing. Only the top face needs the gradient.
+  const rim = corners(-21.02, -7.68, 9.65, 13.93, y + 0.035)
+  const base = corners(-21.02, -7.68, 9.65, 13.93, y + 0.035 - 0.204)
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4
+    m.quad(base[i], base[j], rim[j], rim[i], stone)
+  }
+  const a = m.vertex(rim[0], stone, 0, 0)
+  const b = m.vertex(rim[1], stone, 1, 0)
+  const c = m.vertex(rim[2], shadedStone, 1, 1)
+  const d = m.vertex(rim[3], shadedStone, 0, 1)
+  m.triangle(a, b, c)
+  m.triangle(a, c, d)
+  m.quad(base[3], base[2], base[1], base[0], stone)
   // Stone panel joints under the loggia.
   for (let i = 1; i < 13; i++)
     bar(fine, [-21.02 + i, y + 0.034, 9.8], [-21.02 + i, y + 0.034, 13.91], 0.006, 0xb7b09e)
