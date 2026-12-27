@@ -387,6 +387,11 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
           pane *= inset;
         } else {
           vec4 detail = textureGrad(facades, uvTile, bayDx / 6., bayDy / 6.);
+          // Keep the clear plaster between rooms continuous. Anisotropic
+          // footprints can reach the neighbouring cell's glass mask.
+          vec2 edge = abs(localBay - .5);
+          float rim = smoothstep(.438, .479, max(edge.x,edge.y)) * step(panel, 15.5);
+          detail = mix(detail, vec4(.965, .956, .939, 1.), rim);
           pane = clamp((1. - detail.a) / .7, 0., 1.);
           vec3 finish = limewash(fineDx, fineDy, vRise);
           if (panel < 16. && localBay.y < .33) {
