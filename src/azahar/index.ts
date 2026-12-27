@@ -6,6 +6,7 @@ import type { District } from '../view/scene.ts'
 import { masonryMaterial } from '../villas/material.ts'
 import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial } from '../world/batch.ts'
+import { trimLocalBatch } from '../world/localBatch.ts'
 import { trimVilla } from './cull.ts'
 import { drive } from './drive.ts'
 import { forecourt } from './forecourt.ts'
@@ -68,12 +69,17 @@ export function createAzahar(
     depthWrite: false,
     forceSinglePass: true,
   })
+  function gardenBatch(mesh: THREE.Mesh) {
+    // Keep the same early depth order as the opaque villa walls.
+    mesh.renderOrder = -6
+    trimLocalBatch(gardenBounce(mesh, y), { compact: true })
+  }
   const bronze = gateMaterial(night, rain, visit, site)
   const sliders = doors.map((batch) => batch.addTo(root, bronze, true)!)
   trimVilla(site.lime.addTo(root, masonryMaterial(textures.tile, textures.plaster), true))
-  trimVilla(gardenBounce(site.main.addTo(root, paint, true)!, y))
+  gardenBatch(site.main.addTo(root, paint, true)!)
   site.panels.addTo(root, glazing(lighting), true)
-  trimVilla(gardenBounce(site.fine.addTo(near, paint)!, y))
+  gardenBatch(site.fine.addTo(near, paint)!)
   lightFoliage(paint, night)
   site.stone.addTo(root, timber)
   trimVilla(stone.addTo(root, paving))
