@@ -20,6 +20,58 @@ function outside(cell: Point, x: number, z: number, limit: number) {
   return (cell.x - x) ** 2 + (cell.z - z) ** 2 > limit
 }
 
+const identity = new THREE.Matrix4()
+
+// The static building and estate batches are in world space. Their shader
+// hooks adjust lighting and UVs, never vertex positions. A block's sphere
+// can cover an entire street even when all its houses are outside the view.
+function boundBlock(node: THREE.Object3D) {
+  if (
+    !(node instanceof THREE.Mesh) ||
+    node.constructor !== THREE.Mesh ||
+    !node.frustumCulled ||
+    !(node.material instanceof THREE.MeshLambertMaterial) ||
+    node.material.displacementMap ||
+    node.intersectsFrustum !== THREE.Mesh.prototype.intersectsFrustum
+  )
+    return
+  const { index, attributes, morphAttributes } = node.geometry
+  const p = attributes.position
+  if (
+    !index ||
+    !attributes.normal?.normalized ||
+    morphAttributes.position ||
+    !(p instanceof THREE.BufferAttribute) ||
+    p.usage !== THREE.StaticDrawUsage
+  )
+    return
+
+  // Bin by one corner, but enclose the entire triangle, even for long walls
+  // crossing several bins. No change to indices, draw order or GPU buffers.
+  const bins = new Map<number, THREE.Box3>()
+  const v = new THREE.Vector3()
+  for (let i = 0; i < index.count; i += 3) {
+    v.fromBufferAttribute(p, index.array[i])
+    const key = Math.floor(v.x / 24) * 65536 + Math.floor(v.z / 24)
+    let box = bins.get(key)
+    if (!box) {
+      box = new THREE.Box3()
+      bins.set(key, box)
+    }
+    box.expandByPoint(v)
+    box.expandByPoint(v.fromBufferAttribute(p, index.array[i + 1]))
+    box.expandByPoint(v.fromBufferAttribute(p, index.array[i + 2]))
+  }
+  const boxes = Array.from(bins.values(), (box) => box.expandByScalar(0.1))
+  // Three supplies each pass's own frustum, including mirrors and shadows.
+  node.intersectsFrustum = function (frustum) {
+    if (!frustum.intersectsObject(this)) return false
+    if (!this.matrixWorld.equals(identity)) return true
+    for (const box of boxes) if (frustum.intersectsBox(box)) return true
+    return false
+  }
+}
+
 /** Deterministic, lazy batches. Retain the last few blocks on reversals. */
 export class Chunks<T> {
   readonly root = new THREE.Group()
@@ -33,6 +85,10 @@ export class Chunks<T> {
   private pending?: { chunk: Chunk<T>; group: THREE.Group; steps: Generator<void> }
   private previousX = NaN
   private previousZ = NaN
+  private nearby: Chunk<T>[] = []
+  private centerX = 0
+  private centerZ = 0
+  private range = NaN
 
   constructor(
     size: number,
@@ -51,6 +107,7 @@ export class Chunks<T> {
     if (!cell) {
       cell = { x: (i + 0.5) * this.size, z: (j + 0.5) * this.size, contents: [], last: 0 }
       this.items.set(key, cell)
+      this.range = NaN
     }
     cell.contents.push(item)
   }
@@ -74,21 +131,31 @@ export class Chunks<T> {
       disposeGeometry(this.pending.group)
       this.pending = undefined
     }
-    // A full terrain tile in one update is a relocation. Sweep first since
-    // the destination can precede the old view in insertion order.
-    if (dx * dx + dz * dz >= TILE ** 2) {
+    // Keep the exact per-frame tests in insertion order, including all
+    // retained groups for expiry. The extra margin covers motion between
+    // scans as well as the full prediction band at the edge of the scan.
+    const margin = 48
+    const jump = dx * dx + dz * dz >= TILE ** 2
+    if (jump || distance !== this.range || (x - this.centerX) ** 2 + (z - this.centerZ) ** 2 >= margin ** 2) {
+      this.centerX = x
+      this.centerZ = z
+      this.range = distance
+      this.nearby.length = 0
+      const scan = (radius + margin + (this.prepare ? ahead : 0)) ** 2
       const keep = this.prepare ? outer : limit
       for (const chunk of this.items.values()) {
-        if (chunk.group && outside(chunk, x, z, keep)) {
+        // On relocation release old geometry before allocating any new cells.
+        if (jump && chunk.group && outside(chunk, x, z, keep)) {
           disposeGeometry(chunk.group)
           chunk.group = undefined
         }
+        if (chunk.group || !outside(chunk, x, z, scan)) this.nearby.push(chunk)
       }
     }
     let next: Chunk<T> | undefined,
       soonest = ahead,
       built = false
-    for (const chunk of this.items.values()) {
+    for (const chunk of this.nearby) {
       const rx = chunk.x - x,
         rz = chunk.z - z
       const d2 = rx * rx + rz * rz
@@ -107,6 +174,7 @@ export class Chunks<T> {
             this.fill(group, chunk.contents)
             chunk.group = group
           }
+          chunk.group.children.forEach(boundBlock)
         }
         if (!chunk.group.parent) this.root.add(chunk.group)
         chunk.group.visible = true
@@ -139,6 +207,7 @@ export class Chunks<T> {
     }
     const task = this.pending
     if (task && task.steps.next().done) {
+      task.group.children.forEach(boundBlock)
       task.chunk.group = task.group
       task.chunk.last = this.tick
       this.pending = undefined
