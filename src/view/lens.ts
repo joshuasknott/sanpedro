@@ -76,6 +76,8 @@ const ambient =
     vec3 p=point(st);
     float z=-p.z;
     if(z>108.){gl_FragColor=vec4(0.,1.,0.,1.);return;}
+    // The spiral has faded out, but adjacent pixels still need the encoded depth.
+    if(z>=102.){gl_FragColor=vec4(0.,sqrt(z/108.),0.,1.);return;}
     vec2 dx=vec2(texel.x,0.),dy=vec2(0.,texel.y);
     vec3 left=p-point(st-dx),right=point(st+dx)-p;
     vec3 bottom=p-point(st-dy),top=point(st+dy)-p;
@@ -141,18 +143,35 @@ const finish =
     float z=metres(uv);
     float ao=0.;
     if (z<105.) {
-      float current=sqrt(z/108.);
-      float wsum=.001;
-      // Depth-aware reconstruction of the low-resolution visibility field.
-      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-        vec2 tap=vec2(float(x),float(y));
-        vec2 c=textureLod(skyVisibility,uv+tap*aoStep,0.).rg;
-        float edge=(current-c.g)*190.;
-        float weight=1./(1.+edge*edge+.64*dot(tap,tap));
-        wsum+=weight;
-        ao+=c.r*weight;
+      // Keep all nine filtered samples in row order. Unroll for constant array indices.
+      const vec2 offsets[9]=vec2[9](
+        vec2(-1.,-1.),vec2(0.,-1.),vec2(1.,-1.),
+        vec2(-1., 0.),vec2(0., 0.),vec2(1., 0.),
+        vec2(-1., 1.),vec2(0., 1.),vec2(1., 1.)
+      );
+      vec2 taps[9];
+      float peak=0.;
+      #pragma unroll_loop_start
+      for(int i=0;i<9;i++){
+        taps[i]=textureLod(skyVisibility,uv+offsets[i]*aoStep,0.).rg;
+        peak=max(peak,taps[i].r);
       }
-      ao/=wsum;
+      #pragma unroll_loop_end
+      // A clear footprint has zero occlusion for every set of depth weights.
+      if(peak>0.){
+        float current=sqrt(z/108.);
+        float wsum=.001;
+        float edge,weight;
+        #pragma unroll_loop_start
+        for(int i=0;i<9;i++){
+          edge=(current-taps[i].g)*190.;
+          weight=1./(1.+edge*edge+.64*dot(offsets[i],offsets[i]));
+          wsum+=weight;
+          ao+=taps[i].r*weight;
+        }
+        #pragma unroll_loop_end
+        ao/=wsum;
+      }
     }
     vec3 source=readColor(uv,z);
     #ifdef APERTURE
@@ -168,7 +187,7 @@ const finish =
     vec3 outColor=gl_FragColor.rgb;
     // Sky and distant sea use radiance calibrated from the panoramas.
     outColor=mix(outColor,source,smoothstep(220.,1150.,z)*.75);
-    if(sunGain>0.){
+    if(sunGain>0. && openSky>0.){
       vec2 v=(uv-sunScreen)*vec2(lens.x/lens.y,1.);
       float d=dot(v,v);
       float air=(.055/(1.+6.*d)+.138*exp(-14.*d)+.07*exp(-45.*d));
@@ -347,13 +366,20 @@ export class Lens {
       wet || sun.intensity < 1 ? 0 : forward > 0 ? THREE.MathUtils.smoothstep(margin, -0.057, 0.1) : 0
     r.setRenderTarget(this.scene)
     r.render(world, camera)
-    r.setRenderTarget(this.ao)
-    this.shade.render(r)
-    r.setRenderTarget(null)
-    if (focus) {
-      u.focusAt.value.set(focus.x, 1 - focus.y)
-      this.portrait ??= this.finalPass(true)
-      this.portrait.render(r)
-    } else this.glass.render(r)
+    // Both post passes overwrite their entire target with depth testing disabled.
+    const autoClear = r.autoClear
+    r.autoClear = false
+    try {
+      r.setRenderTarget(this.ao)
+      this.shade.render(r)
+      r.setRenderTarget(null)
+      if (focus) {
+        u.focusAt.value.set(focus.x, 1 - focus.y)
+        this.portrait ??= this.finalPass(true)
+        this.portrait.render(r)
+      } else this.glass.render(r)
+    } finally {
+      r.autoClear = autoClear
+    }
   }
 }
