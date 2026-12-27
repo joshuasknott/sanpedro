@@ -12,7 +12,7 @@ import { loadStreets } from './fixture.ts'
 
 const streets = loadStreets()
 const worn = new Texture()
-const { root, solids, update } = createLane({ streets, textures: { worn } } as Assets)
+const { root, solids, update } = createLane({ streets, textures: { worn, plaster: new Texture() } } as Assets)
 const meshes = root.children.filter((m): m is Mesh => m instanceof Mesh)
 const asphalt = meshes.find((m) => !Array.isArray(m.material) && 'map' in m.material && m.material.map === worn)!
 
@@ -27,13 +27,30 @@ test('the driveway follows the surveyed bend and stays flush on the hillside', (
     for (const { x, y, z } of [a, a.clone().add(b).add(c).divideScalar(3)]) {
       const lift = y - streets.index!.sample(x, z, hit)
       assert.ok(Number.isFinite(lift) && lift > -0.055 && lift < 0.055)
-      assert.ok(hit.kind === 0 || hit.kind === 5, 'keep kerbs and public asphalt clear')
+      assert.equal(hit.kind, 0, 'private asphalt must stop behind the paved walk')
       assert.ok(laneClearance(x, z) && !parkingClearance(x, z) && !streets.inBuilding(x, z))
     }
   }
   const ray = new Raycaster(new Vector3(-1303.63, 20, 1700.23), new Vector3(0, -1, 0))
   const [p] = ray.intersectObject(asphalt)
   assert.ok(p && p.point.y > streets.surface(p.point.x, p.point.z))
+})
+
+test('stone aprons meet the public walks at grade without projecting asphalt', () => {
+  for (const [x, z] of [
+    [-1336.89, 1726.48],
+    [-1334.72, 1728.87],
+    [-1335.26, 1729.41],
+    [-1261.19, 1662.51],
+    [-1259.22, 1664.75],
+    [-1257.7, 1663.54],
+  ]) {
+    const ray = new Raycaster(new Vector3(x, 20, z), new Vector3(0, -1, 0))
+    const [hit] = ray.intersectObjects(meshes)
+    assert.ok(hit && hit.object !== asphalt)
+    const rise = hit.point.y - streets.surface(x, z)
+    assert.ok(rise > 0 && rise < 0.025 && laneClearance(x, z))
+  }
 })
 
 test('two closed gates clear the street walks, neighbouring wall and private parking', () => {
@@ -45,6 +62,20 @@ test('two closed gates clear the street walks, neighbouring wall and private par
     assert.ok(streets.nearest(p.x, p.z)!.edge > 1.7 + p.r)
     assert.ok(!parkingClearance(p.x, p.z, p.r))
     assert.ok(!walls.some((w) => distance(p, w) < w.r + p.r))
+  }
+  // Three stepped returns and the short join to the Calle 11 wall.
+  for (const [x, z] of [
+    [-1338.18, 1723.07],
+    [-1339.45, 1720.19],
+    [-1332.75, 1730.74],
+    [-1257.73, 1666.43],
+    [-1255.58, 1667.07],
+    [-1262.17, 1662.03],
+  ]) {
+    const ray = new Raycaster(new Vector3(x, 20, z), new Vector3(0, -1, 0))
+    const [hit] = ray.intersectObjects(meshes)
+    assert.ok(hit && hit.point.y - streets.surface(x, z) > 0.9)
+    assert.ok(physics.test(x, z, 0.31))
   }
   // Sample across the closed leaves, then the same line through the
   // public paving in front of each gate at a walker's collision radius.
