@@ -130,6 +130,7 @@ export class GameApp {
         ui.resize()
         this.lost = false
         this.render(0, 0)
+        if (this.running && !gl.isContextLost()) w.prepareRoad()
         if (gl.isContextLost()) return
       } catch (error) {
         this.lost = true
@@ -281,6 +282,8 @@ export class GameApp {
     this.running = true
     if (this.lost || this.view.renderer.getContext().isContextLost()) return
     cancelAnimationFrame(this.raf)
+    this.view.prepareRoad()
+    if (this.view.renderer.getContext().isContextLost()) return
     this.previous = -1
     this.graphics?.('ready')
     this.raf = requestAnimationFrame(this.frame)

@@ -26,6 +26,7 @@ import { PaintReflections } from './paint.ts'
 import { Guide } from './guide.ts'
 import { Headlamps } from './headlamps.ts'
 import { Lens } from './lens.ts'
+import { prepareRoad } from './prepare.ts'
 import { createCentro } from '../centro/index.ts'
 import { createFabrica } from '../fabrica/index.ts'
 import { createPueblo } from '../pueblo/index.ts'
@@ -93,6 +94,9 @@ export class WorldView {
   private rain?: ReturnType<typeof createRain>
   private stones?: ReturnType<typeof createShoreView>
   readonly systems: District[] = []
+  private readonly roadMaterials: THREE.Group[] = []
+  private readonly roadTextures = new Set<THREE.Texture>()
+  private prepared = false
   readonly landmarks: THREE.Group
   readonly traffic: ReturnType<typeof createTraffic>
   private previousRelocation = -1
@@ -151,6 +155,7 @@ export class WorldView {
     this.buildings = new Buildings(assets)
     this.landmarks = createLandmarks(assets.streets.height)
     this.traffic = createTraffic(assets)
+    this.roadMaterials.push(this.rig.root, this.effects.root, this.traffic.root)
     this.scene.add(
       this.rig.camera,
       this.rig.root,
@@ -192,6 +197,8 @@ export class WorldView {
       createMouth,
     ]) {
       const system = module(assets)
+      if (module === createPeople || module === createPueblo || module === createUrban || module === createBajada)
+        this.roadMaterials.push(system.root)
       game.physics.add(system.solids)
       this.scene.add(system.root)
       this.systems.push(system)
@@ -202,7 +209,26 @@ export class WorldView {
     this.resize()
   }
 
+  prepareRoad() {
+    if (this.prepared) return
+    prepareRoad(
+      this.renderer,
+      this.camera,
+      this.scene,
+      this.lens.worldTarget,
+      this.roadMaterials,
+      this.sky.sun.shadow.map,
+      this.roadTextures,
+    )
+    this.prepared = true
+  }
+
   releaseGraphics() {
+    this.prepared = false
+    // Detach the old context's upload listeners even if warm-up stopped
+    // partway through. Texture.dispose() preserves the source for restore.
+    for (const texture of this.roadTextures) texture.dispose()
+    this.roadTextures.clear()
     // Invalidate the throttled rear view and discard the old shadow targets
     // while their dispose listeners still belong to the lost context.
     this.rig.cockpit.mirrors.dispose()

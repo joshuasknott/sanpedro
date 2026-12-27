@@ -191,6 +191,9 @@ export class Lens {
   private renderer: THREE.WebGLRenderer
   private scene?: THREE.WebGLRenderTarget
   private ao?: THREE.WebGLRenderTarget
+  get worldTarget() {
+    return this.scene ?? null
+  }
   private level = -1
   private sun = new THREE.Vector3()
   private q = new THREE.Quaternion()
