@@ -39,6 +39,18 @@ test('Baja gardens, the Chopo pools and Guadalmina decks are distinct from the b
   }
 })
 
+test('Calle 9A passes the river on the way to the beach without carrying the current onto the boards', () => {
+  const approach = listen(-1525.95, 2048.33)
+  const bend = listen(-1516.75, 2083.38)
+  assert.ok(approach.water > 0 && approach.water < bend.water)
+  assert.ok(bend.water > 0.3 && bend.water < 0.7)
+  assert.ok(bend.waterPan < 0 && listen(-1516.75, 2083.38, Math.PI).waterPan > 0)
+  assert.ok(listen(-1560, 2083.38).waterPan > 0)
+  assert.equal(listen(-1513.73, 2022.94).water, 0)
+  assert.equal(listen(-1483.41, 2114.12).water, 0)
+  assert.equal(listen(-1523.84, 2145.65).water, 0)
+})
+
 test('traffic follows the actual three-disc cars, ignores pool jumps and stops rolling in a queue', () => {
   const pose = { x: 7, z: -810, dx: 1, dz: 0 }
   const drive = (x: number, yaw = 0) => {

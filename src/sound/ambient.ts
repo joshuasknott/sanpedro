@@ -3,6 +3,7 @@ import { fronts } from '../estates/fronts.ts'
 import { chopoBridge } from '../game/paths/chopo.ts'
 import type { Session } from '../game/session.ts'
 import { clamp, ease, Grid, random, type Point } from '../math.ts'
+import { bank } from '../mouth/banks.ts'
 import type { Streets } from '../world/town.ts'
 import { sampleSea } from '../world/waves.ts'
 import { events } from './events.ts'
@@ -90,6 +91,16 @@ export function surroundings(g: Readonly<Session>) {
       water = level
       waterPan = side(dx, dz)
     }
+  }
+  // Calle 9A follows the estuary before turning onto the boardwalk.
+  // Reuse the ripple voice, fading out before the dry crossing. Distance
+  // follows the nearer bank, direction the middle of the channel.
+  if (z > 2020 && z < 2138 && x > -1610 && x < -1478) {
+    const west = bank(z, -1),
+      east = bank(z, 1)
+    const gap = Math.max(west - x, x - east, 0)
+    water = 0.7 * ease(1 - gap / 34) * ease(Math.min(z - 2020, 2138 - z) / 18)
+    waterPan = side((west + east) / 2 - x, 0)
   }
   let garden = 0,
     gardenPan = 0,
