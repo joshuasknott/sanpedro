@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { strand } from '../mouth/drift.ts'
+import { riverLight } from '../mouth/reflection.ts'
 import type { Air } from '../world/region.ts'
 import { terrainTiles, type TerrainTile } from './terrain.ts'
 import type { Assets, Textures } from '../world/assets.ts'
@@ -13,6 +14,8 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
     polygonOffsetUnits: -1,
   })
   mat.name = 'Guadalmina · césped, arena y cauce'
+  const gain = new THREE.Uniform(1)
+  mat.userData.probeMix = gain
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       tideSlope: air?.tideSlope ?? { value: textures.soil },
@@ -24,6 +27,9 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
       golfSand: { value: textures.sand },
       golfSoil: { value: textures.soil },
       golfTime: time,
+      riverRain: air?.rain ?? { value: 0 },
+      banksMap: { value: textures.river },
+      bankGain: gain,
     })
     const varying = 'varying vec4 gSite; varying vec2 gCut;\n'
     shader.vertexShader =
@@ -44,6 +50,7 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
       uniform float golfTime, lowSun, night;
       uniform vec3 atmosphere, tideSun;
       uniform sampler2D tideSlope;
+      ${riverLight}
       float stripe(float p) {
         float f = max(0.02, fwidth(p));
         float s = abs(fract(p) - .5) - .25;
@@ -129,6 +136,27 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
           float horizon = eye.y+1.75*dot(eye.xz,slope);
           float sky = smoothstep(.03,.34,horizon+.21*channel+.19*silt+.27*eddy);
           reflected *= mix(vec3(1.),mix(vec3(.10,.14,.052),vec3(.53,.45,.27),sky),pool);
+        }
+        if(k==8. && p.x < -1476. && p.x > -1680. && p.y>1838. && p.y < 2202. && bankGain>0.) {
+          float pool=smoothstep(1838.,1866.,p.y)*(1.-smoothstep(2184.,2202.,p.y));
+          float area=smoothstep(.05,.86,depth)*pool;
+          vec2 rush=texture2D(tideSlope, mat2(.78,.62,-.62,.78)*p*vec2(.32,1.04)-vec2(.16*t,.45*t)).xy-.5;
+          // Most of the surface is sheltered from the sea breeze. Fine
+          // cross-currents wrinkle the silhouette on the lee shore.
+          vec3 ripple=normalize(vec3((.47*slope+.085*rush)*(.92+.74*riverRain),1.).xzy);
+          vec3 ray=reflect(-eye,ripple);
+          float facing=clamp(dot(eye,ripple),0.,1.);
+          vec3 bank=reflectedBanks(p,ray,length(vViewPosition));
+          float openSky=smoothstep(.55,.88,ray.y);
+          bank=mix(bank,atmosphere*vec3(.73,.85,.97)*light,openSky);
+          float film=.038+.90*pow(1.-facing,4.);
+          // Reflected radiance already includes the evening light.
+          // Absorb more red near the deeper centre of the pool.
+          reflected=mix(reflected,bank/max(.045,light),area);
+          fresnel=mix(fresnel,film,area);
+          shelf*=mix(vec3(1.),vec3(.59,.79,.76),area);
+          scatter*=1.-.7*area;
+          sparkle=mix(sparkle,clamp(dot(ripple,normalize(tideSun+eye)),0.,1.),area);
         }
         glint = light*depth*(reflected*(.9*fresnel + .105*wind.x)+
           mix(vec3(.99,.93,.87),vec3(1.,.65,.37),lowSun)*(.45*pow(sparkle,48.)+4.9*pow(sparkle,625.)));
