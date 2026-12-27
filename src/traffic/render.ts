@@ -86,6 +86,9 @@ export function renderer(streets: Streets, parked: Grid<Car>) {
   root.name = 'Tráfico • San Pedro y Guadalmina'
   const pools: THREE.InstancedMesh[] = []
   const color = new THREE.Color()
+  const identity = new THREE.Matrix4(),
+    instance = new THREE.Matrix4(),
+    sphere = new THREE.Sphere()
   const slot = (
     name: string,
     geometry: THREE.BufferGeometry,
@@ -99,9 +102,23 @@ export function renderer(streets: Streets, parked: Grid<Car>) {
     mesh.name = name
     mesh.castShadow = cast
     mesh.receiveShadow = material instanceof THREE.MeshStandardMaterial
-    // The subset and its bounds change every frame. Distance culling happens
-    // before submission, so never cache an obsolete instance bounding sphere.
-    mesh.frustumCulled = false
+    // Three supplies a separate frustum for each camera and shadow pass.
+    // Test the live slots without changing their order, count or visibility.
+    mesh.intersectsFrustum = (frustum) => {
+      if (!mesh.count) return false
+      // Initialise Three's sort centre on the same first traversal as before,
+      // even if this view rejects the batch. Never use it for moving bounds.
+      if (!mesh.boundingSphere) mesh.computeBoundingSphere()
+      if (!mesh.matrixWorld.equals(identity)) return true
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, instance)
+        // Poses are world-space rotations with optional local scaling.
+        sphere.copy(geometry.boundingSphere!).applyMatrix4(instance)
+        sphere.radius += 0.1
+        if (frustum.intersectsSphere(sphere)) return true
+      }
+      return false
+    }
     mesh.visible = false
     mesh.count = 0
     pools.push(mesh)

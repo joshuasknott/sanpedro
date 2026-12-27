@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Assets } from '../world/assets.ts'
+import { trimLocalBatch } from '../world/localBatch.ts'
 import { Site } from './site.ts'
 import type { P, Solid } from './site.ts'
 import { materials } from './materials.ts'
@@ -51,6 +52,12 @@ export function createHeritage(assets: Assets) {
     s.fine.addTo(s.near, paint.plain, false)
     s.panels.addTo(s.near, paint.panels, false)
     s.veil.addTo(s.root, paint.veil, false)
+    if (build === hotel) {
+      // Include the gate apron and close details, leaving the transparent veil intact.
+      s.root.traverse((mesh) => {
+        if (mesh instanceof THREE.Mesh && !mesh.material.transparent) trimLocalBatch(mesh)
+      })
+    }
     s.root.visible = false
     sites.push(s)
     root.add(s.root)
