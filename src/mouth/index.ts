@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial } from '../world/batch.ts'
+import { trimBatch } from '../world/chunks.ts'
 import { deposits, wash } from './banks.ts'
 import { gardens, reeds } from './plants.ts'
 import { gravel, cobbles } from './materials.ts'
@@ -39,6 +40,8 @@ export function createMouth({ streets, textures }: Assets) {
     const mesh = batch.addTo(root, material, cast)
     if (!mesh) return
     mesh.name = name
+    // Static world-space layers. Preserve the blended gravel order across passes.
+    trimBatch(mesh, 128)
     layers.push({ mesh, reach })
     return mesh.geometry
   }
