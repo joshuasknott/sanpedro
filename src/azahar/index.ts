@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { poolWater } from './reflections.ts'
+import { waterline } from './waterline.ts'
 import { Site, type Solid } from '../heritage/site.ts'
 import type { District } from '../view/scene.ts'
 import { masonryMaterial } from '../villas/material.ts'
@@ -39,7 +40,7 @@ export function createAzahar(
 
   const { root, near } = site
   const rain = new THREE.Uniform(0)
-  const lighting = { map: textures.azahar, height: y, night, wet: rain }
+  const lighting = { map: textures.azahar, height: y, night, wet: rain, rim: waterline() }
   const paint = colorMaterial(),
     water = poolWater(lighting),
     lamps = wash()
@@ -54,7 +55,7 @@ export function createAzahar(
   })
   illuminate(paving, night)
   const timber = teakMaterial()
-  illuminate(timber, night, true)
+  illuminate(timber, night, lighting.rim)
   const balustrade = new THREE.MeshPhongMaterial({
     vertexColors: true,
     transparent: true,

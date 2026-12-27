@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { waterMaterial } from '../estates/pools.ts'
 import { cos, sin } from './site.ts'
+import { rimShader } from './waterline.ts'
 
 export type Lighting = {
   map: THREE.Texture
+  rim: THREE.Texture
   height: number
   night: THREE.IUniform<number>
   wet: THREE.IUniform<number>
@@ -63,6 +65,7 @@ export function coat<T extends THREE.Material>(
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       azSky: { value: lighting.map },
+      poolRim: { value: lighting.rim },
       azHeight: { value: lighting.height },
       dusk: lighting.night,
       shower: lighting.wet,
@@ -100,7 +103,7 @@ export function poolWater(lighting: Lighting) {
     m,
     lighting,
     'alberca',
-    '',
+    rimShader,
     `
     vec3 worldN = inverseTransformDirection(normal,viewMatrix);
     vec3 n = vec3(dot(worldN.xz,vec2(${cos},${sin})),worldN.y,
@@ -115,17 +118,28 @@ export function poolWater(lighting: Lighting) {
     n = normalize(n);
     float graze = 1.-clamp(abs(dot(n,sight)),0.,1.);
     vec3 reflection = surroundings(reflect(sight,n), swim);
-    float fresnel = (swim?.071:.15) + .715*pow(graze,4.6);
-    vec3 water = outgoingLight*vec3(.59,.86,.78);
-    vec2 drift = mat2(.57,-.95,.95,.57)*vMapUv + n.xz*.184 - vNormalMapUv*.72;
-    float caustic = texture2D(map,drift).r;
-    float crest = smoothstep(.79,1.,caustic);
-    water *= .73 + .326*caustic + .412*crest;
+    float fresnel = (swim?.059:.15) + .79*pow(graze,4.35);
     vec2 p = azPoint.xz;
-    vec2 offset = p - vec2(-11.72,18.35);
-    float island = length(offset)-1.13;
-    float lip = min(abs(p.y-14.45) + 2.*max(0.,abs(p.x+12.9)-2.9),abs(p.x+7.71));
-    float scatter = (1.-smoothstep(0.,.75,min(island,lip)));
+    float rim = rimDistance(p);
+    float shelf = swim ? smoothstep(.04,1.48,rim) : 0.;
+    // Refract the view into the basin. The bottom pattern drifts more in
+    // deep water than over the steps, independently of reflected palms.
+    vec3 below = refract(sight,n,.7519);
+    float depth = .27 + 1.22*shelf;
+    vec2 foot = below.xz*(depth/max(.57,-below.y));
+    vec2 drift = mat2(.57,-.95,.95,.57)*vMapUv + n.xz*.184 - vNormalMapUv*.72;
+    float caustic = texture2D(map,drift + foot*.229).r;
+    float crest = smoothstep(.79,1.,caustic);
+    vec3 water = outgoingLight*vec3(.59,.86,.78);
+    water *= .735 + .316*caustic + .41*crest;
+    if(swim) {
+      // A second, finer net of light crosses the refracted, deeper floor.
+      vec2 net = mat2(1.67,.83,-.83,1.67)*(vNormalMapUv + foot*.307);
+      float line = texture2D(map,net + n.zx*.32 - .7*vMapUv).r;
+      water *= .955 + smoothstep(.8,.98,line)*(.25+.12*crest);
+      water *= mix(vec3(1.,.98,.99),vec3(.74,.826,.895),shelf);
+    }
+    float scatter = swim ? 1.-smoothstep(.025,.53,rim) : 0.;
     // The small pools by the door pick up the porch lights, with no
     // underwater pool lamps. Vary the illumination across the main pool.
     float lit = smoothstep(.015,.63,dusk);
@@ -134,7 +148,9 @@ export function poolWater(lighting: Lighting) {
     if (p.x>-7.) illumination=.71+1.2/(1.+dot(p-vec2(-3.4,22.),p-vec2(-3.4,22.)));
     vec3 glow = swim ? vec3(.008,.246,.47)*illumination : vec3(.034,.041,.038);
     water += glow*lit*(.47+.6*caustic+.41*crest);
-    water *= 1.-scatter*.46;
+    // Teak shades the upper tiles and cuts a fine line below the lip.
+    water *= (1.-scatter*vec3(.61,.45,.32));
+    if(swim) water *= .57+.43*smoothstep(.018,.115,rim);
     if(!swim) {
       vec2 q=p-vec2(-10.29,-1.47);
       float u=abs(dot(q,vec2(-.64172,-.76694)));

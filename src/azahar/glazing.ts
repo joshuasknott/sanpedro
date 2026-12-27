@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { level } from './site.ts'
 import { coat, type Lighting } from './reflections.ts'
+import { rimShader } from './waterline.ts'
 
 // The reveal, fine linen, decorative panels and diffused back wall sit
 // at different optical depths. This is an invented shallow display behind
@@ -133,10 +134,12 @@ export function glazing(lighting: Lighting) {
 
 // Low spill falls on the actual paving, planks and sloping soffits. Evaluate
 // in house space, so rain and shadows move across a stationary pool of light.
-export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUniform<number>, timber = false) {
+export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUniform<number>, rim?: THREE.Texture) {
+  const timber = !!rim
   material.customProgramCacheKey = () => (timber ? 'az-timber' : 'az-drive')
   material.onBeforeCompile = (s) => {
     s.uniforms.dusk = night
+    if (rim) s.uniforms.poolRim = { value: rim }
     s.vertexShader =
       'varying vec3 forecourt;\n' +
       s.vertexShader.replace(
@@ -146,6 +149,7 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
       )
     s.fragmentShader =
       'uniform float dusk; varying vec3 forecourt;\n' +
+      (timber ? rimShader : '') +
       s.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
@@ -169,6 +173,12 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
         } else if(forecourt.y>3.3) {
           // Teak over the high, open-sided dining porch.
           outgoingLight+=diffuseColor.rgb*vec3(.28,.24,.17)*(.42+lit);
+        } else if(forecourt.z>11.) {
+          // Splash darkens the end grain. Use the actual planks' colour
+          // here so the damp margin breaks across individual boards.
+          float wood=clamp(diffuseColor.g*4.,0.,1.);
+          float damp=1.-smoothstep(.045,.17+.21*wood,rimDistance(forecourt.xz));
+          outgoingLight*=mix(vec3(1.),vec3(.66,.61,.59),damp);
         }
         `
             : `
