@@ -101,53 +101,34 @@ export function paths(s: Streets) {
   const blocked = obstacles(s),
     results: Path[] = [],
     occupied = new Grid<Point>(8)
-  const ways: { p: number[]; length: number; verge: boolean }[] = []
-  // In Guadalmina Baja the sidewalks are part of the road polygons.
-  // Select the quiet side opposite the mapped lamp rows and hotel taxi bay.
-  const walks: number[][] = []
-  for (const road of s.data.roads) {
-    const { name, p } = road
-    if (name !== 'Calle 15' && name !== 'Calle 8' && name !== 'Calle 9') continue
-    if (p[0] > -1200 || p[0] < -1700 || p[1] < 950 || p[1] > 1905) continue
-    const walk = [0],
-      off = -(road.width * 0.5 + 1.16)
-    for (let j = 0; j < p.length; j += 2) {
-      const x = p[j],
-        z = p[j + 1]
-      if (name === 'Calle 8' && (x < -1517 || x > -1390)) continue
-      if (name === 'Calle 15' && z < 1200) continue
-      const a = Math.max(j - 2, 0),
-        c = Math.min(j + 2, p.length - 2)
-      // Mitre each path corner instead of cutting towards the asphalt.
-      const before = Math.atan2(z - p[a + 1], x - p[a]),
-        after = Math.atan2(p[c + 1] - z, p[c] - x)
-      const dx = (a === j ? 0 : Math.cos(before)) + (c === j ? 0 : Math.cos(after))
-      const dz = (a === j ? 0 : Math.sin(before)) + (c === j ? 0 : Math.sin(after))
-      const scale = (off * (a === j || c === j ? 1 : 2)) / Math.max(dx * dx + dz * dz, 1)
-      walk.push(x - dz * scale, z + dx * scale)
-    }
-    if (walk.length > 4) walks.push(walk)
-  }
-  for (const p of [...walks, ...s.data.paths]) {
-    const verge = walks.includes(p)
+  // On the three Guadalmina sidewalks, stop between lamp columns on the
+  // pavement clear of the player trail. Keep the original way lengths as
+  // sort keys so the shorter runs don't reseed other streets.
+  const ways: { p: number[]; priority: number; verge: boolean }[] = [
+    { p: [0, -1402.96, 1203.25, -1413.22, 1245.45], priority: 233.26, verge: true }, // Calle 15
+    { p: [0, -1453.61, 1829.14, -1468.73, 1869.68], priority: 128.38, verge: true }, // Calle 9
+    { p: [0, -1402.89, 1594.74, -1363.45, 1584.17], priority: 121.74, verge: true }, // Calle 8
+  ]
+  for (const p of s.data.paths) {
     const k = p[0]
     if (k === 3 || p[1] < -2080 || p[2] < -1150 || p[1] > 1250) continue
     // Leave the hotel construction compound and private courtyards quiet.
     if (Math.hypot(p[1] + 1284.4, p[2] - 1902.98) < 1) continue
-    if (!verge && k === 0 && ((p[1] < -970 && p[2] < 1350) || (p[1] > 110 && p[2] > 120 && p[2] < 600))) continue
+    if (k === 0 && ((p[1] < -970 && p[2] < 1350) || (p[1] > 110 && p[2] > 120 && p[2] < 600))) continue
     const length = pathLength(p, 1)
-    if (length > (verge ? 60 : [95, 150, 66][k])) ways.push({ p, length, verge })
+    if (length > [95, 150, 66][k]) ways.push({ p, priority: length, verge: false })
   }
 
   // Prefer continuous avenues where two mapped ways coincide or overlap.
-  ways.sort((a, b) => b.length - a.length)
-  for (const { p, length, verge } of ways) {
+  ways.sort((a, b) => b.priority - a.priority)
+  for (const { p, priority, verge } of ways) {
+    const length = verge ? pathLength(p, 1) : priority
     const bike = p[0] === 1,
       avenue = p[0] === 2
     const promenade = avenue && s.shore(p[1]) - p[2] < 140 && p[2] > 0
     const pad = verge ? 0.74 : promenade ? 2.5 : bike ? 1.85 : avenue ? 1.5 : 1.08
     const { centre, step } = samples(p, 1, length)
-    const min = verge ? 48 : bike ? 135 : avenue ? 62 : 80
+    const min = verge ? 23 : bike ? 135 : avenue ? 62 : 80
     // The OSM line through the sand precedes the post-and-rope enclosures,
     // loungers and rescue post. Walk round their ends, including the return lane.
     function dodge(x: number, z: number, r: number, dx: number, dz: number) {
@@ -163,10 +144,6 @@ export function paths(s: Streets) {
       dodge(-1186, 1836, 47, -0.77, -0.86)
       dodge(-1059, 1740, 15, -1.69, -2.28)
     }
-    if (verge && p[1] < -1500) {
-      dodge(-1423, 1595, 7, -0.03, -0.52)
-    }
-    if (verge && p[2] < 1300) dodge(-1383, 1377, 7, 0.245, -0.215)
     if (bike && p[1] > 420 && p[2] < -250) dodge(560, -411, 9, 0.44, 0.53)
     let run: Point[] = []
     function finish() {
@@ -268,7 +245,7 @@ export function travellers(routes: readonly Path[]) {
     }
     lane(
       mode,
-      path.verge ? (mode === 'jog' ? 0.44 : 0.19) : bike ? 0.69 : avenue ? 0.63 : 0.44,
+      path.verge ? (mode === 'jog' ? 0.41 : 0.19) : bike ? 0.69 : avenue ? 0.63 : 0.44,
       count,
       mode === 'ride' ? 3.6 + rand() : mode === 'jog' ? 2.48 + rand() * 0.48 : 1.13 + rand() * 0.32,
     )
@@ -325,7 +302,7 @@ export function travellers(routes: readonly Path[]) {
 // Use fixed phases so adding a local trip never reseeds the existing avenues.
 export function neighbours() {
   const locals: Traveller[] = []
-  function outing(mode: 'walk' | 'jog', speed: number, seed: number, offset: number, line: number[]) {
+  function outing(mode: 'walk' | 'jog', speed: number, seed: number, offset: number, line: number[], lane = 0.215) {
     const { centre, step } = samples(line, 0)
     const path: Path = {
       nodes: centre,
@@ -336,7 +313,7 @@ export function neighbours() {
       avenue: false,
       verge: true,
     }
-    locals.push({ path, mode, speed, seed, offset, lane: 0.215, singleFile: true })
+    locals.push({ path, mode, speed, seed, offset, lane, singleFile: true })
   }
 
   // East path from the chapel past the play area. Turn before the fork.
@@ -353,26 +330,26 @@ export function neighbours() {
   )
   // Calle 16 has an unusually wide north pavement. Keep well inside the
   // player's outer line and finish the run before the road curves away.
-  outing('walk', 1.27, 0.44, 199, [-1437.71, 934.27, -1350.22, 1052.98])
-  outing('jog', 2.58, 0.28, 72, [-1331.63, 1071.06, -1163.06, 1213.79])
+  outing('walk', 1.27, 0.44, 199, [-1437.65, 934.22, -1350.16, 1052.93])
+  outing('jog', 2.58, 0.28, 72, [-1331.58, 1071, -1163.01, 1213.73])
   // Calle 8 at the north entrance and again opposite the Pueblo footway.
-  outing('walk', 1.39, 0.72, 42, [-1598.43, 1048.27, -1594.02, 1149.94])
-  outing('walk', 1.18, 0.68, 22, [-1328.5, 1547.71, -1285.15, 1502.71])
-  // The long return on Calle 11 avoids both entrances. At the beach end
-  // of Calle 12 stay east of the road, well back from the boardwalk.
+  outing('walk', 1.39, 0.72, 42, [-1598.61, 1048.28, -1594.1, 1149.94], 0.13)
+  outing('walk', 1.18, 0.68, 22, [-1328.44, 1547.77, -1285.09, 1502.77])
+  // The long return on Calle 11 avoids both entrances.
   outing('jog', 2.83, 0.16, 118, [-1264.81, 1654.94, -1320.21, 1573.59])
-  outing('walk', 1.12, 0.08, 103, [-1181.72, 1666.62, -1148.44, 1722.17])
+  // At the beach end of Calle 12, turn tightly between the wall and kerb.
+  outing('walk', 1.12, 0.08, 103, [-1181.83, 1666.69, -1148.56, 1722.24], 0.12)
   // Back towards Calle 13 from the east side of Calle 8.
-  outing('walk', 1.32, 0.96, 54, [-1164.78, 1399.69, -1115.94, 1349.17])
-  // Skirt the lamp columns on Calles 14, 5 and the approach to 6A.
+  outing('walk', 1.32, 0.96, 54, [-1164.72, 1399.75, -1115.88, 1349.23])
+  // Skirt the lamp columns on Calles 14 and 5.
   outing(
     'jog',
     2.38,
     0.52,
     48,
     [
-      -1373.35, 1142.58, -1385.66, 1121.51, -1387.4, 1117.89, -1389.43, 1114.44, -1391.73, 1111.16, -1403.16,
-      1091.66,
+      -1373.44, 1142.63, -1385.66, 1121.51, -1387.4, 1117.89, -1389.43, 1114.44, -1391.73, 1111.16, -1403.25,
+      1091.71,
     ],
   )
   outing(
@@ -381,17 +358,12 @@ export function neighbours() {
     0.36,
     15,
     [
-      -1151.49, 1125.78, -1168.66, 1111.24, -1171.92, 1108.89, -1174.97, 1106.3, -1177.81, 1103.47, -1195.72,
-      1088.25,
+      -1151.43, 1125.71, -1168.66, 1111.24, -1171.92, 1108.89, -1174.97, 1106.3, -1177.81, 1103.47, -1195.66,
+      1088.18,
     ],
   )
-  outing(
-    'jog',
-    2.76,
-    0.4,
-    22,
-    [-608.08, 1287.15, -593.63, 1307.31, -591.0, 1310.34, -588.67, 1313.59, -586.64, 1317.06, -571.98, 1337.56],
-  )
+  // On Calle 6A the wall leaves no room to pass the first lamp.
+  outing('jog', 2.76, 0.4, 22, [-608.79, 1286.43, -591.54, 1310.51])
   return locals
 }
 
@@ -427,12 +399,13 @@ export function travel(actor: Traveller, time: number) {
     dx = u * inv,
     dz = v * inv
   const angle = Math.PI * bend
-  // Leave passing room at the ends of Calle 15. Solo trips can retrace
-  // one line past lamp columns and use the full width again for the turn.
+  // The Calle 15 pair need passing room just before each tight turn.
+  // Solo trips retrace one line past lamps and widen out for the turn.
   const wander = 0.055 * Math.sin(clock * 0.27 + seed * 52)
   let lateral = lane + wander
   if (actor.singleFile) lateral *= 1 - ease(near / 7)
-  else if (path.verge && mode === 'jog') lateral = lane - 0.26 * ease(near / 15) + wander
+  else if (path.verge && mode === 'jog')
+    lateral = mix(0.32, lane + (wander - 0.23) * ease(near / 12), ease(near / 1.25))
   const side = lateral * Math.cos(angle)
   const forward = lane * Math.sin(angle)
   return {
