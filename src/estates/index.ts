@@ -12,8 +12,9 @@ import { court, poolDetails, pools, waterMaterial } from './pools.ts'
 import type { Pool } from './pools.ts'
 import { poolShade, solarCanopy } from './solar.ts'
 import { walls } from './walls.ts'
+import { putScreen, siteScreen } from './works.ts'
 
-type Feature = Plot | Pool | typeof solarCanopy
+type Feature = Plot | Pool | typeof solarCanopy | typeof siteScreen
 
 export function createEstates({ streets }: Assets) {
   const root = new THREE.Group()
@@ -48,6 +49,7 @@ export function createEstates({ streets }: Assets) {
           walls(streets, row, work, fine)
           if (row.gate) entrance(streets, row.gate, row.style, work, fine)
         } else if ('posts' in row) poolShade(streets, work)
+        else if ('barriers' in row) putScreen(streets, work)
         else if (fine) poolDetails(streets, row, work)
         else court(streets, row, work, blue)
       }
@@ -67,7 +69,8 @@ export function createEstates({ streets }: Assets) {
     near.add(row.x, row.z, row)
   }
 
-  solids.push(...solarCanopy.posts)
+  solids.push(...solarCanopy.posts, ...siteScreen.barriers)
+  main.add(siteScreen.x, siteScreen.z, siteScreen)
   main.add(solarCanopy.x, solarCanopy.z, solarCanopy)
 
   function update(x: number, z: number, timeSeconds: number, range: number, evening = false, detail = 105) {

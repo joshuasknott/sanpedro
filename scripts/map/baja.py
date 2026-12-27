@@ -324,6 +324,21 @@ def compile_villas(town, cadastre):
         raise ValueError("Reconcile merged shells before renumbering existing buildings")
     replacements.update(zip(freed, extra))
     town["buildings"] = [replacements.get(i, row) for i, row in enumerate(original)] + extra[len(freed):]
+    # On the eastern return of Calle 9A the 2022 villa has gone in the
+    # July 2025 orthophoto. The cadastral shell still occupies the site.
+    # Fill this one slot with the final coordinate-seeded villa so the
+    # indices (and appearances) of the rest of the district stay stable.
+    buildings = town["buildings"]
+    cleared = [i for i, row in enumerate(buildings) if row[2:6] == [-1465.55, 1940.1, -1466.25, 1941.0]]
+    if len(cleared) != 1 or "146555,194010" not in styles:
+        raise ValueError("Recheck the cleared Calle 9A plot against the new imagery")
+    tail = buildings.pop()
+    if cleared[0] < len(buildings):
+        buildings[cleared[0]] = tail
+    palette, levels = styles.pop("146555,194010")
+    counts["cleared"] += 1
+    counts["stepped"] -= bool(levels)
+    counts["roof colour"] -= bool(palette)
     output = Path("src/villas/levels.json")
     output.write_text(compact(styles) + "\n", encoding="utf8")
     print("Villas", len(styles), counts, "total", len(town["buildings"]))

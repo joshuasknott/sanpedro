@@ -288,6 +288,22 @@ function surfaceMaterial(
         vec3 evergreen=mix(surf,surf*vec3(.62,1.07,.84),vigor);
         surf = evergreen*(.61+.69*smoothstep(.012,.219,shade));
         surf *= .85 + .13 * sin(p.x*.31+p.y*.29+noiseA*2.) + .42*texture2D(tLawn,p.yx*.07).r;
+        // Bare earth inside the screened garden on the golf return. Fade
+        // to the existing verge before each of the four parcel edges.
+        vec2 lot = p - vec2(-1459.01,1931.47);
+        if(dot(lot,lot)<625.) {
+          float u=dot(lot,vec2(.56334,.82623));
+          float v=dot(lot,vec2(-.82623,.56334));
+          float setback = min(v+1.32*(1.-smoothstep(2.6,3.1,abs(u))),22.8-.32*u-v);
+          float side = min(u+12.4-.49*v, min(8.3-u,5.5+v-u));
+          float grit=texture2D(tSoil,p*.52).r;
+          float lip=clamp(4.*(grit-.155)+6.*(noiseA-.17),-.6,1.1);
+          float disturbed=smoothstep(.0,1.55,min(setback,side)+lip);
+          float rut=abs(abs(u-.23*v*sin(v*.16))-.88);
+          float wheel=(1.-smoothstep(.11,.33,rut))*(1.-smoothstep(6.,13.,v));
+          vec3 ochre=soil*vec3(1.64,1.48,1.27)*(.62+1.68*grit+.93*noiseA-.13*wheel);
+          surf=mix(surf,ochre,disturbed);
+        }
         // Windblown sand extends past the mapped beach line in broken
         // patches. Match dry sand at the seam and leave hard surfaces alone.
         if(k==0. && gStreet.x<9.) {
