@@ -4,14 +4,19 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { launch } from './browser.mjs'
 
-// Straight stretches of Calle 16 (north pavement and eastbound lane), then optional beach.
-const routes = {
+// Fixed poses in metres and radians. See docs/frame-times.md for directions.
+export const routes = {
   walk: { x: -1403.75, z: 978.07, yaw: -2.50535 },
   drive: { drive: true, x: -1305.223, z: 1097.989, yaw: -2.273454 },
   beach: { x: -1469, z: 2127, yaw: -1.17 },
   // CASES=calle16-walk,calle16-drive uses fixed world poses across checkouts.
   'calle16-walk': { x: -1425.11, z: 960.657, yaw: -2.506494 },
   'calle16-drive': { drive: true, x: -1427.042, z: 954.035, yaw: -2.506494 },
+  // Shorter straights. Press and release W at these speeds (m/s) to stay
+  // on the approach for 20 seconds without changing the car or steering.
+  'calle9-drive': { drive: true, x: -1435.571, z: 1789.414, yaw: 2.784471, throttleBand: [3.5, 5.5] },
+  'calle3-walk': { x: -489.135, z: 1201.771, yaw: -2.429184 },
+  'calle8-drive': { drive: true, x: -1583.167, z: 1242.076, yaw: -3.076666, throttleBand: [5, 7] },
 }
 
 function distribution(ms) {
@@ -43,7 +48,7 @@ export function summarize(rafMs, callbackMs) {
 }
 
 // One browser-side call per run. No readbacks, GPU fences or Playwright traffic during sampling.
-async function measure({ drive, pose, level, warmupMs, durationMs }) {
+async function measure({ drive, pose, throttleBand = [8, 11], level, warmupMs, durationMs }) {
   const [{ GameApp }, { loadAssets }, { gameFonts }, { prepareDriveAudio }] = await Promise.all([
     import('/src/app.ts'),
     import('/src/world/assets.ts'),
@@ -130,8 +135,8 @@ async function measure({ drive, pose, level, warmupMs, durationMs }) {
           warm ??= t
           if (t - warm < warmupMs) return
           moving ??= g.time
-          if (g.walking || g.car.speed < 8) throttle(true)
-          else if (g.car.speed >= 11) throttle(false)
+          if (g.walking || g.car.speed < throttleBand[0]) throttle(true)
+          else if (g.car.speed >= throttleBand[1]) throttle(false)
           if (g.time - moving < 0.4) return
           const now = position()
           if (!start) {
@@ -220,13 +225,13 @@ async function main() {
   }
   try {
     for (const id of cases) {
-      const { drive = false, ...pose } = routes[id]
+      const { drive = false, throttleBand, ...pose } = routes[id]
       console.log('Starting', id, level, path)
       await harness()
       let timeout
       try {
         const data = await Promise.race([
-          page.evaluate(measure, { drive, pose, level, durationMs, warmupMs }),
+          page.evaluate(measure, { drive, pose, throttleBand, level, durationMs, warmupMs }),
           new Promise((_, reject) => {
             timeout = setTimeout(() => reject(Error('Gameplay timed out')), durationMs + warmupMs + 240000)
           }),
