@@ -187,6 +187,10 @@ const list = [
   ['4-junction', 'walk', -1419.97, 896.87, -2.974],
   ['4-gate', 'walk', -1423.46, 897.21, -2.478],
   ['16-intersection', 'drive', -1447.48, 926.39, -2.506494, 'day', true],
+  ['10-south', 'walk', -1340.57, 1731.7, -0.8701],
+  ['11-north', 'walk', -1255.97, 1659.01, 2.255],
+  ['11-north-pm', 'walk', -1255.97, 1659.01, 2.255, 'evening'],
+  ['10-works', 'walk', -1378.74, 1743.69, -2.9],
 ]
 export const views = list.map(([id, mode, x, z, yaw, light = 'day', hud = false, rain = false]) => ({
   id,

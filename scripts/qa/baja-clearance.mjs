@@ -29,6 +29,8 @@ import { createSanLuis } from '../../src/sanluis/index.ts'
 import { createPueblo } from '../../src/pueblo/index.ts'
 import { createParque } from '../../src/parque/index.ts'
 import { createParking } from '../../src/parque/parking.ts'
+import { createGrounds } from '../../src/playa/grounds.ts'
+import { createLane } from '../../src/playa/lane.ts'
 import { createPatio } from '../../src/patio/index.ts'
 import { createPasaje } from '../../src/pasaje/index.ts'
 import { createBajada } from '../../src/bajada/index.ts'
@@ -74,6 +76,8 @@ try {
     createPueblo,
     createParque,
     createParking,
+    createGrounds,
+    createLane,
     createPatio,
     createPasaje,
     createBajada,

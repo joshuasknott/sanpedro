@@ -34,6 +34,7 @@ import { createParque } from '../parque/index.ts'
 import { createParking } from '../parque/parking.ts'
 import { createParking as createPlayaParking } from '../playa/parking.ts'
 import { createGrounds } from '../playa/grounds.ts'
+import { createLane } from '../playa/lane.ts'
 import { createPatio } from '../patio/index.ts'
 import { createAzahar } from '../azahar/index.ts'
 import { createPasaje } from '../pasaje/index.ts'
@@ -192,6 +193,7 @@ export class WorldView {
       createParque,
       createParking,
       createPlayaParking,
+      createLane,
       () => grounds,
       createPatio,
       () => createAzahar(assets, game.garden, this.buildings.wallLight),

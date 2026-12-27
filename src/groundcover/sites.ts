@@ -1,5 +1,6 @@
 import { unzlibSync } from 'three/addons/libs/fflate.module.js'
 import { gardenPlot } from '../azahar/site.ts'
+import { laneClearance } from '../playa/lane.ts'
 import { isCentro } from '../centro/index.ts'
 import { inIngenioCourt } from '../ingenio/index.ts'
 import { clamp, edges, random, TAU } from '../math.ts'
@@ -139,7 +140,7 @@ export function nursery({ streets, fairways }: Assets) {
       const tint = 0.72 + roll() * 0.46
       // This garden has its own planting, timber and setts over the soil.
       // Consume the same random sequence either side of the parcel wall.
-      if (gardenPlot(x, z)) continue
+      if (gardenPlot(x, z) || laneClearance(x, z, r)) continue
       out.push(x, y, z, Math.cos(yaw), Math.sin(yaw), dx, dz, width, height, variant + (litter ? 8 : 0), tint)
     }
     return new Float32Array(out)

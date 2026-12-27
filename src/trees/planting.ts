@@ -8,6 +8,7 @@ import { treeRows } from './survey.ts'
 import canopies from './canopies.json' with { type: 'json' }
 import { openGround } from '../estates/fronts.ts'
 import { gardenPlot, world } from '../azahar/site.ts'
+import { laneClearance } from '../playa/lane.ts'
 import { garden } from '../azahar/garden.ts'
 
 export interface Planting {
@@ -501,7 +502,8 @@ export function plantings(streets: Streets) {
   // placement to retain the exact same spacing and seeds on adjoining lots.
   for (const entries of [plants, solids]) {
     for (let i = entries.length - 1; i >= 0; --i) {
-      if (gardenPlot(entries[i].x, entries[i].z)) entries.splice(i, 1)
+      const { x, z } = entries[i]
+      if (gardenPlot(x, z) || laneClearance(x, z)) entries.splice(i, 1)
     }
   }
   garden(streets, plants, solids)
