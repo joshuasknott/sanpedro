@@ -1,3 +1,4 @@
+import { calle10Balconies, isCalle10 } from './calle10.ts'
 import type { Tiles } from './material.ts'
 import type { Batch } from '../world/batch.ts'
 import { beam } from './facades.ts'
@@ -102,6 +103,7 @@ function posts(v: Villa, p: Porch, top: number, solid: Batch) {
 }
 
 export function terraces(v: Villa, solid: Batch, tiles: Tiles) {
+  if (isCalle10(v.p)) return calle10Balconies(v, solid)
   if (v.shade) {
     const { side, left, right, depth, spans } = v.shade
     const y = v.top - 0.67
@@ -188,6 +190,7 @@ function rail(v: Villa, p: Porch, y: number, solid: Batch, panes: Batch) {
 }
 
 export function joinery(v: Villa, solid: Batch, panes: Batch) {
+  if (isCalle10(v.p)) return
   if (v.upper) {
     const { rim, cut } = v.upper
     for (const [i, s] of rim.entries()) {

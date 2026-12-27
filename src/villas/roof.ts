@@ -1,3 +1,4 @@
+import { calle10Setback, isCalle10 } from './calle10.ts'
 import type { Tiles } from './material.ts'
 import { ShapeUtils, Vector2 } from 'three'
 import { inside } from '../math.ts'
@@ -180,6 +181,7 @@ function flat(v: Villa, p: number[], sides: Side[], solid: Batch, y = v.top) {
     solid.quad(b, a, raised(a, h), raised(b, h), v.stone, 1, 1, 0, 0, 0.51, 0.91)
     solid.quad(raised(r, -0.18), raised(l, -0.18), raised(a, -0.18), raised(b, -0.18), v.stone)
   }
+  if (isCalle10(p)) return deck(solid, calle10Setback(v, solid), y + v.floor, 0xbcbab3)
   if (!v.annex && (v.seed % 3 || v.area > 360)) {
     const s = sides.reduce((a, b) => (a.w > b.w ? a : b))
     const [x, , z] = at(s, s.w * 0.5, y, -3.8)

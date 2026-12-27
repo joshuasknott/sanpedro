@@ -1,3 +1,4 @@
+import { isCalle10 } from './calle10.ts'
 import { clamp, edges, inside, random } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 import type { V } from '../world/batch.ts'
@@ -324,7 +325,9 @@ export function plan(h: Lot, streets: Streets): Villa {
           : h.floors === 1 && (!modern || area < 215)
             ? 1
             : 2
-  const floor = (annex ? 2.76 : modern ? 3.26 : 3.09) + 0.21 * rand()
+  const estimate = (annex ? 2.76 : modern ? 3.26 : 3.09) + 0.21 * rand()
+  // Fit the partial fifth floor inside the existing camera clearance.
+  const floor = isCalle10(p) ? 2.87 : estimate
   const module = (modern ? 4.25 : 3.53) + rand() * 0.47
   const sides = walls(p, module)
   let entry = sides[0],
