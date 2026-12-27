@@ -96,6 +96,36 @@ const roadsideGardens = [
   ['hedge', -1367.15, 1757.55, 0.68, 0.72, 1.29, 0.41],
   ['oleander', -1366.13, 1758.48, 0.74, 0.86, 3.9, 0.45],
   ['hedge', -1364.9, 1758.85, 0.56, 0.8, 4.12, 0.56],
+
+  // Calle 9A, IGN PNOA MA (July 2025). The fan palm stands just inside
+  // 300, left of the drive. Break up the screen as the garden narrows.
+  ['fan', -1451.66, 1945.27, 0.75, 0.59, 2.2, 0.37],
+  ['hedge', -1457.33, 1937.65, 0.89, 2.96, 2.14, 0.32],
+  ['hedge', -1457.83, 1939.21, 0.58, 2.39, 0.63, 0.52],
+  ['hedge', -1452.88, 1944.9, 0.55, 3.08, 3.51, 0.24],
+  ['oleander', -1451.47, 1946.96, 0.63, 1.47, 2.53, 0.36],
+  ['hedge', -1450.78, 1947.58, 0.68, 2.21, 4.99, 0.4],
+  ['hedge', -1448.87, 1952.2, 0.69, 2.44, 1.7, 0.26],
+  ['hedge', -1448.3, 1953.59, 0.58, 2.83, 5.39, 0.42],
+  // The old house at 299 has gone. Low growth flanks the mesh gate,
+  // with taller foliage beyond the rear boundary in the next gardens.
+  ['hedge', -1463.16, 1928.41, 0.61, 0.64, 0.2, 0.48],
+  ['hedge', -1462.31, 1929.65, 0.71, 1.21, 4.31, 0.37],
+  ['hedge', -1458.65, 1935.02, 0.67, 0.82, 1.43, 0.66],
+  ['hedge', -1458.29, 1935.98, 0.76, 1.17, 3.12, 0.36],
+  ['hedge', -1462.69, 1947.81, 0.91, 2.35, 2.17, 0.43],
+  ['oleander', -1464.3, 1948.99, 1.05, 1.72, 0.2, 0.37],
+  ['hedge', -1465.82, 1949.46, 0.75, 2.2, 1.28, 0.32],
+  ['hedge', -1472.55, 1950.3, 0.93, 2.37, 2.52, 0.41],
+  ['hedge', -1474.13, 1949.07, 1.08, 3.18, 4.23, 0.31],
+  ['hedge', -1475.7, 1947.83, 0.86, 1.79, 5.6, 0.55],
+  // Low verge at the golf turn. Taper away from the garden waste and
+  // keep the front of the two bins clear.
+  ['hedge', -1483.46, 1899.68, 0.74, 0.58, 2.51, 0.44],
+  ['hedge', -1484.59, 1900.62, 0.82, 1.1, 0.41, 0.58],
+  ['hedge', -1485.29, 1901.96, 0.76, 0.88, 3.31, 0.27],
+  ['hedge', -1486.5, 1903.04, 1.02, 1.47, 5.02, 0.36],
+  ['hedge', -1486.97, 1904.55, 0.72, 0.79, 1.44, 0.5],
 ] as const
 
 type Visit = (x: number, z: number, nx: number, nz: number, i: number) => void
@@ -280,7 +310,10 @@ export function plantings(streets: Streets) {
     const on16 = x >= -1422 && x <= -1375 && z >= 950 && z <= 1004
     const on8 = x >= -1587 && x <= -1572 && z >= 1183 && z <= 1218
     const on10 = x >= -1369 && x <= -1361 && z >= 1753 && z <= 1761
-    if (!on16 && !on8 && !on10) return false
+    const on9A = x >= -1490 && x <= -1445 && z >= 1898 && z <= 1956
+    if (!on16 && !on8 && !on10 && !on9A) return false
+    // Clear the automatic row between the bins and the fairway hedge.
+    if (on9A && x < -1483 && z > 1901 && z < 1908) return true
     // Allow 1.6 m for foliage around the tilted 11.2 × 5 m solar shelter.
     const dx = x - solarCanopy.x,
       dz = z - solarCanopy.z
@@ -495,14 +528,14 @@ export function plantings(streets: Streets) {
     }
   }
   // Pair low planting with selected garden walls, set back from entrances.
-  for (const b of data.buildings) {
-    if (b[1] === 3 || b[1] === 2 || rand() > (baja(b[2], b[3]) ? 0.89 : 0.54)) continue
+  function wallBed(b: number[]) {
+    if (b[1] === 3 || b[1] === 2 || rand() > (baja(b[2], b[3]) ? 0.89 : 0.54)) return
     const side = Math.floor(rand() * (b.length / 2 - 1)) * 2 + 2
     const next = side + 2 < b.length ? side + 2 : 2
     const dx = b[next] - b[side],
       dz = b[next + 1] - b[side + 1]
     const len = Math.hypot(dx, dz)
-    if (len < 4.5) continue
+    if (len < 4.5) return
     const x = (b[next] + b[side]) / 2,
       z = (b[next + 1] + b[side + 1]) / 2
     const sign = streets.inBuilding(x - dz / len, z + dx / len) ? -1 : 1
@@ -514,6 +547,25 @@ export function plantings(streets: Streets) {
     }
     plant(x + nx * 6.78, z + nz * 6.78, rand() < 0.38 ? 'orange' : grove(rand()), 0.94)
   }
+  // scripts/map/baja.py fills 299's slot with the last villa. Keep that
+  // villa last here too, and leave the cleared lot and 248's new rear
+  // wall to their fitted planting. Preserve both streams for later sites.
+  function retiredBed(accepted: number, tree: 'orange' | 'grove') {
+    // Wall eligibility, side, species, three scales and a tree choice
+    // (one more draw for grove). Every attempt sampled a width, only
+    // accepted plants also sampled height, yaw and tone.
+    for (let i = 0; i < (tree === 'orange' ? 7 : 8); i++) rand()
+    for (let i = 0; i < 4 + 3 * accepted; i++) vary()
+  }
+  let tail: number[] | undefined
+  for (const b of data.buildings) {
+    if (b[2] === -1447.45 && b[3] === 952.85) {
+      tail = b
+      retiredBed(4, 'orange')
+    } else if (tail && b[2] === -1504.8 && b[3] === 1922.35) retiredBed(2, 'grove')
+    else wallBed(b)
+  }
+  if (tail) wallBed(tail)
   // Wooded outskirts and vacant parcels. Keep the old town, beach, and
   // surveyed villa district open wherever the source had no tree cover.
   const pitch = 16.5
