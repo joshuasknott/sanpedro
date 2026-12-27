@@ -1,0 +1,108 @@
+name: Coastal field test
+run-name: '${{ inputs.test }} · ${{ inputs.label }}'
+
+# Run manually for a release or a graphics comparison. No deployment permissions.
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Check to run
+        type: choice
+        options:
+          - views
+          - reference
+          - release
+          - build
+        required: true
+      label:
+        description: Revision label for the run list
+        type: string
+        default: Guadalmina Baja
+      views:
+        description: Space-separated camera names from scripts/qa/views.mjs. Leave empty for all.
+        type: string
+        default: ''
+      quality:
+        description: Graphics setting for camera captures
+        type: choice
+        options: [High, Ultra, Eco]
+        default: High
+permissions:
+  contents: read
+
+jobs:
+  field-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CHROMIUM_GPU: mesa
+      CHROMIUM_PATH: /usr/bin/google-chrome
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      GALLIUM_DRIVER: llvmpipe
+      LP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-fund --no-audit
+      - name: Load the launch version with the same camera script
+        if: inputs.test == 'reference'
+        run: |
+          git fetch --depth=1 origin 6b40d41ccfe98e00249961f65ef71458ae78485b
+          git restore --source FETCH_HEAD -- src public index.html
+      - name: Build the website and desktop edition
+        if: inputs.test == 'build' || inputs.test == 'release'
+        run: |
+          npm run format:check
+          npm run build:site
+          node scripts/offline.mjs
+      - name: Check handling, scoring and routes
+        if: inputs.test == 'release'
+        run: |
+          npm test
+          npm run test:drive
+          npm run test:deliveries
+      - name: Run player and recovery checks
+        if: inputs.test == 'release'
+        run: |
+          xvfb-run -a -s '-screen 0 2048x1220x24' bash -e <<'CHECKS'
+          npm run test:play
+          npm run test:play -- touch
+          npm run test:offline -- --isolated
+          npm run test:scenery
+          npm run test:walks
+          npm run test:recovery
+          npm run test:interface
+          npm run test:trailer
+          CHECKS
+      - name: Capture the in-game cameras
+        if: inputs.test == 'views' || inputs.test == 'reference'
+        env:
+          VIEWS: ${{ inputs.views }}
+          LEVEL: ${{ inputs.quality }}
+        run: |
+          read -ra names <<< "$VIEWS"
+          xvfb-run -a -s '-screen 0 2048x1220x24' node scripts/qa/survey.mjs "${names[@]}"
+      - name: Keep the matched views and rendering counts
+        if: inputs.test == 'views' || inputs.test == 'reference'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: street-views
+          path: .cache/views/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Keep the tested build
+        if: inputs.test == 'build' || inputs.test == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: game
+          path: |
+            dist/
+            release/san-pedro.html
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
