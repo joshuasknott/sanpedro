@@ -37,7 +37,7 @@ try {
         quality: q,
         lighting: light,
         camera: mode === 'cockpit' ? 2 : 0,
-        rain: false,
+        rain: p.rain,
         followOnFoot: false,
       })
       g.message = undefined
