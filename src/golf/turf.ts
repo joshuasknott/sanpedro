@@ -1,13 +1,14 @@
 import * as THREE from 'three'
 import { strand } from '../mouth/drift.ts'
 import { riverLight } from '../mouth/reflection.ts'
+import { bankDistance, shoreTexture } from '../mouth/margins.ts'
 import type { Air } from '../world/region.ts'
 import { terrainTiles, type TerrainTile } from './terrain.ts'
 import type { Assets, Textures } from '../world/assets.ts'
 
 // Shared world-space material. The OSM hole bearing steers each mower pass.
 // Site indices follow scripts/map/golf.py. Only the short cut is striped.
-function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
+function surface(textures: Textures, time: THREE.Uniform<number>, fairways: ArrayBuffer, air?: Air) {
   const mat = new THREE.MeshLambertMaterial({
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -16,6 +17,7 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
   mat.name = 'Guadalmina · césped, arena y cauce'
   const gain = new THREE.Uniform(1)
   mat.userData.probeMix = gain
+  const margin = shoreTexture(fairways)
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       tideSlope: air?.tideSlope ?? { value: textures.soil },
@@ -30,6 +32,7 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
       riverRain: air?.rain ?? { value: 0 },
       banksMap: { value: textures.river },
       bankGain: gain,
+      shoreBand: { value: margin },
     })
     const varying = 'varying vec4 gSite; varying vec2 gCut;\n'
     shader.vertexShader =
@@ -51,6 +54,15 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
       uniform vec3 atmosphere, tideSun;
       uniform sampler2D tideSlope;
       ${riverLight}
+      ${bankDistance}
+      // The last wave leaves a dark, uneven tide mark on the gravel.
+      vec3 wetEdge(vec2 p,float metres, float noise){
+          ${strand('golfSand', 'texture2D(golfSoil,p*.023).r')}
+          float grit = texture2D(golfSoil,p*.81).r;
+          float soak = .73+clamp(4.3*(noise-.16)+1.5*(grit-.17),-.39,.64);
+          float wet = 1.-smoothstep(.16,soak+.23,metres);
+          return strand * mix(vec3(1.),vec3(.47,.43,.40),wet);
+      }
       float stripe(float p) {
         float f = max(0.02, fwidth(p));
         float s = abs(fract(p) - .5) - .25;
@@ -78,8 +90,7 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
         float fleck = texture2D(golfSoil, p * 1.61).r;
         albedo = dry * vec3(1.21, 1.25, 1.34) * (.61 + 2.2 * fleck + .18 * d);
         if(p.x > -1576. && p.x < -1480. && p.y > 2080. && p.y < 2206.) {
-          ${strand('golfSand', 'texture2D(golfSoil,p*.023).r')}
-          albedo = mix(albedo,strand,smoothstep(2080.,2096.,p.y)*(1.-smoothstep(2194.,2206.,p.y)));
+          albedo = mix(albedo,wetEdge(p,bankDistance(p),mottling),smoothstep(2080.,2096.,p.y)*(1.-smoothstep(2194.,2206.,p.y)));
         }
       } else if (k >= 8.0) {
         // Two off-axis flows, a stony shallows colour, and cool reflected
@@ -102,22 +113,9 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
         vec3 dampBed = texture2D(golfSand,p*.225).rgb*vec3(.77,.71,.62);
         float scatter = .2;
         if(k == 8.0 && p.x > -1580. && p.x < -1490. && p.y > 2020. && p.y < 2202.) {
-          // The baked distance d saturates inside the first metre. Fit
-          // both banks of the widening pool, then follow the narrow spit.
-          vec2 banks = vec2(-1573.,-1555.6)
-            +vec2(8.1,5.6)*clamp((p.y-2020.)/24.,0.,1.)
-            +vec2(.9,6.2)*clamp((p.y-2044.)/14.,0.,1.)
-            +vec2(3.3,5.)*clamp((p.y-2058.)/14.,0.,1.)
-            +vec2(5.8,9.4)*clamp((p.y-2072.)/12.,0.,1.)
-            +vec2(1.2,5.6)*clamp((p.y-2084.)/8.,0.,1.)
-            +vec2(1.,1.)*clamp((p.y-2092.)/16.,0.,1.)
-            +vec2(7.7,7.)*clamp((p.y-2108.)/12.,0.,1.)
-            +vec2(18.2,-2.)*clamp((p.y-2120.)/32.,0.,1.)
-            +vec2(3.,-1.)*clamp((p.y-2152.)/26.,0.,1.)
-            +vec2(6.,7.6)*clamp((p.y-2179.)/9.,0.,1.)
-            +vec2(10.8,10.6)*clamp((p.y-2188.)/10.,0.,1.);
+          // Follow the welded waterline, even across the two limbs of the spit.
           float pool = smoothstep(2020.,2042.,p.y)*(1.-smoothstep(2177.,2202.,p.y));
-          float margin = min(p.x-banks.x,banks.y-p.x);
+          float margin = bankDistance(p);
           float silt = clamp(3.5*(mottling-.16)+1.6*(dampBed.r-.2),-.68,.68);
           float eddy = .31*wind.x+.47*capillary.y+.56*(n-r);
           float channel = smoothstep(.12,4.6,margin+1.8*silt+eddy);
@@ -162,6 +160,19 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
           mix(vec3(.99,.93,.87),vec3(1.,.65,.37),lowSun)*(.45*pow(sparkle,48.)+4.9*pow(sparkle,625.)));
         albedo=mix(dampBed,shelf*(.50+n+1.09*r)*(1.-.73*fresnel),depth);
         albedo+=scatter*vec3(.50,.52,.46)*smoothstep(.38,.58,r+n)*depth;
+        if(k==8. && p.x > -1576. && p.x < -1480. && p.y > 2080. && p.y < 2206.) {
+          // The shallow bed remains visible beneath the last ripples.
+          // Dissolve the reflection against it instead of a straight cut.
+          float m=bankDistance(p);
+          if(m<1.74){
+            float wash=clamp(1.7*(n-r)+.35*(wind.y+capillary.x),-.19,.21);
+            float grit=texture2D(golfSoil,p*.49).r;
+            float fringe=clamp(.47+2.2*(mottling-.16)+1.5*(grit-.17)+wash,.19,1.05);
+            float edge=(1.-smoothstep(.16,fringe+.42,m))*smoothstep(2080.,2096.,p.y)*(1.-smoothstep(2194.,2206.,p.y));
+            albedo=mix(albedo,wetEdge(p,0.,mottling),edge);
+            glint*=1.-edge;
+          }
+        }
       } else {
         float fibre = texture2D(golfLawn, p * .245).r;
         float fine = texture2D(golfLawn, p.yx * vec2(.71,-.94)).g;
@@ -226,7 +237,7 @@ function turfBounds({ indices, position }: TerrainTile) {
 export function createTurf({ textures, fairways }: Assets, air?: Air) {
   const root = new THREE.Group()
   const time = new THREE.Uniform(0)
-  const material = surface(textures, time, air)
+  const material = surface(textures, time, fairways, air)
   const identity = new THREE.Matrix4()
   const reach = new THREE.Sphere()
   // Under 4 MiB of vertex/index buffers for all courses. Decode during

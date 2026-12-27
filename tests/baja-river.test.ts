@@ -126,6 +126,10 @@ test('Guadalmina detail fits the original seven batches and geometry budget', ()
     for (const a of Object.values(g.attributes)) bytes += a.array.byteLength
     assert.ok(Number.isFinite(g.boundingSphere!.radius))
   }
+  const bar = root.getObjectByName('Barra de grava') as Mesh
+  const alpha = bar.geometry.attributes.coverage
+  assert.equal(alpha.count, bar.geometry.attributes.position.count)
+  assert.ok(alpha.normalized && alpha.array.includes(0) && alpha.array.includes(236))
   assert.equal(root.children.length, 7)
   assert.ok(triangles <= 41714)
   assert.ok(bytes <= 1584366)

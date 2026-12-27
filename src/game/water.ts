@@ -63,7 +63,13 @@ function bank(physics: Collision, x: number, z: number, xx: number, zz: number) 
   wall(0, 1)
 }
 
-export function addWater(physics: Collision, fairways: ArrayBuffer): void {
+// Preserve the outline used for collision so the tidal shallows can
+// follow the same banks, including narrow inlets and survey tile seams.
+const outlines = new WeakMap<ArrayBuffer, Float32Array>()
+
+export function waterEdges(fairways: ArrayBuffer) {
+  const cached = outlines.get(fairways)
+  if (cached) return cached
   // Weld at the survey's centimetre precision across tile and material seams.
   // Assign compact IDs so an undirected edge fits exactly in a JS number.
   const vertices = new Map<number, number>()
@@ -106,9 +112,21 @@ export function addWater(physics: Collision, fairways: ArrayBuffer): void {
   }
 
   // Shared triangle edges cancelled in pairs. Only the banks survive setup.
+  const result = new Float32Array(edges.size * 4)
+  let i = 0
   for (const key of edges) {
     const a = Math.floor(key / stride),
       b = key % stride
-    bank(physics, xs[a], zs[a], xs[b], zs[b])
+    result[i++] = xs[a]
+    result[i++] = zs[a]
+    result[i++] = xs[b]
+    result[i++] = zs[b]
   }
+  outlines.set(fairways, result)
+  return result
+}
+
+export function addWater(physics: Collision, fairways: ArrayBuffer): void {
+  const line = waterEdges(fairways)
+  for (let i = 0; i < line.length; i += 4) bank(physics, line[i], line[i + 1], line[i + 2], line[i + 3])
 }

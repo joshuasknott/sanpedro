@@ -52,7 +52,7 @@ export function bank(z: number, side: number) {
 const greys = [0x71685b, 0x918574, 0x635f58, 0x9c927d, 0xc1b39e, 0x89857c, 0x706a62, 0xa88566]
 const reserved = shingle.filter(([, z]) => z > 2010)
 
-export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batch) {
+export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batch, coverage?: number[]) {
   const rng = random(46639872)
   const floor = streets.surface
   const scatter = random(21008)
@@ -87,6 +87,9 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
         const y =
           floor(x, z) + [-0.055, 0.05, 0.085 + 0.076 * rng(), 0.042 + 0.049 * rng(), -0.054][k] - 0.17 * (1 - taper)
         row.push([x, y, z])
+        // Only the crest is opaque. Let the last ripples cross the toe
+        // and the sand under the ridge show through at its landward edge.
+        coverage?.push(Math.round([0, 29, 236, 178, 0][k] * taper))
         const j = bed.vertex(
           row[k],
           [0x827f6b, 0xb7b098, 0xe9dccc, 0xfff7f0, 0xfff9f3][k],
@@ -250,7 +253,7 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
 // Fine sand over the edges of the existing 2.2 m trail. The municipal
 // Casasola project doesn't establish a footbridge across this channel.
 // Keep the low alignment and the worn centre clear through both bends.
-export function wash(streets: Streets, bed: Batch, grit: Batch) {
+export function wash(streets: Streets, bed: Batch, grit: Batch, coverage?: number[]) {
   const rng = random(214565)
   const atPool = (p: number[]) =>
     p.findIndex(
@@ -309,6 +312,7 @@ export function wash(streets: Streets, bed: Batch, grit: Batch) {
           const margin = Math.min(px - bank(pz, -1), bank(pz, 1) - px)
           const soaked = ease(0.78 + margin * 0.72) * ease(u - 0.92)
           const tint = mix(light, 0.38, soaked)
+          coverage?.push(Math.round([0, 110, 221, 130, 0][row.length - 1] * (1 - fade)))
           const k = bed.vertex(p, u > 1.3 ? 0xfff7f0 : 0xefe3d2, px * 0.42, pz * 0.42, tint * (0.9 + 0.2 * rng()))
           if (!first && row.length > 1) {
             bed.triangle(k - 6, k - 1, k)

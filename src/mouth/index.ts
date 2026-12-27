@@ -3,6 +3,7 @@ import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial } from '../world/batch.ts'
 import { deposits, wash } from './banks.ts'
 import { gardens, reeds } from './plants.ts'
+import { gravel, cobbles } from './materials.ts'
 
 // The OSM river is a centreline. The bank sections follow golf.py's
 // stage, not cadastral limits. Map geometry (c) OpenStreetMap contributors,
@@ -24,8 +25,9 @@ export function createMouth({ streets, textures }: Assets) {
     blades = new Batch(),
     wood = new Batch(),
     leaves = new Batch()
-  deposits(streets, bed, stones, grit)
-  wash(streets, bed, grit)
+  const coverage: number[] = []
+  deposits(streets, bed, stones, grit, coverage)
+  wash(streets, bed, grit, coverage)
   reeds(streets, canes, blades)
   const solids = gardens(streets, wood, leaves)
 
@@ -38,10 +40,13 @@ export function createMouth({ streets, textures }: Assets) {
     if (!mesh) return
     mesh.name = name
     layers.push({ mesh, reach })
+    return mesh.geometry
   }
-  add('Barra de grava', bed, colorMaterial(textures.sand), false)
-  add('Escollera', stones, plain, false, 1.55)
-  add('Cantos', grit, plain, false, 0.56)
+  const skin = add('Barra de grava', bed, gravel(textures.sand), false)
+  skin?.setAttribute('coverage', new THREE.Uint8BufferAttribute(coverage, 1, true))
+  const stone = cobbles(textures.soil)
+  add('Escollera', stones, stone, false, 1.55)?.deleteAttribute('uv')
+  add('Cantos', grit, stone, false, 0.56)?.deleteAttribute('uv')
   add('Cañaveral', canes, plain, true, 3.6)
   add('Hojas', blades, plain, false, 0.86)
   add('Ramas', wood, plain, true)
