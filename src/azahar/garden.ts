@@ -2,8 +2,9 @@ import { tri, type Site, type Solid } from '../heritage/site.ts'
 import { random, TAU } from '../math.ts'
 import { crowns, type Species } from '../trees/crowns.ts'
 import type { Planting } from '../trees/planting.ts'
-import type { V } from '../world/batch.ts'
+import { Batch, type V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
+import { barkLayer } from './bark.ts'
 import { island, pockets } from './basins.ts'
 import { lights } from './garden-lights.ts'
 import { angle, world } from './site.ts'
@@ -118,7 +119,17 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
 
 // Three distinct axes share a small gravel opening. The normal fan instance
 // barely leans, so here the stems bow apart and carry separate crowns.
-function islandPalm(site: Site, y: number, u: number, v: number, dx: number, dz: number, h: number, yaw: number) {
+function islandPalm(
+  site: Site,
+  bark: Batch,
+  y: number,
+  u: number,
+  v: number,
+  dx: number,
+  dz: number,
+  h: number,
+  yaw: number,
+) {
   const { main, fine } = site
   const x = island.x + u,
     z = island.z + v
@@ -127,29 +138,52 @@ function islandPalm(site: Site, y: number, u: number, v: number, dx: number, dz:
     const f = t * (1.35 - 0.35 * t)
     return [x + dx * f + Math.cos(a) * r, y + t * h, z + dz * f + Math.sin(a) * r]
   }
-  const n = 9
-  let last: number[] = []
+  const rand = random(Math.round(yaw * 2671))
+  const n = 10
+  let last: number[] = [],
+    skin: number[] = []
+  // Root flare, a waist just below the living crown and a collar of
+  // recently cut petioles. The three trees differ in girth and ring pitch.
+  const girth = 0.91 + rand() * 0.15
+  const pitch = 2.42 + rand() * 0.35
+  const wood = yaw < 1 ? 0xada18d : yaw < 3 ? 0x998d81 : 0xa59c91
   const profile = [
-    [-0.013, 0.24],
-    [0.025, 0.195],
-    [0.18, 0.165],
-    [0.44, 0.153],
-    [0.71, 0.14],
-    [0.91, 0.145],
-    [0.976, 0.22],
-    [1.013, 0.16],
+    [-0.011, 0.249, 0.38],
+    [0.012, 0.224, 0.71],
+    [0.046, 0.189, 0.91],
+    [0.13, 0.169, 1.06],
+    [0.34, 0.162, 1],
+    [0.59, 0.145, 0.96],
+    [0.82, 0.136, 0.88],
+    [0.925, 0.152, 0.82],
+    [0.977, 0.236, 0.61],
+    [1.014, 0.162, 0.46],
   ]
-  for (const [t, r] of profile) {
-    const layer = []
-    for (let j = 0; j < n; j++) {
-      const a = (j * TAU) / n + yaw
-      layer.push(
-        main.vertex(
-          stem(t, a, r),
-          t > 0.91 ? 0x735539 : 0x827568,
-          0,
-          0,
-          (0.87 + 0.17 * Math.sin(a * 4)) * (t < 0 ? 0.53 : 1),
+  for (const [t, r, light] of profile) {
+    const layer = [],
+      marks = []
+    for (let j = 0; j <= n; j++) {
+      const a = ((j % n) * TAU) / n + yaw
+      const rib = Math.sin(5 * a + 0.1) + 0.52 * Math.sin(3 * a + t * 7)
+      const radius = girth * r * (1 + rib * (t < 0.05 ? 0.052 : 0.021))
+      const point = stem(t, a, radius)
+      if (j < n)
+        layer.push(
+          main.vertex(
+            point,
+            t > 0.92 ? 0xa68861 : t < 0.05 ? 0x9b8165 : wood,
+            0,
+            0,
+            light * (0.94 + 0.085 * rib + 0.06 * Math.sin(2 * a + t * 9)),
+          ),
+        )
+      // Duplicate only the UV seam. The solid trunk keeps smooth normals.
+      marks.push(
+        bark.vertex(
+          point,
+          0xffffff,
+          (8 + (240 * j) / n) / 512,
+          (t * h) / pitch + yaw + 0.043 * Math.sin(t * 18 + yaw),
         ),
       )
     }
@@ -158,27 +192,39 @@ function islandPalm(site: Site, y: number, u: number, v: number, dx: number, dz:
         const k = (j + 1) % n
         main.triangle(last[j], layer[j], layer[k])
         main.triangle(last[j], layer[k], last[k])
+        bark.triangle(skin[j], marks[j], marks[j + 1])
+        bark.triangle(skin[j], marks[j + 1], skin[j + 1])
       }
     last = layer
+    skin = marks
   }
-  // Wind-worn leaf scars follow the changing taper of each stem.
-  for (let i = 0; i < 23; i++) {
-    const t = 0.036 + i * 0.041
-    const k = profile.findIndex(([height]) => height > t)
-    const [lo, r0] = profile[k - 1],
-      [hi, r1] = profile[k]
-    const r = r0 + ((r1 - r0) * (t - lo)) / (hi - lo) + 0.005
-    for (let j = 0; j < 5; j++) {
-      const a = ((i * 4 + j) * TAU) / n + yaw,
-        b = a + TAU / n
-      fine.quad(
-        stem(t, a, r),
-        stem(t + 0.0007, b, r),
-        stem(t + 0.003, b, r + 0.003),
-        stem(t + 0.002, a, r + 0.003),
-        i % 3 ? 0x998878 : 0x66594b,
+  for (let i = 0; i < 18; i++) {
+    const a = yaw + i * 2.4,
+      t = 0.921 + i * 0.004
+    const foot = stem(t, a, 0.129 + (t - 0.92) * 0.85)
+    const tip = stem(t + 0.017 + rand() * 0.012, a, 0.25 + rand() * 0.078)
+    const color = i < 7 ? 0x796047 : i % 3 ? 0x91723e : 0xafa055
+    fine.quad(
+      foot,
+      stem(t + 0.011, a - 0.46, 0.22),
+      tip,
+      stem(t + 0.011, a + 0.46, 0.22),
+      color,
+      1,
+      1,
+      0,
+      0,
+      0.41,
+      1.13,
+    )
+    if (i < 11)
+      tri(
+        fine,
+        tip,
+        stem(t + 0.012, a + 0.38, 0.23),
+        stem(t - 0.012 - rand() * 0.017, a + 0.19, 0.28),
+        i % 3 ? 0x856e44 : 0x655339,
       )
-    }
   }
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
@@ -339,19 +385,112 @@ function yucca(site: Site, x: number, y: number, z: number, r: number, young = f
   }
 }
 
-export function details(site: Site, y: number) {
-  islandPalm(site, y, -0.33, -0.22, -1.02, -0.31, 9.42, 0.39)
-  islandPalm(site, y, 0.24, -0.34, 0.68, -0.86, 11.53, 2.25)
-  islandPalm(site, y, 0.15, 0.33, 1.47, 0.94, 10.34, 4.11)
+// Short arching straps beneath the citrus. A folded knee catches the sun
+// above the darker sheaths. Keep their bases down in the recessed mulch.
+function underplant(site: Site, y: number) {
+  const { x, z, r } = pockets[1]
+  const rand = random(5319)
+  for (const [dx, dz, size] of [
+    [-0.85, 0.19, 0.26],
+    [-0.72, 0.43, 0.33],
+    [-0.47, 0.37, 0.19],
+    [-0.43, -0.43, 0.3],
+    [-0.18, -0.65, 0.24],
+    [0.58, -0.42, 0.28],
+    [0.85, -0.13, 0.21],
+    [0.61, 0.49, 0.19],
+  ]) {
+    const base: V = [x + dx, y - 0.044, z + dz]
+    for (let i = 0; i < 8; i++) {
+      const a = TAU * rand(),
+        c = Math.cos(a),
+        s = Math.sin(a)
+      const reach = size * (0.41 + 0.65 * rand()),
+        rise = size * (0.6 + 0.47 * rand())
+      const w = 0.064 * size
+      const knee: V = [base[0] + c * reach * 0.42, y + rise * 0.77, base[2] + s * reach * 0.42]
+      const tip: V = [base[0] + c * reach, y + rise * (0.2 + 0.76 * rand()), base[2] + s * reach]
+      const tint = i === 7 ? 0x979339 : i % 2 ? 0x728435 : 0x466830
+      for (const side of [-1, 1]) {
+        const edge: V = [knee[0] - side * s * w, knee[1] - w * 0.58, knee[2] + side * c * w]
+        site.fine.quad(knee, base, edge, tip, tint, 1, 1, 0, 0, 0.52, 1.06)
+      }
+    }
+  }
+  // Old, peeling outer sheaths run up the lower banana stems.
+  for (const [dx, dz, h] of [
+    [0.14, -0.24, 3.84],
+    [0.63, 0.21, 2.65],
+  ]) {
+    for (let j = 0; j < 8; j++) {
+      const a = (TAU * j) / 8
+      const at = (angle: number, d: number, lift: number): V => [
+        x + dx + h * d * Math.cos(angle),
+        y + lift * h,
+        z + dz + h * d * Math.sin(angle),
+      ]
+      const top = 0.12 + 0.24 * rand()
+      const tip = at(a + 0.48, 0.037 + 0.022 * rand(), top)
+      const foot = at(a, 0.041, -0.012)
+      site.fine.quad(
+        foot,
+        at(a - 0.33, 0.04, 0.04),
+        tip,
+        at(a + 0.46, 0.041, 0.084),
+        j % 3 ? 0x889146 : 0x938257,
+        1,
+        1,
+        0,
+        0,
+        0.38,
+        1.1,
+      )
+    }
+  }
+  // Fallen lanceolate leaves and husks, slightly curled at the tips.
+  const litter = [0x926039, 0xa77d49, 0x704729, 0x82642e, 0x585322]
+  for (let i = 0; i < 76; i++) {
+    const a = rand() * TAU,
+      d = Math.sqrt(rand()) * (r - 0.115)
+    const u = x + d * Math.cos(a),
+      v = z + d * Math.sin(a)
+    const l = 0.033 + 0.054 * rand(),
+      b = rand() * TAU,
+      c = Math.cos(b) * l,
+      s = Math.sin(b) * l
+    const h = y - 0.034 + rand() * 0.003
+    site.fine.quad(
+      [u - c, h, v - s],
+      [u + s * 0.31, h + 0.006, v - c * 0.31],
+      [u + c, h + 0.012, v + s],
+      [u - s * 0.37, h + 0.003, v + c * 0.37],
+      litter[i % 5],
+      1,
+      1,
+      0,
+      0,
+      0.47,
+      0.98,
+    )
+  }
+}
 
+export function details(site: Site, y: number) {
+  const bark = new Batch()
+  islandPalm(site, bark, y, -0.33, -0.22, -1.02, -0.31, 9.42, 0.39)
+  islandPalm(site, bark, y, 0.24, -0.34, 0.68, -0.86, 11.53, 2.25)
+  islandPalm(site, bark, y, 0.15, 0.33, 1.47, 0.94, 10.34, 4.11)
+
+  barkLayer(site, y, bark)
+  underplant(site, y)
   cypress(site, 2.53, 19.04, 5.16, 0.54)
   cypress(site, -39.87, 3.47, 6.85, 0.67)
   const p = pockets[1]
   site.solid(p.x + 0.27, p.z, 0.35)
   banana(site, p.x + 0.14, y, p.z - 0.24, 3.84, 4.52)
   banana(site, p.x + 0.63, y, p.z + 0.21, 2.65, 0.87)
-  yucca(site, p.x - 0.21, y, p.z + 0.59, 0.6)
-  yucca(site, p.x + 0.34, y, p.z + 0.72, 0.39)
+  yucca(site, p.x - 0.21, y - 0.041, p.z + 0.59, 0.6)
+  yucca(site, p.x + 0.34, y - 0.041, p.z + 0.72, 0.39)
   site.solid(-6.52, 27.18, 0.17)
   banana(site, -6.52, site.ground(-6.52, 27.18), 27.18, 3.68, 1.26)
   for (const [x, z, r] of [
