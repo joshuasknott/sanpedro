@@ -107,13 +107,13 @@ npm run build
 
 #### Evidence limits
 
-The survey was accessed on 27 December 2026. The cadastral cutoff of 26 December filters version starts and retains undated features. It cannot recover deleted features or past versions. One parcel strip was missing and two windows returned fewer records than reported. Review the [recorded gaps](guadalmina-inputs.md#survey-coverage-on-27-december-2026-utc) before allowing partial parcels.
+The survey was accessed on 27 December 2026. The cadastral cutoff of 26 December filters version starts and retains undated features. It cannot recover deleted features or past versions. All parcel windows returned data and every building and pool lot has a parcel. Review the [three count discrepancies](guadalmina-inputs.md#survey-coverage-on-27-december-2026-utc) before allowing partial parcels.
 
 A parcel edge alone establishes neither a wall nor public access. Gate locations combine reviewed openings and estimates from visible paving. The 20 cm tiles inform these estimates, roof colours and planting. Only the two wider base photographs appear as game textures.
 
 ## Compiled layers
 
-- **Town** — `world.py` merges OpenStreetMap elements by type and ID, filters roads, estimates widths and orients one-way sections. It simplifies Overture footprints, clears asphalt margins and infers missing floor counts from height or seeded estimates. After the Guadalmina update, `town.json` contains 1,339 sections totalling 175.62 km, 6,524 footprints, 759 paths, 389 green areas, 547 pools, 23 fountains, 159 parking areas, 137 pitches and 152 coastline points. Landmark models replace some footprints at load time.
+- **Town** — `world.py` merges OpenStreetMap elements by type and ID, filters roads, estimates widths and orients one-way sections. It simplifies Overture footprints, clears asphalt margins and infers missing floor counts from height or seeded estimates. After the Guadalmina update, `town.json` contains 1,339 sections totalling 175.62 km, 6,524 footprints, 759 paths, 389 green areas, 549 pools, 23 fountains, 159 parking areas, 137 pitches and 152 coastline points. Landmark models replace some footprints at load time.
 - **Relief** — `world.py` transforms sample positions to UTM, smooths heights and blends the beach into the coast. `altitude.bin` stores 641 × 621 signed centimetre samples at 8 m spacing. `sierra.bin` stores 92 rings of 900 mountain heights in metres.
 - **Streets** — `paving.py` resolves overlapping surfaces in priority order, triangulates 10 m cells and adds kerb walls. The gzip stream in `surface.bin` holds 784 tiles of 160 m and 940,419 triangles.
 - **Golf and river** — `golf.py` clips course and river geometry to selected ground triangles, samples their heights and writes `fairways.bin` (47 tiles of 320 m, 120,979 triangles) and [golf placements](../src/golf/survey.ts). Run `groundcover.py` after every fairway mesh change to refresh the [2 m vegetation exclusion mask](../src/groundcover/survey.ts). This step alone can run from the shipped mesh.

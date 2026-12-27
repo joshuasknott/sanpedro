@@ -18,7 +18,7 @@ Both tools run offline without `--fetch`. Each accepts `--cache DIRECTORY` for a
 - [cadastre.py](../scripts/map/cadastre.py) stores GML and a `requests.ndjson` manifest in `.cache/cadastre/`. Each receipt records the file, query URL, UTC receipt time and byte count. New receipts also carry a SHA-256 checksum. The importer checks these on replay and refuses to overwrite `guadalmina.json`.
 - [ortho.py](../scripts/map/ortho.py) checks the request URL and decodes every JPEG in `.cache/corridor/`. Each matching `.txt` has the URL on line one. New receipts add the UTC access time on line two.
 
-To check the original cache offline, including its documented parcel gaps, run
+To check this survey offline, including the parcel count discrepancies, run
 
 ```sh
 python scripts/map/cadastre.py --check --allow-partial-parcels
@@ -29,15 +29,15 @@ The first command needs the raw tiles and manifest. It rebuilds the clip in memo
 
 ## Survey coverage on 27 December 2026 UTC
 
-The [Dirección General del Catastro INSPIRE](https://www.catastro.hacienda.gob.es/webinspire/) WFS requests covered a 3 × 3 grid of 720 m squares starting at easting 319620, northing 4036670 in EPSG:25830. The north-centre parcel request was split into two 360 m strips after repeated connection resets. The original cache has 36 of 37 responses across the four layers.
+The [Dirección General del Catastro INSPIRE](https://www.catastro.hacienda.gob.es/webinspire/) WFS requests covered a 3 × 3 grid of 720 m squares starting at easting 319620, northing 4036670 in EPSG:25830. The north-centre parcel request was split into two 360 m strips. All 37 requests returned data or an explicit empty response. Three parcel responses contained fewer features than the service reported.
 
 | Parcel window in EPSG:25830 | Observation |
 | --- | --- |
-| Easting 320700–321060, northing 4038110–4038830 | Eastern strip missing. Neighbouring tiles include some intersecting parcels. |
+| Easting 320700–321060, northing 4038110–4038830 | Eastern strip delivered 43 of 45 reported features. |
 | Easting 320340–320700, northing 4038110–4038830 | Western strip delivered 116 of 118 reported features. |
 | Easting 319620–320340, northing 4038110–4038830 | Northwest square delivered 371 of 373 reported features. |
 
-All nine windows for each building, building-part and other-construction layer had responses. The original clip contained 1,395 parcel polygons, 1,580 building polygons, 6,800 parts with positive storeys and 736 open-air pool polygons. Thirteen building lots and ten pool lots lacked matching parcels. Do not invent boundary walls in gaps. A mapped boundary alone establishes neither a wall nor public access.
+The clip contains 1,408 parcel polygons on 1,402 lots, 1,580 building polygons, 6,800 parts with positive storeys and 736 open-air pool polygons. The eastern strip contributed 13 additional parcels after deduplication. Eight smaller requests covering that strip gave the same additions. Every retained building and pool has a matching parcel by lot. These checks cannot establish whether the service omitted any vacant lots. A mapped boundary alone establishes neither a wall nor public access.
 
 The default `--cutoff 2026-12-26` excludes features whose version started later. Undated features remain eligible. The latest recorded start in the original clip was 14 December 2026. The live service cannot reconstruct earlier versions or removals. A new request may return different geometry even with the same cutoff.
 
