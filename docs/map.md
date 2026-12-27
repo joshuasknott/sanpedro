@@ -96,14 +96,18 @@ Follow the [survey input guide](guadalmina-inputs.md) to prepare `.cache/cadastr
 ```sh
 python scripts/map/baja.py
 python scripts/map/gardens.py
+python scripts/map/wing-survey.py
 python scripts/map/paving.py
 node --experimental-strip-types scripts/map/kerbs.ts
+python scripts/map/wall-gardens.py
 npm run build
 ```
 
 1. [baja.py](../scripts/map/baja.py) fits residential footprints and writes `src/villas/levels.json`. It calls [frontages.py](../scripts/map/frontages.py) to write `src/estates/fronts.ts`, then [pools.py](../scripts/map/pools.py) to fit decks against the new fronts and write `src/estates/basins.ts`. It adds the chapel aisle, adjusts two paths and writes `public/data/town.json`. On their own, the frontage and pool scripts only preview the fit or report statistics.
 2. [gardens.py](../scripts/map/gardens.py) excludes the revised buildings and pools, then writes 1,650 planting candidates to `src/trees/canopies.json`. Colour and texture suggest crown shape and size but cannot establish species.
-3. [paving.py](../scripts/map/paving.py) rebuilds `surface.bin` from the updated town, crossing profiles and beach widths. [kerbs.ts](../scripts/map/kerbs.ts) fits driveway transitions to the actual pavement and writes `src/world/kerbs.json`. Refit after changing either frontages or paving. Build last to refresh the production files.
+3. [wing-survey.py](../scripts/map/wing-survey.py) uses Node.js to read the same wall corners and floor plates as the game. It samples the exposed parts of lower roofs on the orthophoto and writes `src/villas/wings.json`. It also checks for an unobstructed metre-wide path between a gate and the villa on single-residence plots. It saves suggested changes of entrance wall in `src/villas/approaches.json`.
+4. [paving.py](../scripts/map/paving.py) rebuilds `surface.bin` from the updated town, crossing profiles and beach widths. [kerbs.ts](../scripts/map/kerbs.ts) fits driveway transitions to the actual pavement and writes `src/world/kerbs.json`. Refit after changing either frontages or paving.
+5. [wall-gardens.py](../scripts/map/wall-gardens.py) samples aerial colour along the garden side of each wall after the surface and tree bakes. It checks both ends of each bed against buildings, drives, pools and other planting. The game reads the resulting 522 lines from `src/estates/gardens.json` and fits shrubs inside their recorded depth. Run the final build to refresh production assets.
 
 #### Evidence limits
 
@@ -113,7 +117,7 @@ A parcel edge alone establishes neither a wall nor public access. Gate locations
 
 ## Compiled layers
 
-- **Town** — `world.py` merges OpenStreetMap elements by type and ID, filters roads, estimates widths and orients one-way sections. It simplifies Overture footprints, clears asphalt margins and infers missing floor counts from height or seeded estimates. After the Guadalmina update, `town.json` contains 1,339 sections totalling 175.62 km, 6,524 footprints, 759 paths, 389 green areas, 549 pools, 23 fountains, 159 parking areas, 137 pitches and 152 coastline points. Landmark models replace some footprints at load time.
+- **Town** — `world.py` merges OpenStreetMap elements by type and ID, filters roads, estimates widths and orients one-way sections. It simplifies Overture footprints, clears asphalt margins and infers missing floor counts from height or seeded estimates. After the Guadalmina update, `town.json` contains 1,339 sections totalling 175.62 km, 6,527 footprints, 759 paths, 389 green areas, 549 pools, 23 fountains, 159 parking areas, 137 pitches and 152 coastline points. Landmark models replace some footprints at load time.
 - **Relief** — `world.py` transforms sample positions to UTM, smooths heights and blends the beach into the coast. `altitude.bin` stores 641 × 621 signed centimetre samples at 8 m spacing. `sierra.bin` stores 92 rings of 900 mountain heights in metres.
 - **Streets** — `paving.py` resolves overlapping surfaces in priority order, triangulates 10 m cells and adds kerb walls. The gzip stream in `surface.bin` holds 784 tiles of 160 m and 940,419 triangles.
 - **Golf and river** — `golf.py` clips course and river geometry to selected ground triangles, samples their heights and writes `fairways.bin` (47 tiles of 320 m, 120,979 triangles) and [golf placements](../src/golf/survey.ts). Run `groundcover.py` after every fairway mesh change to refresh the [2 m vegetation exclusion mask](../src/groundcover/survey.ts). This step alone can run from the shipped mesh.

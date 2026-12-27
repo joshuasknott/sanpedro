@@ -1,10 +1,34 @@
 # Guadalmina Baja and the adjoining shore · 26 December 2026
 
-The reference date covers local research and the operating status of Hotel Guadalmina. The exterior models combine published records and imagery from different dates.
+The reference date covers the setting and the operating status of Hotel Guadalmina. The exterior models combine records and imagery from different dates. The cadastral and aerial downloads were checked on 27 December 2026.
 
 ## Placement
 
 Local coordinates below are metres east and south of 36.480° N, 4.988° W. We checked [OpenStreetMap contributors’ data](https://www.openstreetmap.org/copyright) in the central and western extracts against the [IGN/CNIG PNOA orthophoto](https://www.ign.es/wms-inspire/pnoa-ma). The team’s 3,300 × 3,100 pixel reference covers ETRS89 / UTM 30N bounds 318650, 4036500, 321950, 4039600 at 1 m per pixel. The project uses original geometry, fieldstone and signs. The in-game aerial layer and distant terrain separately use imagery derived from PNOA.
+
+## From Calle 16 to the beach
+
+[Start on Calle 16](https://joshuasknott.github.io/sanpedro/?start=calle16) with the Riviera parked nearby. Walk towards the sliding gate to enter the courtyard, follow the garden path past the house or take the car down to the coast. Both gates respond to the player in free roam. This visit is a game feature. The property is private.
+
+### How the streets fit together
+
+Street centrelines and junctions follow OpenStreetMap. The road surface, raised tables, pavements and turning radii have been adapted to the driving model. There are 135 lowered kerb sections serving 136 entrances. On Calle 14, two neighbouring gates share a single dropped kerb. A driveway facing a crossing or junction can use a separate approach. The narrow gated lane between Calles 10 and 11 follows a [mapped private drive](https://www.openstreetmap.org/way/1379142739). The width beneath the trees, gate designs and verge planting are estimates.
+
+The [Dirección General del Catastro](https://www.catastro.hacienda.gob.es/webinspire/) supplies parcel boundaries, building outlines, parts, floor counts and recorded pools. In the residential strip the compiler fits 387 building models to 378 distinct survey outlines on 243 lots. Some outlines need more than one model. Upper-storey outlines shape 210 stepped profiles. The villa on Calle 16 has its own exterior model.
+
+On 122 houses, exposed patches of clay tile on the aerial image suggest pitched roofs over 127 lower wings. The game uses shallow hips here and places the upstairs window sills above them. We also moved 21 front doors to the wall with a clear approach from the gate. These are inferred positions. Shared plots keep their earlier entrances.
+
+The game follows 223 plots with about 14.2 km of street frontage and 9.2 km of shared boundaries. We checked visible openings against IGN orthophotos. Where a mapped pool ran close to the street, we fitted its surround inside the garden wall. Of 147 candidate entrances, 128 fit an eligible frontage. A further 60 use paving and the approach to the building to estimate the entrance. Where neither was clear, some frontages have no gate. The compiler fitted 258 recorded pool shapes in addition to the two pools built into the Calle 16 scene. It estimated 353 roof colours and marked 1,650 potential tree crowns from aerial imagery. A second pass follows 1.44 km of garden walls where the aerial photos show low planting. It fits shrubs, small crowns and climbers along 522 stretches, leaving driveways and paved corners clear. Window arrangements, materials, gates, garden species and pavement finishes are interpretations.
+
+Near the golf course, the two arms of Calle 9A pass a low villa with ochre coping, a corner hedge by the garden waste bins and a flat-roofed house with a rounded skylight. The [2022 orthophoto](https://www.ign.es/wms/pnoa-historico?SERVICE=WMS&VERSION=1.3.0&CRS=CRS:84&BBOX=-5.005062,36.462214,-5.003924,36.463042&WIDTH=700&HEIGHT=630&STYLES=&FORMAT=image/jpeg&REQUEST=GetMap&LAYERS=PNOA2022) shows a house on the eastern return. The [July 2025 image](https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&CRS=CRS:84&BBOX=-5.00504,36.46222,-5.00395,36.46304&WIDTH=1150&HEIGHT=1060&STYLES=&FORMAT=image/jpeg&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage) shows this plot cleared. The game follows the later image here. The temporary screen and surface marks are inferred.
+
+At the bend by Calle 7D, three drives face Calle 7 and the corner house opens onto Calle 7D. Four distinct garden walls follow the survey, with a separate pool outline for each house. The [survey notes](guadalmina-inputs.md) record the source checks and their limits. The [map guide](map.md#guadalmina-baja) explains how to reproduce the overlay.
+
+### The villa garden
+
+The driveway, stepped roof, pair of pools and island around the palms appear together in the [IGN aerial survey](https://www.ign.es/wms-inspire/pnoa-ma) and [published exterior photography](https://www.smartmovemarbella.com/new-developments/villa-zebra). They informed the position of the portico, its timber soffit, the stone paving and the curved deck. The white walls, pond at the entrance and timber deck use original geometry and materials. Small details visible through the windows suggest rooms without recreating a floor plan.
+
+The local orthophoto dates to July 2025. The reference photographs date to July 2020. The two sources agree on the main features, but cannot establish the exact finishes or planting in December 2026. The game makes no claim about ownership or availability.
 
 ## From Calle 8 to the sea
 
@@ -15,6 +39,8 @@ Local coordinates below are metres east and south of 36.480° N, 4.988° W. We c
 **Hotel Guadalmina** (site anchor −1360, 1860). [Marbella Turismo](https://turismo.marbella.es/vive/alojamientos/hoteles-4e/hotel-guadalmina.html) lists the hotel as closed for refurbishment. [Marbella’s April 2026 decision](https://www.marbella.es/actualidad/noticias/marbella-aprueba-las-licencias-para-la-reforma-de-dos-hoteles-emblematicos-con-una-inversion-conjunta-cercana-a-los-18-millones-de-euros.html) records amendments to the refurbishment. [Urbanplan](https://urbanplan.es/guadalmina-spa-golf-resort/) dates construction from October 2024 and shows the old twin-roofed pavilion and temporary pool fencing. [Hosteltur, 2 December 2026](https://www.hosteltur.com/180353_el-hotel-guadalmina-reabrira-en-2027-como-the-luxury-collection-de-marriott.html) reports a planned reopening in the third quarter of 2027. The model follows the angled courtyard wings, private barrier at −1413.8, 1783.4 and approximately 33 × 14 m pool. The terrace finishes, crane, scaffolding, still water, stored materials and exact progress of each wing are interpretations. The public beach remains outside the works. The east wing adds the projecting terraces described in [Almar’s project record](https://www.almarconsulting.com/en/our-work/guadalmina-hotel). Shading and planting are approximate.
 
 **Capilla de la Inmaculada** (−1426, 876). The [N-340 heritage inventory](https://n-340.org/patrimonio/items-patrimoniales/malaga/marbella/conjunto-guadalmina/capilla-de-la-inmaculada/) dates the chapel to 1946 and records a barrel vault, dome, triangular buttresses and detached lighthouse-like belfry. The separate tower keeps its mapped position. The nave moves 1.48 m northeast and the transept ends are shortened by about a metre to clear the road mesh. [Photographs from a December 2022 walk](https://es.wikiloc.com/rutas-senderismo/circular-c-c-guadalmina-termas-romanas-capilla-cc-guadalmina-120586724) informed the cypresses, palm and low whitewashed planter. Their positions and heights are approximate.
+
+The parking court near the chapel includes 22 car spaces and a motorcycle bay. A [report published the following day](https://www.europapress.es/andalucia/malaga-00356/noticia-marbella-malaga-amplia-oferta-estacionamiento-guadalmina-baja-mas-veintena-nuevas-plazas-20261227123738.html) describes more than twenty new spaces. We inferred the layout, bay markings and landscaping. The opening day of the car park is uncertain.
 
 **La Fábrica de Hielo** (−1531, 786). The [historic inventory](https://n-340.org/patrimonio/items-patrimoniales/malaga/marbella/conjunto-guadalmina/fabrica-de-hielo/) records the factory beside the N-340, its pitched roof and adjoining concrete vault. The model follows the [mapped footprint](https://www.openstreetmap.org/way/625812436) and uses the older elevation as a guide to the ceramic lettering. [Photographs of the restored interior](https://www.elledecor.com/es/hoteles-restaurantes-planes/a36394161/la-fabrica-de-hielo-marbella-tienda-antiguedades/) informed the shopfront and roof lights. Heights and displays are interpretations. The map search takes the car past the façade.
 

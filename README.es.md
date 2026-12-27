@@ -6,6 +6,8 @@
 
 Sales de la calle 8 al volante de un Riviera del 92. Sigue las curvas de Guadalmina Baja, aparca junto al Campo Sur y recorre a pie el sendero que baja a la playa. Si prefieres ir al centro, pulsa **T** hasta seleccionar **Noche** y pasea bajo los arcos de luz de Marqués del Duero.
 
+[**Empezar a pie en la calle 16**](https://joshuasknott.github.io/sanpedro/?lang=es&start=calle16). Acércate al portón para cruzar el patio, rodea la villa hasta la piscina o vuelve al Riviera para bajar a la playa. El acceso al jardín es una licencia del juego.
+
 Juega en el navegador con teclado, mando o pantalla táctil. Solo necesitas WebGL 2. El juego es para un jugador, sin registro ni instalación. Tus marcas, postales, colores y ajustes se guardan en el navegador.
 
 [**Descarga el juego sin conexión**](https://github.com/joshuasknott/sanpedro/releases/latest/download/san-pedro.html) para ordenador. Abre el archivo HTML en un navegador compatible con WebGL 2. Incluye la música, las postales y los créditos. Las partidas de la web y de la copia descargada se guardan por separado. Algunos navegadores limitan el guardado en archivos locales.
@@ -27,8 +29,10 @@ Puedes cambiar entre español e inglés en **Ajustes → Idioma**. En ambos trá
 | ![Carrera por la calle 4](docs/images/calle-4.webp) | ![Golpe de salida en el hoyo 11, junto al mar](docs/images/hoyo-11.webp) |
 | **A pie hasta la playa** | **Marqués del Duero de noche** |
 | ![Camino de la playa de Guadalmina](docs/images/guadalmina.webp) | ![Arcos de luz sobre la calle peatonal](docs/images/duero.webp) |
+| **Al volante por la calle 16** | **A pie por el jardín de la villa** |
+| ![Entrada de la villa desde el asiento del conductor](docs/images/calle-16.jpg) | ![Isla de palmeras y piscina curva en el jardín](docs/images/azahar.jpg) |
 
-*Capturas del juego. Datos cartográficos © [colaboradores de OpenStreetMap](https://www.openstreetmap.org/copyright) y Overture Maps. Obra derivada de PNOA, MDT05 y MDT25 (26-12-2026) y BTN 2024, CC BY 4.0 [ign.es](https://www.ign.es/) y [scne.es](https://www.scne.es/). [Créditos completos](CREDITS.md).*
+*Capturas del juego. Datos cartográficos © [colaboradores de OpenStreetMap](https://www.openstreetmap.org/copyright) y Overture Maps. Parcelas, construcciones y piscinas © [Dirección General del Catastro](https://www.catastro.hacienda.gob.es/webinspire/), CC BY 4.0. Obra derivada de PNOA, MDT05 y MDT25 (26–27/12/2026) y BTN 2024, CC BY 4.0 [ign.es](https://www.ign.es/) y [scne.es](https://www.scne.es/). [Créditos completos](CREDITS.md).*
 
 ## De la calle 8 a la playa a pie
 
@@ -81,7 +85,9 @@ En **Ajustes → Gráficos**, empieza con **Auto**. Si el juego va a tirones, pr
 
 Busca **Paseo Marítimo** en el mapa y sube por la avenida del Mediterráneo hasta el bulevar. Puedes cruzar a pie la pasarela ondulada y seguir hacia la plaza de la Iglesia. Si prefieres seguir la costa hacia Guadalmina, busca las postales de la basílica de Vega del Mar y de las termas romanas de Las Bóvedas.
 
-El mapa abarca desde la orilla del río Guadalmina que pertenece a Estepona hasta el centro de San Pedro y Cortijo Blanco. Para recrearlo se usaron 1338 tramos de vía, 6514 contornos de edificios, datos de elevación y fotografías aéreas de distintas fechas.
+El mapa abarca desde la orilla del río Guadalmina que pertenece a Estepona hasta el centro de San Pedro y Cortijo Blanco. Para recrearlo se usaron 1339 tramos de vía, 6527 contornos de edificios, datos de elevación y fotografías aéreas de distintas fechas.
+
+Entre la calle 16 y la playa, los datos del Catastro sirven de base para las parcelas, las plantas de los edificios y las piscinas. Los límites parcelarios y las ortofotos del IGN guiaron el trazado de los muros de 223 parcelas y los 135 rebajes de acera que dan servicio a 136 entradas. Las posiciones de algunos portones son aproximadas.
 
 La documentación se revisó hasta el **26 de diciembre de 2026**. Las fachadas, la vegetación y el mobiliario urbano son interpretaciones. Los accesos, el tráfico, las carreras y la vuelta de golf se han adaptado al juego. Si vas a visitar la zona, consulta los accesos y horarios vigentes.
 
@@ -111,6 +117,7 @@ Para crear una copia en un solo archivo, ejecuta `npm run build:offline`. Se gua
 | `npm run test:deliveries` | Las tres rutas de reparto y sus paradas |
 | `npm run test:scenery` | Primera ruta hasta la playa, tramo a pie, lanzamiento de piedras, rivales, colisiones y las 12 postales |
 | `npm run test:walks` | Ida y vuelta a pie a cada destino de Guadalmina Baja desde cuatro puntos, con obstáculos y sin tráfico en movimiento |
+| `node --experimental-strip-types scripts/qa/baja-clearance.mjs --walk` | Comprobar carriles, aceras y cruces, con cuatro recorridos de ida y vuelta desde la calle 16 a la playa |
 | `npm run test:interface` | Cambio de idioma, navegación y botones en distintos tamaños de pantalla sin WebGL |
 | `npm run test:play` | Interfaz, conducción, mando emulado, exportación de fotos y modos de juego |
 | `npm run test:play -- touch` | Controles táctiles en horizontal y vertical |

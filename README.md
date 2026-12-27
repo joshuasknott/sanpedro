@@ -6,6 +6,8 @@
 
 Start on Calle 8 in a 1992 Riviera. Take the bends through Guadalmina Baja, park by the South Course and follow the path to the Mediterranean. Or head into San Pedro after dark and walk beneath the lights on Marqués del Duero.
 
+[**Start on foot on Calle 16**](https://joshuasknott.github.io/sanpedro/?start=calle16). Walk up to the sliding gate, cross the courtyard and follow the path round to the pool. The Riviera is parked nearby for the drive to the beach. The garden visit is fictional.
+
 A single-player WebGL 2 game for keyboard, gamepad and touch. No account or installation required. Records, discoveries, car colours and settings stay in the current browser. On first launch, the game defaults to Spanish for Spanish-language browsers and English otherwise. Use **ES** or **EN** on the title screen, or change language in Settings at any time.
 
 [**Download the offline game**](https://github.com/joshuasknott/sanpedro/releases/latest/download/san-pedro.html) for desktop. Open the downloaded HTML file in a WebGL 2 browser. The game, music, postcards and credits are built in. The website and downloaded copies have separate saves. Some browsers limit saving for local files.
@@ -24,8 +26,10 @@ A single-player WebGL 2 game for keyboard, gamepad and touch. No account or inst
 | ![Racing down Calle 4](docs/images/calle-4.webp) | ![Teeing off at the seaside 11th](docs/images/hoyo-11.webp) |
 | **The beach on foot** | **Marqués del Duero after dark** |
 | ![Walking down to the Mediterranean](docs/images/guadalmina.webp) | ![Illuminated arches over the pedestrian street](docs/images/duero.webp) |
+| **Behind the wheel on Calle 16** | **Walking around the villa garden** |
+| ![Cockpit view of the villa entrance](docs/images/calle-16.jpg) | ![Palm island and curved pool in the garden](docs/images/azahar.jpg) |
 
-*Captured in the game. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and Overture Maps. Obra derivada de PNOA, MDT05 y MDT25 (26-12-2026) y BTN 2024, CC BY 4.0 [ign.es](https://www.ign.es/) and [scne.es](https://www.scne.es/). [Full credits](CREDITS.md).*
+*Captured in the game. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and Overture Maps. Parcels, buildings and pools © [Dirección General del Catastro](https://www.catastro.hacienda.gob.es/webinspire/), CC BY 4.0. Obra derivada de PNOA, MDT05 y MDT25 (26–27/12/2026) y BTN 2024, CC BY 4.0 [ign.es](https://www.ign.es/) and [scne.es](https://www.scne.es/). [Full credits](CREDITS.md).*
 
 Use **Settings → Weather** or **J** to try rain. Switch to the cockpit to hear it on the roof and watch the wipers. Grip and scoring stay the same in both conditions.
 
@@ -67,7 +71,9 @@ Start with **Auto** graphics. Use **Eco** on slower devices or **High** and **Ul
 
 ## The place
 
-The world extends from the Estepona side of the Río Guadalmina through Guadalmina Baja to central San Pedro and Cortijo Blanco. The map compiler combines 1,338 road sections, 6,514 building outlines, elevation surveys and aerial imagery. These are source counts. Some buildings have bespoke replacements and some road sections are service lanes.
+The world extends from the Estepona side of the Río Guadalmina through Guadalmina Baja to central San Pedro and Cortijo Blanco. The map compiler combines 1,339 road sections, 6,527 building outlines, elevation surveys and aerial imagery. These are source counts. Some buildings have bespoke replacements and some road sections are service lanes.
+
+Between Calle 16 and the beach, Spanish cadastral surveys guide the shape of individual buildings, their upper storeys and pools. Parcel edges and IGN aerial photographs informed the walls around 223 plots and 135 lowered kerbs serving 136 entrances. Some gate positions are estimates.
 
 The setting reflects research through **26 December 2026**. Aerial surveys were flown on different dates. Individual façades, vegetation, works in progress and street furniture are artistic interpretations. Access, races, traffic and the four-hole loop are designed for play. Use current local information for real visits.
 
@@ -95,6 +101,7 @@ To build the single-file download, run `npm run build:offline`. It writes `relea
 | `npm run test:deliveries` | Three courier routes and stop conditions |
 | `npm run test:scenery` | Complete first drive, beach walk and stone throw, rivals, scenery collisions and all 12 postcard routes |
 | `npm run test:walks` | Walk to every Guadalmina Baja search result and return to the car from four starting points, with scenery and no moving traffic |
+| `node --experimental-strip-types scripts/qa/baja-clearance.mjs --walk` | Check lanes, pavements and crossings, including four return walks from Calle 16 to the beach |
 | `npm run test:interface` | English and Spanish, control focus and responsive menus without WebGL |
 | `npm run test:play` | Production UI, driving, emulated gamepad, photo export and game modes |
 | `npm run test:play -- touch` | Touch controls in landscape and portrait |
