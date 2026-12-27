@@ -314,6 +314,9 @@ export function plan(h: Lot, streets: Streets): Villa {
   const record = !pueblo ? survey[key] : undefined
   const finish = record ? finishes[key] : undefined
   const fork = record ? forkPalette[key] : undefined
+  // These wings face the inner patios on Calles 4A and 8. Their long
+  // sheltered sides score well as gardens, but a porch would fill the void.
+  const innerWing = record && (key === '126030,82080' || key === '113430,141395')
   const roofTone = record?.[0]
   const annex = !pueblo && area < 82 && (!record || h.floors === 1)
   const beachBlock = x > -1400 && x < -1110 && z > 1640 && area > 540
@@ -367,7 +370,7 @@ export function plan(h: Lot, streets: Streets): Villa {
       // villa porches. Reserve 3D joinery for the visible street fronts.
       const [ax, , az] = at(s, s.w / 2, 0, 1)
       if ((road && road.edge < 19 && facing > 0.04) || puebloClearance(ax, az)) pueblo.set(s, [])
-    } else if (!annex && !finish && !fork && s.w >= 5.55)
+    } else if (!annex && !finish && !fork && !innerWing && s.w >= 5.55)
       gardens.push({ side: s, score: Math.min(18, s.w) + 5 * s.ux - 4 * facing })
   }
   if (entrances && !openApproach(streets, entry, isGarage(entry))) {

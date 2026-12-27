@@ -149,16 +149,15 @@ def steps(p, floors, parts):
     return level
 
 
-def profile(p, floors, parts, palette):
+def profile(blocks, palette):
     # Coordinates of upper storeys and exposed terrace rims are relative
     # decimetres from the first corner of the simplified ground footprint.
-    x, z = ring(p)[0]
+    x, z = ring(blocks[0][0])[0]
 
     def offsets(coords):
         return [d for u, v in coords for d in (round((u-x)*10), round((v-z)*10))]
 
     rows = []
-    blocks = steps(p, floors, parts)
     for q, start, count in blocks:
         children = [r for r, lo, _ in blocks if lo == start + count and r.intersects(q)]
         exposed = None
@@ -173,6 +172,54 @@ def profile(p, floors, parts, palette):
         rows.append([start, count, upstairs, exposed])
     key = f"{round(-x*100)},{round(z*100)}"
     return key, [palette, rows if len(rows) > 1 else []]
+
+
+# The game accepts one exterior ring per mesh. These inferred seams cross
+# the patios and avoid the surveyed upper levels. Both wings share a lot.
+# Key by the old map corner to keep its slot and every unrelated model stable.
+COURTYARDS = {
+    (-877.01, 1421.89): [(-825.8, 1434), (-826.6, 1455.5), (-838.5, 1468.5), (-840, 1487)],  # Calle 5
+    (-1268.58, 819.75): [(-1262, 833), (-1230, 800)],  # Calle 4A
+    (-1151.69, 1410.61): [(-1170, 1419.5), (-1120, 1422.5)],  # Calle 8
+    (-883.51, 1205.07): [(-899, 1153), (-875, 1187.4)],  # Calle 7
+}
+
+
+def courtyard_wings(building, units, clear, seam):
+    # Leave a rounding margin around the openings on the 5 cm ground grid.
+    voids = geo.union_all([Polygon(h) for h in building.interiors])
+    plan = Polygon(building.exterior).difference(voids.buffer(.05, join_style="mitre"))
+    upper = geo.union_all([p for n, p in units if n == 2]).intersection(building)
+    cut = LineString(seam)
+    pieces = sorted(polygons(split(plan, cut)), key=lambda p: -p.area)
+    if (len(pieces) != 2 or upper.is_empty or cut.intersects(upper)
+            or count_storeys(building, units) != 2):
+        raise ValueError("Review the courtyard cuts and floor plates against the survey")
+
+    wings = []
+    for piece in pieces:
+        base = piece.difference(clear)
+        if base.geom_type != "Polygon" or base.interiors:
+            raise ValueError("The road clearance or a courtyard divided a wing")
+        shell = shape(base, .12)
+        if shell is None or shell.intersects(voids) or shell.intersection(clear).area > .01:
+            raise ValueError("A rounded courtyard wing enters a patio or pavement")
+        blocks = [(shell, 0, 1)]
+        # The upper levels use decimetre offsets. Allow for rounding along
+        # patio and outer walls, retaining disconnected upper floors.
+        for part in polygons(upper.intersection(shell.buffer(-.12, join_style="mitre"))):
+            plate = shape(part, .14)
+            if plate is None or part.interiors:
+                raise ValueError("Review the courtyard upper level")
+            blocks.append((plate, 1, 1))
+        wings.append(blocks)
+    a, b = [blocks[0][0] for blocks in wings]
+    tops = geo.union_all([p for blocks in wings for p, start, _ in blocks if start])
+    expected = building.difference(clear)
+    if (a.intersection(b).area > .01 or a.union(b).symmetric_difference(expected).area > .02 * expected.area
+            or tops.symmetric_difference(upper).area > .04 * upper.area):
+        raise ValueError("Recheck coverage of the two courtyard wings")
+    return wings
 
 
 def linked_roofs(b):
@@ -249,6 +296,9 @@ def compile_villas(town, cadastre):
     footprints = [geo.make_valid(Polygon(paths(r[2:]))) for r in original]
     index = geo.STRtree(footprints)
     replacements, extra, claimed = {}, [], set()
+    court_slots = {i: COURTYARDS[tuple(row[2:4])] for i, row in enumerate(original)
+                   if tuple(row[2:4]) in COURTYARDS}
+    courts = {}
     selected = []
     for row in cadastre["buildings"]:
         if row.get("clipped") or row["use"] != "1_residential":
@@ -260,6 +310,15 @@ def compile_villas(town, cadastre):
         units = parts[row["lot"]]
         if not units:
             continue
+        if building.interiors:
+            matches = [i for i in court_slots
+                       if building.intersection(footprints[i]).area > .55 * footprints[i].area]
+            if matches:
+                if len(matches) != 1 or matches[0] in courts:
+                    raise ValueError("Ambiguous courtyard match")
+                i = matches[0]
+                courts[i] = (building, courtyard_wings(building, units, clear, court_slots[i]))
+                continue
         for b in linked_roofs(building):
             for piece in polygons(b.difference(clear) if clear.intersects(b) else b):
                 if piece.area < max(22, b.area * 0.34):
@@ -288,28 +347,33 @@ def compile_villas(town, cadastre):
         raise ValueError("Recheck the reviewed buildings against the new baseline")
     allowed = select_shells(selected, footprints, reviewed)
     counts["preserved"] = len(selected) - len(allowed)
+
+    def model(blocks, palette):
+        shell = blocks[0][0]
+        key, value = profile(blocks, palette)
+        if key in styles:
+            raise ValueError(f"Duplicate shell anchor {key}")
+        styles[key] = value
+        counts["stepped"] += bool(value[1])
+        counts["roof colour"] += bool(value[0])
+        height = max(lo + count for _, lo, count in blocks)
+        return [height, 1 if height >= 3 else 0, *[round(t, 2) for uv in ring(shell) for t in uv]]
+
     for shell, units, floors, matches in sorted(allowed, key=lambda e: -e[0].area):
         x, z = shell.centroid.coords[0]
         if not matches and not (-1770 < x < -423 and z > 746):
             continue
-        key, value = profile(shell, floors, units, roof_palette(shell))
-        if key in styles:
-            raise ValueError(f"Duplicate shell anchor {key}")
-        styles[key] = value
-        height = max((lo + count for lo, count, *_ in value[1]), default=floors)
-        shape_row = [height, 1 if height >= 3 else 0, *[round(t, 2) for uv in ring(shell) for t in uv]]
+        shape_row = model(steps(shell, floors, units), roof_palette(shell))
         slots = [i for _, i in matches if i not in claimed]
         if slots:
             i = slots[0]
             replacements[i] = shape_row
-            counts["changed storeys"] += original[i][0] != height
+            counts["changed storeys"] += original[i][0] != shape_row[0]
             counts["replaced"] += 1
         else:
             extra.append(shape_row)
             counts["added"] += 1
         claimed.update(slots)
-        counts["stepped"] += bool(value[1])
-        counts["roof colour"] += bool(value[0])
     # The fenced padel court immediately south of the Calle 5 courtyards
     # was classified as a bungalow. Its mesh and fence now live in patio/.
     court = [i for i, row in enumerate(original) if row[2:6] == [-1350.06, 939.51, -1334.09, 952.67]]
@@ -339,6 +403,18 @@ def compile_villas(town, cadastre):
     counts["cleared"] += 1
     counts["stepped"] -= bool(levels)
     counts["roof colour"] -= bool(palette)
+
+    # Append the smaller wings only after reusing the vacated map slots.
+    if (len(courts) != len(COURTYARDS) or courts.keys() != court_slots.keys()
+            or claimed.intersection(courts)):
+        raise ValueError("Review the courtyard matches against the new baseline")
+    for i, (building, (main, side)) in courts.items():
+        palette = roof_palette(building)
+        buildings[i] = model(main, palette)
+        buildings.append(model(side, palette))
+        counts["changed storeys"] += original[i][0] != buildings[i][0]
+        counts["replaced"] += 1
+        counts["added"] += 1
     output = Path("src/villas/levels.json")
     output.write_text(compact(styles) + "\n", encoding="utf8")
     print("Villas", len(styles), counts, "total", len(town["buildings"]))
