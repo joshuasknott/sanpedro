@@ -32,6 +32,8 @@ import { createFabrica } from '../fabrica/index.ts'
 import { createPueblo } from '../pueblo/index.ts'
 import { createParque } from '../parque/index.ts'
 import { createParking } from '../parque/parking.ts'
+import { createParking as createPlayaParking } from '../playa/parking.ts'
+import { createGrounds } from '../playa/grounds.ts'
 import { createPatio } from '../patio/index.ts'
 import { createAzahar } from '../azahar/index.ts'
 import { createPasaje } from '../pasaje/index.ts'
@@ -48,6 +50,7 @@ import { createBeachfront } from '../beachfront/index.ts'
 import { createLitoral } from '../litoral/index.ts'
 import { addWater } from '../game/water.ts'
 import { createMouth } from '../mouth/index.ts'
+import { createClearing } from '../mouth/clearing.ts'
 
 export interface District {
   root: THREE.Group
@@ -149,7 +152,8 @@ export class WorldView {
     const trees = createTrees(assets)
     const beachfront = createBeachfront(assets)
     const litoral = createLitoral(assets)
-    const plants = [...trees.plants, ...beachfront.plants, ...litoral.plants]
+    const grounds = createGrounds(assets)
+    const plants = [...trees.plants, ...beachfront.plants, ...litoral.plants, ...grounds.plants]
     this.paint = new PaintReflections(this.rig, game.streets, plants)
     this.ground = new Ground(assets, this.sky.air, plants, renderer.capabilities.maxTextureSize)
     this.buildings = new Buildings(assets)
@@ -187,6 +191,8 @@ export class WorldView {
       createPueblo,
       createParque,
       createParking,
+      createPlayaParking,
+      () => grounds,
       createPatio,
       () => createAzahar(assets, game.garden, this.buildings.wallLight),
       createPasaje,
@@ -195,6 +201,7 @@ export class WorldView {
       () => beachfront,
       () => litoral,
       createMouth,
+      createClearing,
     ]) {
       const system = module(assets)
       if (module === createPeople || module === createPueblo || module === createUrban || module === createBajada)

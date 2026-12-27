@@ -81,6 +81,16 @@ export function kerb(kind: number) {
   return kind === 1 || kind === 11 ? 0 : kerbHeight
 }
 
+// The gravel apron covers the rounded end of the Calle 9A spur. Its
+// 1.6 m run meets the earliest point of the lip across the 4.75 m entry.
+// Keep the road classification and all kerb cuts outside the cap intact.
+export const spurStart = 2049.2,
+  spurEnd = 2050.8
+export function spurRise(x: number, z: number) {
+  if (z <= spurStart || z >= 2052 || x <= -1530 || x >= -1522) return 0
+  return kerbHeight * Math.min(1, (z - spurStart) / (spurEnd - spurStart))
+}
+
 /** The survey is an 8 m grid. To keep contact with the road within a centimetre
  * we sample the *rendered triangle* under each wheel, instead of treating the
  * survey grid as if it were the final mesh. Build a local index on demand. */
@@ -123,9 +133,8 @@ export class SurfaceIndex {
         z0 = j * TILE + p[a + 1] / 20
       const kind = p[a + 2]
       if (hit) hit.kind = kind
-      // The render pass splits these facets at the same planes. Keep
-      // asphalt, cycle lanes and unpaved ground on the original fast path.
-      const lift = kind === 2 || kind === 5 ? kerbHeight - kerbDrop(x, z) : kerb(kind)
+      // The gravel and dropped kerb meshes split these facets at the same planes.
+      const lift = kind === 1 ? spurRise(x, z) : kind === 2 || kind === 5 ? kerbHeight - kerbDrop(x, z) : kerb(kind)
       return (
         lift +
         this.height(x0, z0) * (1 - u - v) +

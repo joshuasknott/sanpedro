@@ -1,7 +1,9 @@
 import { clamp, edges, Grid, inside, random } from '../math.ts'
 import { isLandmarkArea } from '../landmarks/sites.ts'
 import { courtCars } from '../pasaje/parkingSite.ts'
+import { playaCars, playaLot } from '../playa/parkingSite.ts'
 import { residents } from '../patio/parking.ts'
+import { clearingCars } from '../mouth/parking.ts'
 import { parkingBays } from '../parque/parkingSite.ts'
 import type { Streets } from '../world/town.ts'
 import { bounds, vehicle } from './vehicles.ts'
@@ -68,6 +70,7 @@ export function parking(streets: Streets) {
   // Follow the principal edge of each surveyed car park. Narrow strips are
   // parallel bays, large lots have opposing rows and a clear manoeuvring aisle.
   streets.data.parking.forEach((p, lot) => {
+    if (playaLot(p)) return
     let longest = 0,
       u = 0,
       v = 0
@@ -137,7 +140,7 @@ export function parking(streets: Streets) {
     cars.add(x, z, car, parkedRange)
     bounds(solids, solids.length, car)
   }
-  for (const car of [...residents, ...courtCars]) {
+  for (const car of [...residents, ...courtCars, ...playaCars, ...clearingCars]) {
     cars.add(car.pose.x, car.pose.z, car, parkedRange)
     bounds(solids, solids.length, car)
   }
