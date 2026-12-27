@@ -27,6 +27,38 @@ const sites = streets.data.buildings.flatMap(([floors, style, ...p]) => {
   return [{ key, lot, villa: plan(lot, streets) }]
 })
 
+test('the Calle 14 outbuilding cannot displace the main roof or obstruct the lap pool', () => {
+  const homes = sites.filter(({ lot }) => inside(-1209.4, 1337.5, lot.p))
+  assert.equal(homes.length, 1)
+  assert.equal(homes[0].lot.floors, 2)
+  assert.ok(Math.abs(homes[0].lot.area - 742) < 2)
+  assert.ok(sites.some(({ lot }) => inside(-1189.8, 1365.8, lot.p) && lot.area < 30))
+  const pool = streets.data.pools.find((p) => inside(-1198.7, 1359.8, p))
+  assert.ok(pool && Math.abs(Math.abs(clockwiseArea(pool)) - 150) < 2)
+  assert.ok(!sites.some(({ lot }) => inside(-1198.7, 1359.8, lot.p)))
+})
+
+test('the five Calle 3 homes keep separate roofs and both Calle 7D courtyards remain open', () => {
+  const homes = sites.filter(({ lot }) =>
+    [
+      [-494.2, 1212.6],
+      [-489.3, 1220.2],
+      [-483.1, 1226.3],
+      [-478.3, 1233.8],
+      [-472.1, 1239.9],
+    ].some(([x, z]) => inside(x, z, lot.p)),
+  )
+  assert.equal(homes.length, 5)
+  assert.ok(homes.every(({ lot }) => lot.floors === 2))
+  for (const [x, z] of [
+    [-943.9, 921.5],
+    [-931.4, 908.2],
+  ]) {
+    assert.ok(!streets.data.buildings.some((b) => inside(x, z, b.slice(2))))
+    for (const side of [-4.5, 4.5]) assert.ok(sites.some(({ lot }) => inside(x + side, z, lot.p)))
+  }
+})
+
 test('each surveyed footprint selects one villa with clockwise walls and continuous storeys', () => {
   const keys = new Set(sites.map(({ key }) => key))
   assert.equal(keys.size, sites.length)

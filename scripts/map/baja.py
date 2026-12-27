@@ -16,12 +16,15 @@ from PIL import Image, ImageDraw
 import shapely as geo
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
+from shapely.ops import split
 
 from geometry import ROOT, paths, polygons
 
 SURVEY = Path(".cache/cadastre/guadalmina.json")
 ORTHO = Path(".cache/corridor")
 BASE = Path(".cache/cadre-baseline")
+# The old Calle 14 roof spans the entire garden, including the lap pool.
+CALLE_14 = (-1182.2, 1345.78)
 DISTRICT = Polygon([
     (-1735, 1020), (-1450, 849), (-1300, 762), (-1180, 689), (-923, 678),
     (-623, 1050), (-403, 1202), (-401, 1300), (-1000, 1740), (-1510, 2150),
@@ -172,6 +175,52 @@ def profile(p, floors, parts, palette):
     return key, [palette, rows if len(rows) > 1 else []]
 
 
+def linked_roofs(b):
+    """Separate linked homes and preserve patios in single-ring meshes."""
+    if b.contains(Point(-483, 1226)) and 440 < b.area < 475:
+        # Calle 3. Five adjoining homes read as one connected cadastral
+        # building. The roof breaks follow the long edge of the garden.
+        # Join matching re-entrant corners instead of bisecting the bays.
+        # An equal-width cut can leave a long, thin triangle at a return.
+        corners = list(b.exterior.coords)[:-1]
+        homes = [b]
+        for garden, street in [
+            ((-495.35, 1219.70), (-487.96, 1214.00)),
+            ((-489.77, 1226.48), (-482.70, 1220.25)),
+            ((-484.65, 1232.75), (-477.11, 1227.23)),
+            ((-478.99, 1239.80), (-471.88, 1233.60)),
+        ]:
+            wall = LineString([min(corners, key=lambda c: math.dist(c, target))
+                               for target in (garden, street)])
+            homes = [p for home in homes for p in polygons(split(home, wall))]
+        if len(homes) != 5 or min(p.area for p in homes) < 75:
+            raise ValueError("Review the Calle 3 terrace against the new survey")
+        yield from homes
+    elif b.contains(Point(-934, 915)) and len(b.interiors) == 2:
+        # Calle 7D. Cut through both open courtyards, leaving each wing
+        # with a simple perimeter instead of filling the two voids.
+        a, c = [np.array(Polygon(h).centroid.coords[0]) for h in b.interiors]
+        yield from polygons(split(b, LineString([a+2*(a-c), c+2*(c-a)])))
+    elif sum(Polygon(h).area for h in b.interiors) <= 54:
+        yield b
+
+
+def select_shells(selected, footprints, reviewed):
+    # A small overlap must not consume a complete town block. Recalculate
+    # coverage if rejecting a shared candidate also removes the main roof
+    # from another block. Use the same matches for coverage and assignment.
+    while True:
+        covered = Counter()
+        for _, _, _, matches in selected:
+            for area, i in matches:
+                covered[i] += area
+        blocked = {i for i, area in covered.items()
+                   if i not in reviewed and area < 0.55 * footprints[i].area}
+        if not blocked:
+            return selected
+        selected = [row for row in selected if not any(i in blocked for _, i in row[3])]
+
+
 def compile_villas(town, cadastre):
     # The driveable road is retained along the mapped centreline. Leave the
     # entire pavement, the pedestrian network and small corner radii clear.
@@ -204,48 +253,42 @@ def compile_villas(town, cadastre):
     for row in cadastre["buildings"]:
         if row.get("clipped") or row["use"] != "1_residential":
             continue
-        b = polygon(row)
-        if not DISTRICT.contains(b.centroid) or b.area < 22 or b.area > 2700 or RESERVED.intersects(b):
+        building = polygon(row)
+        if (not DISTRICT.contains(building.centroid) or building.area < 22
+                or building.area > 2700 or RESERVED.intersects(building)):
             continue
         units = parts[row["lot"]]
         if not units:
             continue
-        # A pre-existing large apartment courtyard or complex may span
-        # several connected cadastral parts. Keep it as a single model.
-        if sum(Polygon(h).area for h in b.interiors) > 54:
-            continue
-        for piece in polygons(b.difference(clear) if clear.intersects(b) else b):
-            if piece.area < max(22, b.area * 0.34):
-                continue
-            shell = shape(piece, 0.32)
-            if shell is None or clear.intersection(shell).area > 1.5:
-                continue
-            floors = count_storeys(shell, units)
-            if floors > 5 or (shell.area < 65 and floors > 2):
-                continue
-            candidates = []
-            for i in index.query(shell, predicate="intersects"):
-                area = footprints[i].intersection(shell).area
-                if area > 6:
-                    candidates.append((area, int(i)))
-            selected.append((shell, units, floors, sorted(candidates, reverse=True)))
-    # Avoid replacing a large Overture block with a single small wing.
-    covered = Counter()
-    for _, _, _, matches in selected:
-        for area, i in matches:
-            covered[i] += area
+        for b in linked_roofs(building):
+            for piece in polygons(b.difference(clear) if clear.intersects(b) else b):
+                if piece.area < max(22, b.area * 0.34):
+                    continue
+                shell = shape(piece, 0.32)
+                if shell is not None and clear.intersection(shell).area > 1.5:
+                    # Keep tight bends (e.g. Calle 9B) clear of projections.
+                    shell = shape(piece, 0.10)
+                if shell is None or clear.intersection(shell).area > 1.5:
+                    continue
+                floors = count_storeys(shell, units)
+                if floors > 5 or (shell.area < 65 and floors > 2):
+                    continue
+                candidates = []
+                for i in index.query(shell, predicate="intersects"):
+                    area = footprints[i].intersection(shell).area
+                    if area > 6:
+                        candidates.append((area, int(i)))
+                selected.append((shell, units, floors, sorted(candidates, reverse=True)))
     styles, counts = {}, Counter()
-    # PNOA resolves the garden on the corner of Calle 16 and the two
-    # detached outbuildings. The old polygon enclosed all three roofs
-    # and much of the intervening lawn.
-    corner = Point(-1462.65, 947.8)
-    reviewed = {i for i in index.query(corner, predicate="within")
-                if original[i][2:4] == [-1477.57, 949.45]}
-    for shell, units, floors, matches in sorted(selected, key=lambda e: -e[0].area):
-        if any(covered[i] < 0.55 * footprints[i].area and area > 8 and i not in reviewed
-               for area, i in matches):
-            counts["preserved"] += 1
-            continue
+    # PNOA shows garden between roofs on Calle 16, a pool and lawn within
+    # the old Calle 14 polygon, and an offset in the Calle 3 terrace.
+    anchors = {(-1477.57, 949.45), CALLE_14, (-492.22, 1217.7)}
+    reviewed = {i for i, row in enumerate(original) if tuple(row[2:4]) in anchors}
+    if len(reviewed) != len(anchors):
+        raise ValueError("Recheck the reviewed buildings against the new baseline")
+    allowed = select_shells(selected, footprints, reviewed)
+    counts["preserved"] = len(selected) - len(allowed)
+    for shell, units, floors, matches in sorted(allowed, key=lambda e: -e[0].area):
         x, z = shell.centroid.coords[0]
         if not matches and not (-1770 < x < -423 and z > 746):
             continue

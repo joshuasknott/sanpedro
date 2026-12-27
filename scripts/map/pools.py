@@ -22,7 +22,7 @@ from shapely import STRtree, union_all
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
 
-from baja import RESERVED, polygon, read
+from baja import CALLE_14, RESERVED, polygon, read
 from geometry import paths, polygons
 
 BASE = Path(".cache/cadre-baseline/town.json")
@@ -107,7 +107,10 @@ def obstacles(town, original, survey, game):
     # where the compiler has replaced, split or removed an Overture footprint.
     for b in survey["buildings"]:
         yield polygon(b).buffer(.22)
-    for b in {tuple(b[2:]) for t in (original, town) for b in t["buildings"]}:
+    # The survey and aerial agree on the Calle 14 lap pool, entirely
+    # beneath a superseded map block. Keep the final shells authoritative.
+    previous = {tuple(b[2:]) for b in original["buildings"] if tuple(b[2:4]) != CALLE_14}
+    for b in previous.union(tuple(b[2:]) for b in town["buildings"]):
         if min(b[::2]) < -350 and max(b[1::2]) > 680:
             yield Polygon(paths(b)).buffer(.26)
     for p in game["porches"]:
