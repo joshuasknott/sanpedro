@@ -5,12 +5,25 @@ import type { V } from '../world/batch.ts'
 
 // Horizontal wrapping makes long runs of masonry independent of the number of
 // panels. The first strip carries flat paint, a ceramic frieze and lantern glass.
-export const finish = { lime: 1, stone: 2, timber: 3, louvre: 4, iron: 5, pavers: 6, privet: 7 }
+export const finish = {
+  lime: 1,
+  stone: 2,
+  timber: 3,
+  louvre: 4,
+  iron: 5,
+  pavers: 6,
+  privet: 7,
+  screen: 8,
+  ledge: 9,
+}
 const size = 256,
-  height = 128
+  height = 128,
+  strips = 10,
+  rowsTotal = height * strips,
+  maskRows = strips * 8
 
 function atlas() {
-  const data = new Uint8ClampedArray(size * height * 8 * 4)
+  const data = new Uint8ClampedArray(size * rowsTotal * 4)
   const rnd = random(52833)
   const noise = Uint8Array.from({ length: 4096 }, () => rnd() * 256)
   const grain = (x: number, y: number) => noise[(y & 63) * 64 + (x & 63)] / 255
@@ -42,6 +55,13 @@ function atlas() {
       else if (u + v < 10 || u + v > 22) pixel(0, x, y, 44, 94, 126)
       else pixel(0, x, y, 241 + dust, 230 + dust, 202 + dust)
 
+      // Curved clay covers over darker pan tiles, in the gap above the azulejos.
+      if (y >= 88 && y < 111) {
+        const barrel = Math.cos(((x + 0.5) * Math.PI) / 8)
+        const sun = 196 + barrel * 44 + grain(x >> 4, 27) * 14 + dust * 0.6
+        pixel(0, x, y, sun, sun - 9, sun - 16)
+      }
+
       const cloud = washField(x, y, 32),
         fleck = washField(x, y, 8)
       const joint = (x + 16) >> 5,
@@ -50,8 +70,9 @@ function atlas() {
       const drip = Math.max(0, 1 - dx / (1.6 + 3 * trail)) * Math.max(0, 1 - (122 - y) / (9 + 29 * trail))
       const lip = Math.max(0, (y - 115) / 7)
       const splash = Math.max(0, 1 - (y - 19) / (14 + 15 * cloud + 7 * fleck))
-      const stain = (15 + 16 * fleck) * splash ** 2 + (8 + 23 * trail) * drip ** 2
-      const wash = 235 + dust * 0.59 + cloud * 15 + fleck * 7 - lip * 34 - stain
+      const damp = Math.max(0, 1 - Math.abs(y - 17) / (7 + 16 * fleck + 18 * cloud))
+      const stain = (15 + 16 * fleck) * splash ** 2 + (8 + 23 * trail) * drip ** 2 + damp * (11 + 22 * cloud)
+      const wash = 231 + dust * 0.59 + cloud * 18 + fleck * 10 - lip * 42 - stain
       pixel(finish.lime, x, y, wash, wash - stain * 0.09, wash - stain * 0.23 - 2)
 
       // Ashlar with staggered courses, stepped edges, shaded joints and a lit arris.
@@ -85,7 +106,47 @@ function atlas() {
       const base = 209 + 36 * grain(brick >> 5, y >> 4) + dust
       pixel(finish.pavers, x, y, (brick & 31) === 0 || (y & 15) === 0 ? 133 : base)
       pixel(finish.privet, x, y, 83 + 85 * cloud + 34 * fleck + dust)
+
+      // Three courses of pierced concrete blocks. Four lobes meet around
+      // each opening, with a shaded upper reveal and a sunlit lower edge.
+      if (y < 80) {
+        const dx = Math.abs((x % 32) - 15.5) * 0.75,
+          dy = ((y + 20) % 24) - 11.5
+        const edge = Math.hypot(Math.max(dx, Math.abs(dy)) - 4.05, Math.min(dx, Math.abs(dy))) - 4.25
+        const joint = dx > 11.5 || Math.abs(dy) > 11
+        const lime = edge < 1.9 ? 185 - dy * 8 : joint ? 209 : 246 + dust * 0.6
+        pixel(finish.screen, x, y, lime, lime, lime - 3, edge < 0 ? 0 : 255)
+      } else {
+        const blade = (y + 6) % 10
+        const tint = blade === 7 ? 255 : 150 + blade * 12
+        pixel(finish.screen, x, y, tint, tint, tint, blade > 7 ? 0 : 255)
+      }
     }
+  }
+
+  // Split-face limestone. Vary the bed heights and slab lengths independently
+  // and wrap the last block back to the first texel of its course.
+  const cut = random(7651)
+  for (let bottom = 0; bottom < height;) {
+    const rows = 7 + Math.floor(cut() * 9)
+    const shift = Math.floor(cut() * size)
+    for (let start = 0; start < size;) {
+      let width = 13 + Math.floor(cut() * 38)
+      if (size - start - width < 12) width = size - start
+      const tone = 191 + 50 * cut(),
+        warmth = cut() * 17
+      for (let i = 0; i < width; i++) {
+        const x = (start + i + shift) % size
+        for (let j = 0; j < rows && bottom + j < height; j++) {
+          const y = bottom + j
+          const edge = j === 0 || i === 0 ? -54 : j === rows - 1 ? 16 : 0
+          const value = tone + edge + washField(x, y, 4) * 22 + grain(x, y) * 21 - 21
+          pixel(finish.ledge, x, y, value, value - warmth * 0.42, value - warmth)
+        }
+      }
+      start += width
+    }
+    bottom += rows
   }
   // Stipple the clipped crown with short overlapping leaves, lit on one edge.
   for (let i = 0; i < 6500; i++) {
@@ -127,7 +188,7 @@ function atlas() {
     }
   }
 
-  const t = new THREE.DataTexture(new Uint8Array(data.buffer), size, height * 8)
+  const t = new THREE.DataTexture(new Uint8Array(data.buffer), size, rowsTotal)
   t.name = 'Guadalmina · acabados'
   t.wrapS = THREE.RepeatWrapping
   t.colorSpace = THREE.SRGBColorSpace
@@ -142,9 +203,9 @@ function atlas() {
 export function finishes() {
   // One tiny mask lets the dusk toggle light only the frosted glass, without
   // separate per-gate materials, draw calls, point lights or shader patches.
-  const glow = new Uint8Array(64 * 4)
+  const glow = new Uint8Array(maskRows * 4)
   glow.fill(255, 7 * 4, 8 * 4)
-  const mask = new THREE.DataTexture(glow, 1, 64)
+  const mask = new THREE.DataTexture(glow, 1, maskRows)
   mask.needsUpdate = true
   return new THREE.MeshLambertMaterial({
     name: 'Guadalmina · muros y cancelas',
@@ -161,11 +222,11 @@ export function finishes() {
 export class Work extends Batch {
   // Keep Batch.box and Batch.cylinder confined to the untextured strip.
   override quad(a: V, b: V, c: V, d: V, color: number) {
-    super.quad(a, b, c, d, color, 0, 0, 0, 0.02)
+    super.quad(a, b, c, d, color, 0, 0, 0, 20 / rowsTotal)
   }
 
   face(a: V, b: V, c: V, d: V, color: number, strip: number, across: number, offset = 0, low = 1, high = 1) {
-    super.quad(a, b, c, d, color, across, 0.113, offset, strip / 8 + 0.006, low, high)
+    super.quad(a, b, c, d, color, across, 116 / rowsTotal, offset, (strip * height + 6) / rowsTotal, low, high)
   }
 
   // Crop courses in texels instead of squeezing the whole strip into a low sill.
@@ -182,18 +243,18 @@ export class Work extends Batch {
     rows: number,
     low = 1,
   ) {
-    super.quad(a, b, c, d, color, across, rows / 1024, offset, strip / 8 + start / 1024, low)
+    super.quad(a, b, c, d, color, across, rows / rowsTotal, offset, (strip * height + start) / rowsTotal, low)
   }
 
   spray(a: V, b: V, c: V, d: V, color: number, variant: number) {
-    super.quad(a, b, c, d, color, 94 / 256, 38 / 1024, (33 + variant * 96) / 256, 1 / 1024, 0.69, 1.36)
+    super.quad(a, b, c, d, color, 94 / 256, 38 / rowsTotal, (33 + variant * 96) / 256, 1 / rowsTotal, 0.69, 1.36)
   }
 
   tile(a: V, b: V, c: V, d: V, repeats: number) {
-    super.quad(a, b, c, d, 0xffffff, repeats, 32 / 1024, 0, 49 / 1024)
+    super.quad(a, b, c, d, 0xffffff, repeats, 32 / rowsTotal, 0, 49 / rowsTotal)
   }
 
   glass(a: V, b: V, c: V, d: V) {
-    super.quad(a, b, c, d, 0xeee4c9, 0, 0, 0, 7.5 / 64)
+    super.quad(a, b, c, d, 0xeee4c9, 0, 0, 0, 7.5 / maskRows)
   }
 }

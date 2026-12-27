@@ -1,4 +1,4 @@
-import { mix } from '../math.ts'
+import { mix, random } from '../math.ts'
 import { finish, Work } from './finishes.ts'
 import { at } from './layout.ts'
 import type { Gate, Palette } from './layout.ts'
@@ -56,6 +56,87 @@ function drive(m: Work, streets: Streets, g: Gate, style: Palette) {
 
 type Local = (u: number, h: number, d: number) => V
 
+// The origin is the underside of a level lintel. The pedestrian version
+// stays within the projecting jambs, even on a narrow footway.
+export function canopy(m: Work, p: Local, half: number, style: Palette, fine: boolean) {
+  const modern = style.profile === finish.louvre
+  const small = half < 1
+  const reach = small ? 0.319 : modern ? 0.53 : 0.48
+  const edge = modern ? 0.196 : 0.138
+  const ridge = edge + reach * 0.51
+  const [x, y, z] = p(0, 0, 0)
+  const [a, , b] = p(1, 0, 0)
+  const block = (h: number, w: number, height: number, depth: number, tint: number) =>
+    m.box(x, y + h, z, w, height, depth, tint, a - x, b - z, true)
+  if (!fine) {
+    block(edge / 2, half * 2, edge, reach * 2 - 0.06, style.stone ? limestone : style.wall)
+    if (!modern) {
+      for (const side of [-1, 1]) {
+        const d = side * reach,
+          u = side * half
+        m.course(
+          p(-half, edge, d),
+          p(half, edge, d),
+          p(half, ridge, 0),
+          p(-half, ridge, 0),
+          0xcd8053,
+          0,
+          half / 1.76,
+          0,
+          90,
+          18,
+        )
+        m.triangle(
+          m.vertex(p(u, edge, reach), style.plinth),
+          m.vertex(p(u, edge, -reach), style.plinth),
+          m.vertex(p(u, ridge, 0), style.plinth),
+        )
+      }
+    }
+    return
+  }
+  if (modern) {
+    block(edge + 0.015, half * 2 + 0.054, 0.036, reach * 2, style.leaf)
+    // Recessed soffit with a warm linear downlight towards the street.
+    m.quad(
+      p(-half, -0.005, reach - 0.033),
+      p(half, -0.005, reach - 0.033),
+      p(half, -0.005, 0.06),
+      p(-half, -0.005, 0.06),
+      bronze,
+    )
+    m.glass(
+      p(-half * 0.67, -0.009, reach - 0.067),
+      p(half * 0.67, -0.009, reach - 0.067),
+      p(half * 0.67, -0.009, reach - 0.111),
+      p(-half * 0.67, -0.009, reach - 0.111),
+    )
+  } else {
+    block(ridge + 0.013, half * 2 + 0.04, 0.056, 0.116, 0xb96642)
+    m.course(
+      p(-half, edge - 0.062, reach),
+      p(half, edge - 0.062, reach),
+      p(half, edge, reach),
+      p(-half, edge, reach),
+      0xc16c43,
+      0,
+      half / 1.76,
+      0,
+      90,
+      18,
+      0.57,
+    )
+    if (style.tiled)
+      m.tile(
+        p(-half * 0.72, 0.01, reach - 0.024),
+        p(half * 0.72, 0.01, reach - 0.024),
+        p(half * 0.72, 0.105, reach - 0.024),
+        p(-half * 0.72, 0.105, reach - 0.024),
+        half * 1.8,
+      )
+  }
+}
+
 function light(m: Work, g: Gate, x: number, y: number, modern: boolean) {
   const length = modern ? 0.213 : 0.268
   const p = (u: number, h: number, v: number) => at(g, x + u, y + h, v - g.inset)
@@ -101,7 +182,7 @@ function light(m: Work, g: Gate, x: number, y: number, modern: boolean) {
   if (!modern) block(top + 0.16, 0.071, 0.06)
 }
 
-function fittings(m: Work, g: Gate, local: Local, style: Palette) {
+function fittings(m: Work, g: Gate, local: Local, style: Palette, covered: boolean, camera: boolean) {
   const modern = style.profile === finish.louvre
   const hardware = modern ? 0xa6a69e : brass
   const box = (u: number, y: number, d: number, w: number, h: number, depth: number, tint: number) => {
@@ -120,17 +201,35 @@ function fittings(m: Work, g: Gate, local: Local, style: Palette) {
   // Flush bronze letter flap and recessed slot. The opposite post has a small
   // speaker, a call button and a lens, with no real names or identifiers.
   const depth = g.post / 2
-  box(-g.half, 1.08, depth + 0.02, 0.35, 0.146, 0.05, modern ? iron : bronze)
-  plate(-g.half, 1.08, depth + 0.047, 0.303, 0.054, 0x201f1c)
-  box(-g.half, 1.129, depth + 0.055, 0.316, 0.028, 0.06, hardware)
-  box(g.half, 1.32, depth + 0.022, 0.144, 0.308, 0.043, modern ? iron : bronze)
-  plate(g.half, 1.32, depth + 0.045, 0.123, 0.282, 0xa19b8e)
-  plate(g.half, 1.398, depth + 0.048, 0.105, 0.095, 0x283335)
-  plate(g.half, 1.41, depth + 0.049, 0.039, 0.036, 0x617b7e)
-  for (let i = 0; i < 4; i++) plate(g.half, 1.328 - i * 0.014, depth + 0.048, 0.076, 0.006, iron)
-  box(g.half, 1.225, depth + 0.061, 0.055, 0.039, 0.026, hardware)
+  const mail = -g.half + 0.032
+  const drop = covered && !modern
+  box(mail, drop ? 0.962 : 1.08, depth + 0.02, 0.35, drop ? 0.388 : 0.146, 0.05, modern ? iron : bronze)
+  plate(mail, 1.08, depth + 0.049, 0.303, 0.054, 0x201f1c)
+  box(mail, 1.129, depth + 0.055, 0.316, 0.028, 0.06, hardware)
+  if (drop) {
+    plate(mail, 0.909, depth + 0.049, 0.291, 0.225, 0x586256)
+    plate(mail, 0.97, depth + 0.053, 0.024, 0.026, brass)
+  }
+  const bell = g.half - 0.072
+  box(bell, 1.32, depth + 0.019, 0.144, 0.308, 0.049, modern ? iron : bronze)
+  plate(bell, 1.32, depth + 0.048, 0.123, 0.282, 0xa19b8e)
+  plate(bell, 1.398, depth + 0.052, 0.105, 0.095, 0x283335)
+  plate(bell, 1.41, depth + 0.055, 0.039, 0.036, 0x617b7e)
+  for (let i = 0; i < 4; i++) plate(bell, 1.328 - i * 0.014, depth + 0.052, 0.076, 0.006, iron)
+  box(bell, 1.225, depth + 0.061, 0.055, 0.039, 0.029, hardware)
+  if (camera) {
+    const y = covered ? 1.91 : g.height - 0.066
+    // Backplate, short arm, weather hood and dark optical window.
+    box(bell, y, depth + 0.012, 0.09, 0.136, 0.04, iron)
+    box(bell, y, depth + 0.079, 0.044, 0.036, 0.119, iron)
+    box(bell, y + 0.061, depth + 0.18, 0.109, 0.094, 0.184, 0xe2dfd7)
+    plate(bell, y + 0.061, depth + 0.276, 0.092, 0.081, 0x242a2b)
+    plate(bell, y + 0.061, depth + 0.279, 0.042, 0.04, 0x4b6166)
+    box(bell, y + 0.114, depth + 0.198, 0.125, 0.017, 0.228, 0xf2f1e9)
+  }
 
   const jamb = g.half - g.post / 2
+  if (style.profile === finish.iron) box(0, g.height * 0.25 + 0.14, 0.04, jamb * 2, 0.033, 0.036, iron)
   if (modern && g.span > 3.19) {
     // A single sliding leaf with a brushed-metal stile and offset pull.
     box(-jamb + 0.29, g.height / 2 + 0.045, 0.071, 0.215, g.height - 0.094, 0.081, iron)
@@ -142,18 +241,19 @@ function fittings(m: Work, g: Gate, local: Local, style: Palette) {
   }
   for (const sign of [-1, 1]) {
     for (const y of [0.32, g.height - 0.24]) {
-      box((jamb - 0.06) * sign, y, 0.065, 0.187, 0.052, 0.035, iron)
+      box((jamb - 0.06) * sign, y, 0.049, 0.187, 0.052, 0.046, iron)
     }
     const centre = g.height + g.crown + Math.abs(local(-g.half, 0, 0)[1] - local(g.half, 0, 0)[1]) / 2
     box(0.054 * sign, centre * 0.5 + 0.027, 0.048, 0.078, centre - 0.074, 0.057, modern ? style.leaf : iron)
     if (modern) {
-      box(0.166 * sign, 1.065, 0.108, 0.035, 0.686, 0.072, hardware)
+      box(0.166 * sign, 1.065, 0.081, 0.035, 0.686, 0.107, hardware)
     } else {
-      box(0.164 * sign, 1.06, 0.086, 0.096, 0.171, 0.047, bronze)
-      box(0.164 * sign, 1.08, 0.132, 0.068, 0.068, 0.064, hardware)
-      for (const h of [0.23, g.height - 0.23]) {
-        plate((jamb - 0.156) * sign, h, 0.074, 0.262, 0.078, iron)
-        plate((jamb - 0.255) * sign, h, 0.076, 0.025, 0.025, hardware)
+      box(0.144 * sign, 1.06, 0.06, 0.119, 0.171, 0.067, bronze)
+      box(0.164 * sign, 1.08, 0.124, 0.068, 0.068, 0.07, hardware)
+      for (const h of [0.32, g.height - 0.24]) {
+        const strap = style.profile === finish.timber && covered ? jamb * 0.66 : 0.288
+        plate((jamb - strap / 2) * sign, h, 0.051, strap, 0.078, iron)
+        plate((jamb - strap + 0.044) * sign, h, 0.056, 0.025, 0.025, hardware)
       }
     }
     if (style.profile === finish.iron) {
@@ -184,23 +284,38 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
   const local: Local = (u, h, d) => at(g, u, mix(left, right, 0.5 + u / (2 * g.half)) + h, d - g.inset)
   const level = (u: number) => Math.max(left, right) - mix(left, right, 0.5 + u / (2 * g.half))
   const modern = style.profile === finish.louvre
+  const r = random(Math.round(g.x * 14371) ^ Math.round(g.z * 3791))
+  const covered = r() < (modern ? 0.44 : style.profile === finish.timber ? 0.34 : 0.13)
+  const camera = r() < (modern ? 0.61 : 0.26)
+  const vertical = modern && r() < 0.42
+  const seat = covered ? Math.max(2.275, g.height + g.crown + 0.19) : g.height + 0.224
+  if (covered) canopy(m, (u, h, d) => local(u, seat + level(u) + h, d), g.half + g.post / 2 + 0.118, style, fine)
   for (const sign of [-1, 1]) {
     const u = sign * g.half
-    const postTop = g.height + 0.224 + level(u)
+    const postTop = seat + level(u)
     const post = (y: number, w: number, height: number, tint: number) => {
       const q = local(u, y, 0)
       m.box(q[0], q[1], q[2], w, height, w, tint, g.ux, g.uz)
     }
     if (!fine) {
       post(postTop / 2 - 0.1, g.post, postTop + 0.2, style.stone ? limestone : style.wall)
-      post(postTop + 0.04, g.post + 0.112, 0.084, style.cap)
+      if (!covered) post(postTop + 0.04, g.post + 0.112, 0.084, style.cap)
     } else {
       post(0.124, g.post + 0.056, 0.427, style.plinth)
-      post(0.353, g.post + 0.033, 0.043, limestone)
-      post(postTop - 0.079, g.post + 0.038, 0.105, style.plinth)
-      post(postTop - 0.026, g.post + 0.072, 0.05, limestone)
-      if (style.lamps) light(m, g, u, local(u, postTop + 0.082, 0)[1], modern)
-      else if (!modern) post(postTop + 0.113, g.post - 0.006, 0.071, limestone)
+      if (!modern) {
+        post(0.353, g.post + 0.033, 0.043, limestone)
+        post(postTop - 0.079, g.post + 0.038, 0.105, style.plinth)
+        post(postTop - 0.026, g.post + 0.072, 0.05, limestone)
+      }
+      if (covered && !modern && style.lamps) {
+        const d = g.post / 2
+        const center = u - sign * 0.05
+        const q = local(center, 1.811, d + 0.045)
+        m.box(...q, 0.184, 0.287, 0.119, iron, g.ux, g.uz, true)
+        const pane = (x: number, y: number) => local(center + x, y, d + 0.108)
+        m.glass(pane(-0.068, 1.714), pane(0.068, 1.714), pane(0.068, 1.908), pane(-0.068, 1.908))
+      } else if (!covered && style.lamps) light(m, g, u, local(u, postTop + 0.082, 0)[1], modern)
+      else if (!covered && !modern) post(postTop + 0.113, g.post - 0.006, 0.071, limestone)
     }
   }
 
@@ -227,6 +342,17 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
         local(a, x + 0.026, -0.053),
         modern ? style.leaf : iron,
       )
+    } else if (vertical) {
+      // Turn the extruded louvre section through 90 degrees for narrow battens.
+      m.face(
+        local(b, 0.062, 0.029),
+        local(b, y, 0.029),
+        local(a, x, 0.029),
+        local(a, 0.062, 0.029),
+        style.leaf,
+        finish.louvre,
+        1,
+      )
     } else {
       m.face(
         local(a, 0.062, 0.029),
@@ -242,7 +368,7 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
     }
   }
   if (fine) {
-    fittings(m, g, local, style)
+    fittings(m, g, local, style, covered, camera && !(covered && !modern && style.lamps))
     m.quad(
       local(-jamb, 0.085, 0.057),
       local(jamb, 0.085, 0.057),
