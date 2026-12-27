@@ -1,4 +1,5 @@
 import { clamp, ease, random, type Pose } from '../math.ts'
+import { ambience } from './ambient.ts'
 import { events, type Cue } from './events.ts'
 import { foley, Footfalls, type footSound } from './foley.ts'
 import { rainSample } from './rain.ts'
@@ -69,7 +70,7 @@ export function prepareDriveAudio() {
   }
 }
 
-function build(ctx: AudioContext, output: AudioNode, samples?: DriveSamples) {
+function build(ctx: AudioContext, output: AudioNode, samples?: DriveSamples, live = false) {
   const mix = ctx.createGain(),
     close = ctx.createGain(),
     master = ctx.createGain()
@@ -213,11 +214,13 @@ function build(ctx: AudioContext, output: AudioNode, samples?: DriveSamples) {
     }
   }
   let rivalVoice: ReturnType<typeof createOpponent> | undefined
+  const outside = live ? ambience(ctx, mix, noise, layer, wind, loop(noise, 0.93, 1.6), road) : undefined
   const feet = new Footfalls(),
     play = foley()
   let transient: { level: AudioParam; fx: ReturnType<typeof events> } | undefined
   return {
     ctx,
+    outside,
     master,
     mix,
     motor,
@@ -262,8 +265,8 @@ function build(ctx: AudioContext, output: AudioNode, samples?: DriveSamples) {
     scrub: layer(road, mix, 6.6),
     squeal: layer(road, mix, 16),
     breeze: layer(wind, mix, 0.48),
-    swell: layer(sea, mix, 0.71),
-    foam: layer(sea, mix, 0.62),
+    swell: layer(sea, outside?.surf ?? mix, 0.71),
+    foam: layer(sea, outside?.surf ?? mix, 0.62),
   }
 }
 
@@ -308,7 +311,7 @@ export class DriveAudio {
     if (this.disposed || typeof AudioContext === 'undefined') return
     if (!this.graph || this.graph.ctx.state === 'closed') {
       const ctx = new AudioContext({ latencyHint: 'interactive' })
-      this.graph = build(ctx, ctx.destination, prepared)
+      this.graph = build(ctx, ctx.destination, prepared, true)
       prepared = undefined
       this.cueTimes = {}
       this.fade()
@@ -327,6 +330,7 @@ export class DriveAudio {
     g.master.gain.setTargetAtTime(this.muted ? 0 : 0.82, g.ctx.currentTime, this.muted ? 0.009 : 0.027)
     if (silent) {
       g.liveFoley(undefined)
+      g.outside?.update(g.ctx.currentTime)
       g.opponent(g.ctx.currentTime)
       g.rain(g.ctx.currentTime)
       this.gear = undefined
@@ -373,9 +377,11 @@ export class DriveAudio {
     if (!g || this.muted || this.paused) return
     if (g.ctx.state !== 'running') {
       g.liveFoley(undefined)
+      g.outside?.update(g.ctx.currentTime)
       return
     }
     g.liveFoley(input.foot)
+    g.outside?.update(g.ctx.currentTime, input)
     this.scheduleDrive(g, input, g.ctx.currentTime)
   }
 
@@ -451,13 +457,14 @@ export class DriveAudio {
     g.scrub(t, skid * 0.8, rubber, 0.034)
     g.squeal(t, skid ** 2 * 0.89, rubber * 1.36 + 96 * chatter, 0.065)
 
-    const coast = clamp(input.sea) * (walk ? 1 : 0.42)
+    const listener = g.outside && input.foot?.listener
+    const coast = clamp(input.sea) * (walk ? 1 : listener && input.cockpit ? 0.18 : 0.42)
     const gust = 0.8 + 0.13 * Math.sin(0.74 * t) + 0.07 * Math.sin(1.92 * t)
-    const crest = ease(0.45 + 0.45 * Math.sin(1.08 * t) + 0.22 * Math.sin(t * 1.87))
+    const crest = listener?.crest ?? ease(0.45 + 0.45 * Math.sin(1.08 * t) + 0.22 * Math.sin(t * 1.87))
     g.breeze(t, gust * (walk ? 0.095 : 0.024 + 0.32 * fast ** 1.6), 250 + 210 * gust + 280 * fast, 0.19)
     g.swell(t, coast * (0.112 + 0.156 * crest), 124 + 72 * crest, 0.21)
     g.foam(t, coast * (0.046 + 0.17 * crest), 790 + 810 * crest, 0.39)
-    if (walk) {
+    if (walk && !g.outside) {
       this.birds -= clamp(input.dt, 0, 0.2)
       if (this.birds <= 0) {
         g.fx.bird(t, coast > 0.5)

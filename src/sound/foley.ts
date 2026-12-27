@@ -1,12 +1,12 @@
 import type { Session } from '../game/session.ts'
 import { clamp, damp, distance, ease, mix, random } from '../math.ts'
 import type { Streets } from '../world/town.ts'
-import { sampleSea } from '../world/waves.ts'
+import { seaHeight, surroundings } from './ambient.ts'
 import type { events } from './events.ts'
 
 // Golf also sets walking. Only free movement on the drive screen can make
 // a footfall. Keep the fixed-step clock and position, never the live walker.
-export function footSound(g: Readonly<Session>) {
+export function footSound(g: Readonly<Session>): Frame {
   if (!g.active || g.golf) return
   const { x, z, speed } = g.walker
   return {
@@ -18,14 +18,26 @@ export function footSound(g: Readonly<Session>) {
     relocation: g.relocation,
     deck: g.deck,
     streets: g.streets,
+    listener: g.options.muted ? undefined : surroundings(g),
   }
 }
 
-type Frame = ReturnType<typeof footSound>
+type Frame =
+  | {
+      x: number
+      z: number
+      speed: number
+      time: number
+      walking: boolean
+      relocation: number
+      deck: number | undefined
+      streets: Streets
+      listener?: ReturnType<typeof surroundings>
+    }
+  | undefined
 type Surface = 'ground' | 'asphalt' | 'sand' | 'bridge'
 type Contact = { surface: Surface; pace: number; side: number; depth?: number }
 type Hit = Contact | 'enter' | 'exit'
-const seas = new WeakMap<Streets, ReturnType<typeof sampleSea>>()
 const dampRange = 0.1
 
 function contact(frame: NonNullable<Frame>, pace: number, side: number): Contact {
@@ -39,9 +51,7 @@ function contact(frame: NonNullable<Frame>, pace: number, side: number): Contact
   // Low sand along the Guadalmina and Calle 12 frontage only. Keep the
   // signed water depth with the strike so the audio clock can't shift it.
   if (x >= -1510 && x <= -1047 && y !== undefined && y < 0.5 && Math.abs(streets.shore(x) - z) < 8) {
-    let sea = seas.get(streets)
-    if (!sea) seas.set(streets, (sea = sampleSea(streets)))
-    const depth = sea(x, z, frame.time) - y
+    const depth = seaHeight(streets, x, z, frame.time) - y
     if (depth > -dampRange) return { surface: 'sand', pace, side, depth }
   }
   return { surface: 'sand', pace, side }

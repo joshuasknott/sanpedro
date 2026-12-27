@@ -21,8 +21,7 @@ export type Cue =
 
 // Every transient has a short attack and reaches zero before the source
 // stops. The Web Audio clock keeps the detail intact across slow frames.
-export function events(ctx: AudioContext, mix: AudioNode, air: AudioBuffer) {
-  const rand = random(937)
+export function events(ctx: AudioContext, mix: AudioNode, air: AudioBuffer, rand = random(937)) {
   const brass = ctx.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, 0.74, 0.38, 0.2, 0.11, 0.05]))
   const throat = ctx.createPeriodicWave(new Float32Array(4), new Float32Array([0, 1, 0.19, 0.07]))
 
@@ -193,8 +192,7 @@ export function events(ctx: AudioContext, mix: AudioNode, air: AudioBuffer) {
     }
   }
 
-  function bird(t: number, bySea: boolean) {
-    const pan = 1.5 * rand() - 0.75
+  function bird(t: number, bySea: boolean, pan = 1.5 * rand() - 0.75, level = 1) {
     const pitch = (bySea ? 920 : 2220) * (0.89 + rand() * 0.23)
     const count = bySea ? 2 : 3 + Math.floor(3 * rand())
     for (let i = 0; i < count; i++) {
@@ -206,7 +204,7 @@ export function events(ctx: AudioContext, mix: AudioNode, air: AudioBuffer) {
       osc.frequency.exponentialRampToValueAtTime(freq * 1.25, t + len * 0.22)
       osc.frequency.exponentialRampToValueAtTime(freq, t + len * 0.41)
       osc.frequency.exponentialRampToValueAtTime(freq * (bySea ? 0.62 : 1.32), t + len * 0.76)
-      osc.connect(envelope(t, len, (bySea ? 0.012 : 0.006) * (1 - 0.11 * i), len * 0.17, len * 0.13, pan))
+      osc.connect(envelope(t, len, level * (bySea ? 0.012 : 0.006) * (1 - 0.11 * i), len * 0.17, len * 0.13, pan))
       osc.start(t)
       osc.stop(t + len)
       t += len * (1 + 0.66 * rand())
