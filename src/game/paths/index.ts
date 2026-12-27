@@ -57,6 +57,7 @@ export const coastalPaths = [
 
 export interface WalkPoint extends Point {
   raised?: true
+  precise?: true
 }
 
 interface Junction extends Point {

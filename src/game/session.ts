@@ -388,7 +388,7 @@ export class Session {
           this.destination,
           this.target === undefined ? (this.destination.parking ? 4.25 : 3) : spots[this.target].radius,
           this.beachPath,
-          { crossing: this.crossing, overpass: this.overpass, deck: this.deck },
+          { crossing: this.crossing, overpass: this.overpass, deck: this.deck, garden: this.garden },
         )
       : undefined
     // Only the current leg changes as the player walks. The straight-line
@@ -429,7 +429,8 @@ export class Session {
     let i = 1
     while (
       i < path.length - 1 &&
-      distance(w, path[i]) < (path[i].raised || overChopo(path[i].x, path[i].z) ? 0.48 : 1.65)
+      distance(w, path[i]) <
+        (path[i].precise ? 0.26 : path[i].raised || overChopo(path[i].x, path[i].z) ? 0.48 : 1.65)
     )
       i++
     // Retain only the current leg and what remains ahead. This keeps the map

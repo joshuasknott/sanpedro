@@ -1,3 +1,5 @@
+import { gardenPlot, local, world } from '../azahar/site.ts'
+import type { GardenVisit } from '../azahar/visit.ts'
 import type { createOverpass } from '../centro/overpass-walk.ts'
 import { viaRamp } from './paths/bridge.ts'
 import type { createCrossing } from '../landmarks/walk.ts'
@@ -13,7 +15,6 @@ import { overChopo } from './paths/chopo.ts'
 // terrain. Unclassified ground in the villa districts is often a back garden.
 //                 lot, road, kerb, bike, plaza, walk, parking, pitch, green, beach, centre
 const costByKind = [3.5, 1.9, 1.35, 1.3, 1, 1, 1.6, 3.8, 2.8, 1.25, 1.4]
-const stride = 1.25
 export const localRange = 320
 
 export function walkInRange(start: Point, goal: Point) {
@@ -202,6 +203,15 @@ function simplifyDeck(path: Point[]): WalkPoint[] {
   return result.map(({ x, z }) => ({ x, z, raised: true as const }))
 }
 
+// The mapped plot includes a strip of pavement beyond the west wall.
+// Use the actual gate lines to distinguish the drive from that verge.
+function inGarden(p: Point, garden: GardenVisit) {
+  if (!gardenPlot(p.x, p.z)) return false
+  const { x, z } = local(p.x, p.z)
+  const side = (g: GardenVisit['east']) => (x - g.x) * g.dz - (z - g.z) * g.dx
+  return side(garden.west) > 0 && side(garden.east) < 0
+}
+
 /** One local query at dismount or retarget. Includes a snapshot of the
  * walker, which is the entire route if the postcard is already in reach. */
 export function findWalkRoute(
@@ -214,12 +224,62 @@ export function findWalkRoute(
   surface?: {
     crossing: ReturnType<typeof createCrossing>
     overpass?: ReturnType<typeof createOverpass>
+    garden?: GardenVisit
     deck?: number
   },
 ): WalkPoint[] | undefined {
   const start = { x: walker.x, z: walker.z }
   const span = distance(start, goal)
   if (!Number.isFinite(span + radius + car.x + car.z + car.yaw) || radius < 0) return
+  // The leaves open on approach. Plan to either side of the threshold,
+  // keeping the live collision edges intact while the player is still away.
+  // A public trip must never depend on taking a shortcut through the villa.
+  const garden = surface?.garden
+  const fromGarden = garden && inGarden(start, garden)
+  const toGarden = garden && inGarden(goal, garden)
+  if (fromGarden && toGarden) {
+    return groundRoute(collision, start, car, goal, radius, { yard: true })?.map((p) => ({ ...p, precise: true }))
+  }
+  if (surface && garden && fromGarden !== toGarden && span > radius) {
+    const clearCar = carClearance(car)
+    const outside = fromGarden ? goal : start
+    const gates = [...garden.gates].sort((a, b) => distance(a.edge, outside) - distance(b.edge, outside))
+    const street = { ...surface, garden: undefined }
+    for (const gate of gates) {
+      const sign = gate === garden.east ? 1 : -1
+      // Try the middle first, then the sides if a vehicle is parked across it.
+      for (const u of [gate.length / 2, 1, gate.length - 1]) {
+        const at = (d: number) => {
+          const p = gate.point(u, sign * d)
+          return world(p.x, p.z)
+        }
+        const inner = at(-0.65),
+          outer = at(0.65)
+        // A 1.3 m gap straddles the moving leaf. Check the parked car and
+        // solid posts throughout it, even while the leaf itself is shut.
+        if (
+          ![inner, at(0), outer].every(
+            (p) =>
+              clearCar(p.x, p.z, 1.3) && !collision.props.at(p.x, p.z).some((o) => distance(o, p) < o.r + 0.46),
+          )
+        )
+          continue
+        const yard = fromGarden
+          ? groundRoute(collision, start, car, inner, 0, { yard: true })
+          : groundRoute(collision, inner, car, goal, radius, { yard: true })
+        if (!yard) continue
+        const road = fromGarden
+          ? findWalkRoute(collision, { ...outer, yaw: walker.yaw }, car, goal, radius, preferred, street)
+          : findWalkRoute(collision, walker, car, outer, 0, undefined, street)
+        if (!road) continue
+        // Do not advance the arrows before the walker has cleared the gate
+        // posts or rounded the parked car.
+        road[fromGarden ? 0 : road.length - 1].precise = true
+        for (const p of yard) p.precise = true
+        return fromGarden ? [...yard, ...road] : [...road, ...yard]
+      }
+    }
+  }
   const overpass = surface?.overpass
   const crossing = surface?.crossing
   // Resolve each raised endpoint before looking for a route between
@@ -260,15 +320,26 @@ export function findWalkRoute(
         const approach = path.pop()!,
           lip = path.at(-1)!
         const ground = onDeck
-          ? groundRoute(collision, approach, car, goal, radius, preferred, { approach, lip }, false, bridge)
-          : groundRoute(collision, start, car, approach, 0, undefined, { approach, lip }, false, bridge)
+          ? groundRoute(collision, approach, car, goal, radius, { preferred, entrance: { approach, lip }, bridge })
+          : groundRoute(collision, start, car, approach, 0, { entrance: { approach, lip }, bridge })
         if (!ground) continue
         const deck = simplifyDeck([onDeck ? start : { x: goal.x, z: goal.z }, ...path])
         return onDeck ? deck.concat(ground) : ground.concat(deck.reverse())
       }
       return
     }
-    return groundRoute(collision, start, car, goal, radius, preferred, undefined, false, bridge)
+    return groundRoute(collision, start, car, goal, radius, { preferred, bridge })
+  }
+}
+
+function carClearance(car: Pose) {
+  const sn = Math.sin(car.yaw),
+    cs = Math.cos(car.yaw)
+  return (x: number, z: number, r: number) => {
+    const u = x - car.x,
+      v = z - car.z,
+      t = clamp(u * sn + v * cs, -1.3, 1.3)
+    return (u - t * sn) ** 2 + (v - t * cs) ** 2 >= r * r
   }
 }
 
@@ -278,24 +349,33 @@ function groundRoute(
   car: Pose,
   goal: Point,
   radius: number,
-  preferred?: readonly Point[],
-  entrance?: { approach: Point; lip: Point },
-  connector = false,
-  bridge?: Point[],
+  {
+    preferred,
+    entrance,
+    connector,
+    bridge,
+    yard,
+  }: {
+    preferred?: readonly Point[]
+    entrance?: { approach: Point; lip: Point }
+    connector?: boolean
+    bridge?: Point[]
+    yard?: boolean
+  },
 ): WalkPoint[] | undefined {
   const streets = collision.streets,
     blocked = obstacleIndex(streets)
-  const sn = Math.sin(car.yaw),
-    cs = Math.cos(car.yaw)
+  const clearCar = carClearance(car)
+  // The narrow strip between an open car door and the wall can be
+  // missed by a street-sized step. Keep the finer search inside the plot.
+  const stride = yard ? 0.35 : 1.25
+  const clearance = yard ? 0.345 : 0.45
   const hit = { kind: 5 }
 
   function clear(x: number, z: number, pad: number, leaving = false) {
-    const u = x - car.x,
-      v = z - car.z,
-      t = clamp(u * sn + v * cs, -1.3, 1.3)
     // A legal start may be touching the door or standing in shallow surf.
     // Let the first stride leave contact, then restore the usual margin.
-    if ((u - t * sn) ** 2 + (v - t * cs) ** 2 < (leaving ? 1.209 : 1.25) ** 2) return false
+    if (!clearCar(x, z, leaving ? 1.209 : 1.25)) return false
     if (!leaving && z > streets.shore(x) - 0.6) return false
     for (const contains of blocked.at(x, z)) if (contains(x, z)) return false
     return !collision.test(x, z, pad, false)
@@ -310,10 +390,10 @@ function groundRoute(
   function visible(a: Point, b: Point, checkedEnd = false) {
     const first = a.x === start.x && a.z === start.z
     const length = distance(a, b)
-    const n = Math.ceil(length / (first ? 0.22 : 0.6))
+    const n = Math.ceil(length / (first || yard ? 0.22 : 0.6))
     for (let i = checkedEnd ? n - 1 : n; i > 0; i--) {
       const leaving = first && i < n && (i * length) / n < 1.9
-      const pad = leaving ? 0.31 : first && i < n ? 0.345 : 0.45
+      const pad = leaving ? 0.31 : first && i < n ? 0.345 : clearance
       if (!clear(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n, pad, leaving)) return false
     }
     return true
@@ -381,7 +461,7 @@ function groundRoute(
             z = p.z + j * stride
           let rate = terrain.get(key)
           if (rate === undefined) {
-            rate = clear(x, z, 0.45) ? weight(x, z) : Infinity
+            rate = clear(x, z, clearance) ? weight(x, z) : Infinity
             terrain.set(key, rate)
           }
           const cost = p.cost + length * rate
@@ -399,12 +479,12 @@ function groundRoute(
   // Bound short searches independently of the distance to the final pin.
   // For long walks follow the checked footways between two local searches.
   function viaCoast() {
-    if (connector) return
+    if (connector || yard) return
     return coastalRoute(
       start,
       goal,
       radius,
-      (a, b, r) => groundRoute(collision, a, car, b, r, undefined, undefined, true),
+      (a, b, r) => groundRoute(collision, a, car, b, r, { connector: true }),
       visible,
       bridge,
     )
