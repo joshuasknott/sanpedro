@@ -1,8 +1,10 @@
 import { gardenFloor } from '../azahar/floor.ts'
+import { overChopo } from '../game/paths/chopo.ts'
 import type { Session } from '../game/session.ts'
 import { clamp, damp, distance, ease, mix, random } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 import { seaHeight, surroundings } from './ambient.ts'
+import { boardwalk, sandPacking } from './beach.ts'
 import type { events } from './events.ts'
 
 // Golf also sets walking. Only free movement on the drive screen can make
@@ -37,7 +39,7 @@ type Frame =
     }
   | undefined
 type Surface = 'ground' | 'asphalt' | 'sand' | 'bridge'
-type Contact = { surface: Surface; pace: number; side: number; depth?: number }
+type Contact = { surface: Surface; pace: number; side: number; depth?: number; packing?: number }
 type Hit = Contact | 'enter' | 'exit'
 const dampRange = 0.1
 
@@ -47,10 +49,19 @@ function contact(frame: NonNullable<Frame>, pace: number, side: number): Contact
   if (frame.deck !== undefined) return { surface: z < -700 ? 'asphalt' : 'bridge', pace, side }
   const garden = gardenFloor(x, z, streets)
   if (garden) return { surface: garden.sound, pace, side }
+  if (boardwalk(x, z) || overChopo(x, z)) return { surface: 'bridge', pace, side }
   // Query the actual paving triangle only on contact, even near the shore.
   const hit = { kind: 0 }
   const y = streets.index?.sample(x, z, hit)
-  if (hit.kind !== 9) return { surface: hit.kind === 1 || hit.kind === 6 ? 'asphalt' : 'ground', pace, side }
+  if (hit.kind === 5) {
+    const packing = sandPacking(streets, x, z)
+    if (packing !== undefined) return { surface: 'sand', pace, side, packing }
+  }
+  if (hit.kind !== 9) {
+    // Kerbs, cycle lanes, the promenade and tiled footways are hard too.
+    const hard = (hit.kind >= 1 && hit.kind <= 6) || hit.kind === 10
+    return { surface: hard ? 'asphalt' : 'ground', pace, side }
+  }
   // Low sand along the Guadalmina and Calle 12 frontage only. Keep the
   // signed water depth with the strike so the audio clock can't shift it.
   if (x >= -1510 && x <= -1047 && y !== undefined && y < 0.5 && Math.abs(streets.shore(x) - z) < 8) {
@@ -132,9 +143,11 @@ export function foley() {
       hard = surface === 'asphalt'
     // Heel, then the sole rolling forward. Sand trades the impact for a
     // longer grainy scrape, while boards ring briefly beneath the heel.
-    fx.burst(t, 0.12, weight * (sand ? 0.13 : 0.32), (hard ? 295 : 185) * pitch, 87)
+    const packing = hit.packing ?? 0
+    fx.burst(t, 0.12, weight * (sand ? 0.13 + 0.11 * packing : 0.32), (hard ? 295 : 185 + 48 * packing) * pitch, 87)
     if (sand) {
-      // Compact grains lose their long, bright scrape as the wash approaches.
+      // A firmer heel and a shorter, duller scuff on the trodden centre.
+      // Keep compaction independent of water depth at the shoreline.
       // Once submerged, the heel throws spray and traps a small pocket of air.
       const depth = hit.depth ?? -dampRange
       const dampness = ease((depth + dampRange) / dampRange)
@@ -148,10 +161,10 @@ export function foley() {
       )
       fx.burst(
         roll,
-        mix(0.21, 0.109, dampness),
-        weight * mix(0.23, 0.15, dampness),
+        mix(0.21 - 0.075 * packing, 0.109, dampness),
+        weight * mix(0.23 - 0.065 * packing, 0.15, dampness),
         (810 + rand() * 450) * pitch,
-        mix(2460, 290, dampness),
+        mix(2460 - 1270 * packing, 290, dampness),
       )
       if (water > 0) fx.tone(roll + 0.009, 0.046, weight * water * 0.019, 335 * pitch, 730 * pitch)
       return
