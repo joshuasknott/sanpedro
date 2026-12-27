@@ -6,6 +6,7 @@ import type { District } from '../view/scene.ts'
 import type { Assets } from '../world/assets.ts'
 import { colorMaterial, type V } from '../world/batch.ts'
 import { paving, turf } from './ground.ts'
+import { courtFrontage } from './parking.ts'
 import { screenMaterial, Screens } from './screens.ts'
 import { corner, descent, drive, lawn, privateGate, span, westWall } from './sites.ts'
 
@@ -14,7 +15,8 @@ const lime = 0xf1ebde,
   green = 0x244939,
   peach = 0xe5b79c
 
-export function createPasaje({ streets, textures }: Assets): District {
+export function createPasaje(assets: Assets): District {
+  const { streets, textures } = assets
   const root = new THREE.Group()
   root.name = 'Calle 3 · Pasaje de Las Bóvedas'
   const main = new Work(),
@@ -158,19 +160,25 @@ export function createPasaje({ streets, textures }: Assets): District {
   for (let i = 1; i < lawn.length; i++) fence(lawn[i - 1], lawn[i], 'mesh')
   fence(westWall[0], westWall[1], 'blocks')
 
-  main.addTo(root, finishes(), true)
+  const material = finishes()
+  const lane = new THREE.Group()
+  const courts = courtFrontage(assets, solids, material)
+  root.add(lane, courts)
+  main.addTo(lane, material, true)
   // Collision-only route checks run without a DOM or texture canvas.
-  if (typeof document !== 'undefined') screens.addTo(root, screenMaterial(), true)
+  if (typeof document !== 'undefined') screens.addTo(lane, screenMaterial(), true)
   const grassMaterial = colorMaterial(textures.lawn)
   grassMaterial.polygonOffset = true
   grassMaterial.polygonOffsetFactor = grassMaterial.polygonOffsetUnits = -1
-  grass.addTo(root, grassMaterial)
+  grass.addTo(lane, grassMaterial)
   root.visible = false
   return {
     root,
     solids,
     update(x, z, _time, range) {
-      root.visible = (x + 470) ** 2 + (z - 1309) ** 2 < (range + 68) ** 2
+      lane.visible = (x + 470) ** 2 + (z - 1309) ** 2 < (range + 68) ** 2
+      courts.visible = (x + 464) ** 2 + (z - 1198) ** 2 < (range + 42) ** 2
+      root.visible = lane.visible || courts.visible
     },
   }
 }

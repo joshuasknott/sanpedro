@@ -1,5 +1,6 @@
 import { clamp, edges, Grid, inside, random } from '../math.ts'
 import { isLandmarkArea } from '../landmarks/sites.ts'
+import { courtCars } from '../pasaje/parkingSite.ts'
 import { residents } from '../patio/parking.ts'
 import { parkingBays } from '../parque/parkingSite.ts'
 import type { Streets } from '../world/town.ts'
@@ -136,7 +137,7 @@ export function parking(streets: Streets) {
     cars.add(x, z, car, parkedRange)
     bounds(solids, solids.length, car)
   }
-  for (const car of residents) {
+  for (const car of [...residents, ...courtCars]) {
     cars.add(car.pose.x, car.pose.z, car, parkedRange)
     bounds(solids, solids.length, car)
   }
