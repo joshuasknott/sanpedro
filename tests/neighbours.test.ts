@@ -59,8 +59,24 @@ test('Guadalmina outings stay on the pavement past lamps, gardens and both turns
   for (const path of new Set(all.filter((a) => !a.singleFile).map((a) => a.path)))
     for (const p of path.nodes) occupied.add(p.x, p.z, p, 3)
   const hit = { kind: 0 }
-  assert.equal(locals.filter((a) => a.mode === 'walk').length, 7)
+  assert.equal(locals.filter((a) => a.mode === 'walk').length, 8)
   assert.equal(locals.filter((a) => a.mode === 'jog').length, 4)
+  // Reuse the second Calle 15 slot. Each beach approach should pass one
+  // walker within sight from the opposite pavement, even at the far turn.
+  const onStreet = (name: string) =>
+    all.filter(
+      (a) => a.path.verge && a.path.nodes.every((p) => streets.nearest(p.x, p.z)?.segment.road.name === name),
+    )
+  assert.equal(onStreet('Calle 15').length, 1)
+  for (const [name, point] of [
+    ['Calle 8', { x: -1569.5, z: 1366 }],
+    ['Calle 13', { x: -1076.65, z: 1602.69 }],
+  ] as const) {
+    const passing = onStreet(name).filter(
+      (a) => a.mode === 'walk' && a.path.nodes.every((p) => distance(p, point) < 35),
+    )
+    assert.equal(passing.length, 1, name)
+  }
   for (const actor of locals) {
     const { speed, path } = actor
     const first = travel(actor, 0)

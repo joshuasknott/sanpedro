@@ -226,9 +226,6 @@ export function travellers(routes: readonly Path[]) {
         const offset = path.verge && activity === 'jog' ? length * 0.69 : typical
         const seed = rand()
         people.push({ path, mode: activity, lane: side, offset, speed, seed })
-        if (path.verge && activity === 'jog') {
-          people.push({ path, mode: activity, lane: side, offset: offset - 6.1, speed, seed: (seed + 0.793) % 1 })
-        }
       }
       if (duero) {
         for (const [slot, inner, outer] of [
@@ -332,13 +329,17 @@ export function neighbours() {
   // player's outer line and finish the run before the road curves away.
   outing('walk', 1.27, 0.44, 199, [-1437.65, 934.22, -1350.16, 1052.93])
   outing('jog', 2.58, 0.28, 72, [-1331.58, 1071, -1163.01, 1213.73])
-  // Calle 8 at the north entrance and again opposite the Pueblo footway.
+  // Calle 8 at the north entrance and on the western pavement by the fairway.
+  // One walker here replaces the second runner on the short Calle 15 circuit.
   outing('walk', 1.39, 0.72, 42, [-1598.61, 1048.28, -1594.1, 1149.94], 0.13)
-  outing('walk', 1.18, 0.68, 22, [-1328.44, 1547.77, -1285.09, 1502.77])
+  outing('walk', 1.25, 0.76, 17, [-1579.77, 1339.89, -1576.39, 1391.57], 0.18)
   // The long return on Calle 11 avoids both entrances.
   outing('jog', 2.83, 0.16, 118, [-1264.81, 1654.94, -1320.21, 1573.59])
   // At the beach end of Calle 12, turn tightly between the wall and kerb.
   outing('walk', 1.12, 0.08, 103, [-1181.83, 1666.69, -1148.56, 1722.24], 0.12)
+  // Calle 13's eastern pavement leaves the opposite side free for the
+  // walking directions to the beach. Pueblo already has a walker at its gate.
+  outing('walk', 1.18, 0.68, 50, [-1081.32, 1570.34, -1055.46, 1627.47], 0.18)
   // Back towards Calle 13 from the east side of Calle 8.
   outing('walk', 1.32, 0.96, 54, [-1164.72, 1399.75, -1115.88, 1349.23])
   // Skirt the lamp columns on Calles 14 and 5.
@@ -399,7 +400,7 @@ export function travel(actor: Traveller, time: number) {
     dx = u * inv,
     dz = v * inv
   const angle = Math.PI * bend
-  // The Calle 15 pair need passing room just before each tight turn.
+  // The Calle 15 runner needs room just before each tight turn.
   // Solo trips retrace one line past lamps and widen out for the turn.
   const wander = 0.055 * Math.sin(clock * 0.27 + seed * 52)
   let lateral = lane + wander
