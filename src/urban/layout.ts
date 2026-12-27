@@ -278,6 +278,11 @@ export function urbanLayout(streets: Streets) {
       // Keep a regular rhythm through short OSM ways. Dual carriageways have
       // their own outboard row and quiet villa streets use one verge at a time.
       const a = { ...p, road }
+      // Calle 16: move the lantern along the kerb past the mature palm.
+      if (road.id === 63225150 && Math.hypot(p.x + 1400.63, p.z - 989.87) < 1) {
+        a.x += a.dx * 2.6
+        a.z += a.dz * 2.6
+      }
       for (const dir of road.one ? [1] : [side, -side]) {
         const offset = dir * (road.width * 0.5 + setback[kind])
         const x = a.x - a.dz * offset,

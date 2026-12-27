@@ -22,20 +22,31 @@ function drive(m: Work, streets: Streets, g: Gate, style: Palette) {
     const [x, , z] = at(g, u, 0, 0)
     lip = Math.min(lip, (streets.nearest(x, z)?.edge ?? 2.5) - 1.76)
   }
-  function point(u: number, d: number): V {
+  function point(u: number, d: number, lift: number): V {
     const [x, , z] = at(g, u, 0, d)
-    return [x, floor(streets, x, z) + 0.044, z]
+    return [x, floor(streets, x, z) + lift, z]
   }
-  function course(d: number, half: number) {
-    return [point(-half, d), point(0.12 - half, d), point(0, d), point(half - 0.12, d), point(half, d)]
+  function course(d: number, half: number, lift: number) {
+    const p = (u: number) => point(u, d, lift)
+    return [p(-half), p(0.12 - half), p(0), p(half - 0.12), p(half)]
   }
-  let last = course(lip, g.span - 0.15)
+  // Taper from the gate threshold to a nearly flush mouth. Allow extra
+  // clearance where a crest in the footway rises above either straight edge.
+  const mouth = g.span - 0.15
+  let last = course(lip, mouth, 0)
+  let rise = 0
+  for (const side of [-1, 1]) {
+    const mid = point((side * mouth) / 2, lip, 0)
+    const end = last[side < 0 ? 0 : 4]
+    rise = Math.max(rise, mid[1] - (last[2][1] + end[1]) / 2)
+  }
+  for (const p of last) p[1] += 0.007 + 1.5 * rise
   const end = (a: V): V => [a[0], a[1] - 0.126, a[2]]
   const edge = (a: V, b: V) => m.quad(end(a), end(b), b, a, 0xb5a693)
   edge(last[0], last[2])
   edge(last[2], last[4])
   function lay(d: number, w: number) {
-    const next = course(d, w)
+    const next = course(d, w, 0.044)
     edge(next[0], last[0])
     edge(last[4], next[4])
     m.quad(last[0], last[1], next[1], next[0], limestone)
