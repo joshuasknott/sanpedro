@@ -3,6 +3,9 @@
 // Test a mitred perimeter against buildings, porches, roads, paths, golf, other pools,
 // parking and the beach. Exclude obstructed or reserved sites, including the hotel.
 export const courtSpace: number[][] = [
+  // Calle 6A, east lawn. The pool lies inside the coarse public beach
+  // mask but behind the garden wall (PNOA MA, scne.es and Catastro).
+  [-518.66, 1362.5, 0.58],
   [300.09, -402.14, 1.24],
   [
     300.51, -413.61, 0.39, 300.67, -412.81, 300.51, -413.61, 301.49, -416, 303.04, -415.44, 304.76, -416.37, 305.51,

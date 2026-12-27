@@ -6,6 +6,7 @@ import { geometry } from '../trees/geometry.ts'
 import type { District } from '../view/scene.ts'
 import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial, type V } from '../world/batch.ts'
+import { gardens, raisedBed } from './gardens.ts'
 import { access, palms, parapet, returns, wall } from './sites.ts'
 import { retaining } from './stone.ts'
 import { surface } from './surface.ts'
@@ -150,6 +151,10 @@ export function createBajada({ streets, textures }: Assets): District {
     }
   }
 
+  const turf = colorMaterial(textures.lawn)
+  turf.polygonOffset = true
+  turf.polygonOffsetFactor = turf.polygonOffsetUnits = -1
+  gardens(main, ground).addTo(root, turf)
   main.addTo(root, finishes(), true)
   detail.addTo(root, surface(), true)
   // Use the same cached tree atlas as the rest of town. Collision probes
@@ -164,7 +169,7 @@ export function createBajada({ streets, textures }: Assets): District {
     if (!trees) continue
     const transform = new THREE.Matrix4().makeRotationY(i * 2.39)
     transform.scale(new THREE.Vector3(scale, scale * (0.9 + rand() * 0.24), scale))
-    transform.setPosition(p.x, ground(p.x, p.z), p.z)
+    transform.setPosition(p.x, ground(p.x, p.z) + raisedBed(-s, d), p.z)
     trees.setMatrixAt(i, transform)
   }
   if (trees) {
