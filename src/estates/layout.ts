@@ -5,6 +5,7 @@ import { finish } from './finishes.ts'
 import { dressCrossing, fairway, type Crossing } from './crossing.ts'
 import { dressCourt, type Court } from './court-finish.ts'
 import { fronts, profiles } from './fronts.ts'
+import { joinWalls, type Masonry } from './masonry.ts'
 import { dressNeighbour, type Frontage } from './neighbours.ts'
 
 export interface Solid extends Point {
@@ -47,6 +48,7 @@ export interface Plot extends Point {
   gate?: Gate
   style: Palette
   endPost: boolean
+  wall?: { style: Palette; trim: Masonry }
   boundary?: 'division' | 'mesh'
 }
 
@@ -190,6 +192,7 @@ export function frontage(rowIndex: number) {
 
 export function layout(solids: Solid[]) {
   const plots: Plot[] = []
+  const runs = new Map<number, Plot[]>()
   const starts = new Set(fronts.map((r) => r[2] + ',' + r[3]))
   for (const [rowIndex, row] of fronts.entries()) {
     const plan = frontage(rowIndex)
@@ -215,7 +218,7 @@ export function layout(solids: Solid[]) {
       } else barrier(solids, points[i - 1], points[i])
     }
     if (endPost) solids.push({ ...end, r: 0.33 })
-    plots.push({
+    const plot: Plot = {
       x: (begin.x + end.x) * 0.5,
       z: (begin.z + end.z) * 0.5,
       points,
@@ -224,7 +227,14 @@ export function layout(solids: Solid[]) {
       entry: index,
       endPost,
       boundary: surveyed?.[1] === 0 ? 'mesh' : surveyed?.[1] === -1 ? 'division' : undefined,
-    })
+    }
+    plots.push(plot)
+    if (surveyed && surveyed[1] > 0 && !style.frontage && !style.court && !style.crossing) {
+      const group = runs.get(surveyed[0])
+      if (group) group.push(plot)
+      else runs.set(surveyed[0], [plot])
+    }
   }
+  for (const [seed, group] of runs) if (group.length > 1) joinWalls(seed, group)
   return plots
 }

@@ -1,4 +1,4 @@
-import { distance, mix, random } from '../math.ts'
+import { distance, mix } from '../math.ts'
 import type { Point } from '../math.ts'
 import type { V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
@@ -9,41 +9,9 @@ import { courtyardReturn } from './court-finish.ts'
 import { courtDoor } from './court-doors.ts'
 import { neighbourPier, gardenTrim } from './neighbours.ts'
 import { hinge } from './layout.ts'
+import { masonry, type Masonry } from './masonry.ts'
 import type { Palette, Plot } from './layout.ts'
 import { hedge, type Section } from './hedge.ts'
-
-// Choose once for the whole frontage, independently of the layout RNG.
-function masonry(plot: Plot) {
-  const { style, points } = plot
-  if (style.frontage || style.crossing || style.court) {
-    const rail = style.frontage === 'railings'
-    return {
-      screen: rail ? 0.61 : 0,
-      stone: finish.stone,
-      pitched: style.court === 'ochre' || style.court === 'orchard',
-      edge: rail ? 0.018 : 0.048,
-      cap: rail ? style.leaf : style.cap,
-      band: false,
-      cabinet: false,
-    }
-  }
-  const r = random(Math.round(points[0].x * 3191) ^ Math.round(points[0].z * 17077))
-  const modern = style.profile === finish.louvre
-  const screen = style.height > 1.45 && !style.stone && r() < (style.hedge ? 0.29 : 0.48)
-  const split = r() < (modern ? 0.72 : 0.35)
-  const pitched = !modern && !screen && (style.tiled || r() < 0.28)
-  return {
-    screen: screen ? (modern ? 0.45 : 0.63) : 0,
-    stone: split ? finish.ledge : finish.stone,
-    pitched,
-    edge: pitched ? 0.039 : modern ? 0.046 : 0.075,
-    cap: screen ? (modern ? style.leaf : style.wall) : style.cap,
-    band: !screen && !style.stone && style.height > 1.4 && r() < 0.55,
-    cabinet: r() < (plot.gate ? 0.67 : 0.36),
-  }
-}
-
-type Masonry = ReturnType<typeof masonry>
 
 function corner(a: Section, h: number, d: number): V {
   return [a.x + a.nx * d, a.y + h, a.z + a.nz * d]
@@ -444,8 +412,9 @@ function division(streets: Streets, plot: Plot, m: Work, fine: boolean) {
 
 export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
   if (plot.boundary) return division(streets, plot, m, fine)
-  const { points, style, gate, entry, endPost } = plot
-  const trim = masonry(plot)
+  const { points, gate, entry, endPost } = plot
+  const style = plot.wall?.style ?? plot.style
+  const trim = plot.wall?.trim ?? masonry(plot)
   if (style.crossing === 'fairway' && gate) {
     // The hedge helper grows on the inside of a wall. Here its spine
     // itself is the boundary, so centre its full width on the solids.
