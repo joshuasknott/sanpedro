@@ -54,6 +54,60 @@ function joint(batch: Batch, a: V, b: V, color: number) {
   batch.quad(offset(a, -1), offset(b, -1), offset(b, 0), offset(a, 0), color, 1, 1, 0, 0, 0.39, 0.64)
 }
 
+// A hip can end in a sub-millimetre wedge. At map-scale coordinates
+// rounding can flatten or even reverse it despite three distinct vertices.
+function upward(a: V, b: V, c: V) {
+  const x = Math.fround(a[0]),
+    z = Math.fround(a[2])
+  return (Math.fround(b[2]) - z) * (Math.fround(c[0]) - x) > (Math.fround(b[0]) - x) * (Math.fround(c[2]) - z)
+}
+
+function onEave(p: V, rim: Side[]) {
+  return rim.some((r) => {
+    const dx = p[0] - r.x,
+      dz = p[2] - r.z
+    const along = dx * r.ux + dz * r.uz
+    return along >= -0.001 && along <= r.w + 0.001 && Math.abs(dx * r.uz - dz * r.ux) < 0.05
+  })
+}
+
+// Close just the underside where the next floor projects a few cm
+// beyond the wall below. Leave the roof skeleton and exposed eaves alone.
+function soffits(v: Villa, sides: Side[], rim: Side[], solid: Batch, y: number) {
+  const level = Math.round((y - v.base) / v.floor)
+  for (const upper of v.tiers ?? []) {
+    if (upper.start !== level) continue
+    for (const u of upper.sides) {
+      for (const s of sides) {
+        const dot = u.ux * s.ux + u.uz * s.uz
+        if (dot < 0.99) continue
+        // Project both finite sides onto the upper wall's tangent.
+        const x = s.x - u.x,
+          z = s.z - u.z
+        const origin = x * u.ux + z * u.uz
+        let a = Math.max(0, -origin / dot),
+          b = Math.min(s.w, (u.w - origin) / dot)
+        if (b - a < 0.15) continue
+        const gap = x * u.uz - z * u.ux
+        const slope = s.ux * u.uz - s.uz * u.ux
+        const left = gap + slope * a,
+          right = gap + slope * b
+        if (Math.max(left, right) < 0.001 || Math.max(Math.abs(left), Math.abs(right)) > 0.1) continue
+        // A corner can cross the wall plane. End at the intersection,
+        // rather than folding a quad or drawing over a genuine eave.
+        if (left < 0) a = -gap / slope
+        if (right < 0) b = -gap / slope
+        const mid = at(s, (a + b) / 2, y, 0)
+        if (onEave(mid, rim)) continue
+        const lowerA = solid.vertex(at(s, a, y, 0), v.lime)
+        const upperB = solid.vertex(at(u, origin + dot * b, y, 0), v.lime)
+        if (right > 0.0001) solid.triangle(lowerA, solid.vertex(at(s, b, y, 0), v.lime), upperB)
+        if (left > 0.0001) solid.triangle(lowerA, upperB, solid.vertex(at(u, origin + dot * a, y, 0), v.lime))
+      }
+    }
+  }
+}
+
 function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, top = v.top, rim?: Side[]) {
   const { clay, seed } = v
   // Shallow cross-wings tuck below the first-floor stone sills.
@@ -63,19 +117,26 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, 
   const vertex = (p: V, ux: number, uz: number) =>
     tiles.vertex(surface(p), clay, (p[0] * ux + p[2] * uz) * 0.32, p[1] * 0.235, value)
   for (const { a, b, c, d, ux, uz } of shape.faces) {
-    const rise = d[1] - a[1]
-    // A hipped roof narrows to a point. Test the actual precision used
-    // by the GPU before emitting either half of the last tile strip.
-    const start =
-      rise > 1e-5 && (Math.fround(a[0]) !== Math.fround(b[0]) || Math.fround(a[2]) !== Math.fround(b[2]))
-    const end = rise > 1e-5 && (Math.fround(c[0]) !== Math.fround(d[0]) || Math.fround(c[2]) !== Math.fround(d[2]))
+    if (d[1] - a[1] <= 1e-5) continue
+    const start = upward(a, b, c)
+    const end = upward(a, c, d)
     if (!start && !end) continue
     const i = vertex(a, ux, uz),
       k = vertex(c, ux, uz)
     if (start) tiles.triangle(i, vertex(b, ux, uz), k)
     if (end) tiles.triangle(i, k, vertex(d, ux, uz))
     // Raised hip tiles, only along convex seams and never in the valleys.
-    if ((d[0] - a[0]) * ux + (d[2] - a[2]) * uz > 1.45) joint(solid, surface(a), surface(d), clay)
+    if ((d[0] - a[0]) * ux + (d[2] - a[2]) * uz > 1.45) {
+      // A cap is wider than the ridge it covers. Start it inside the roof
+      // where a storey continues through the lower eaves.
+      const from = surface(a)
+      const to = surface(d)
+      if (rim && a[1] < 0.1 && !onEave(a, rim)) {
+        const inset = 0.23 / Math.hypot(d[0] - a[0], d[2] - a[2])
+        for (let i = 0; i < 3; i++) from[i] += (to[i] - from[i]) * inset
+      }
+      joint(solid, from, to, clay)
+    }
   }
   for (const [a, b] of shape.ridges) joint(solid, surface(a), surface(b), clay)
   for (const cap of shape.decks)
@@ -85,6 +146,7 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, 
       surface(cap[0])[1],
       0xb69a82,
     )
+  if (rim) soffits(v, sides, rim, solid, top)
   const width = overhang(v)
   const outer = offsets(sides, width, -width)
   // A lower eave terminates against the taller wing. Keep the mitres at

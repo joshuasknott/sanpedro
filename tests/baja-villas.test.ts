@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Triangle, Vector3 } from 'three'
+import { Ray, Triangle, Vector3 } from 'three'
 import { centroid, edges, inside } from '../src/math.ts'
 import { elevations, reveals } from '../src/villas/facades.ts'
 import plates from '../src/villas/levels.json' with { type: 'json' }
@@ -145,6 +145,28 @@ test('the Calle 16 upper facade and the walls below share surveyed corners', () 
   assert.ok(upper.sides.some((s) => !ground.sides.some((t) => s.x === t.x && s.z === t.z)))
 })
 
+test('the underside of the 43 mm return on Calle 16 is closed with plaster', () => {
+  const v = house('140915,101630')
+  const solid = new Batch()
+  roof(v, solid, new Batch())
+  const g = solid.build()
+  const pos = g.getAttribute('position')
+  const ix = g.getIndex()!
+  const tri = new Triangle(),
+    hit = new Vector3()
+  const x = -1394.385,
+    z = 1020.14
+  // Midway between the misaligned faces, directly beneath the upper room.
+  const ray = new Ray(new Vector3(x, v.base + v.floor - 1, z), new Vector3(0, 1, 0))
+  let sealed = false
+  for (let i = 0; i < ix.count; i += 3) {
+    tri.setFromAttributeAndIndices(pos, ix.getX(i), ix.getX(i + 1), ix.getX(i + 2))
+    if (ray.intersectTriangle(tri.a, tri.b, tri.c, true, hit) && Math.abs(hit.y - v.base - v.floor) < 0.001)
+      sealed = true
+  }
+  assert.ok(sealed)
+})
+
 test('split wings keep their own wall tops and a separate roof above the top floor', () => {
   const v = house('109110,154200')
   const walls = new Batch(),
@@ -253,10 +275,19 @@ test('upper openings clear the pitched wings, including a split second floor', (
   }
 })
 
-test('narrow clay hips keep valid triangles at map scale', () => {
-  for (const key of ['160770,121665', '137260,122380', '131675,138475']) {
+test('each pitched roof faces upwards after conversion to map-scale Float32 coordinates', () => {
+  const tri = new Triangle(),
+    normal = new Vector3()
+  for (const { villa, key } of sites) {
     const tiles = new Batch()
-    roof(house(key), new Batch(), tiles)
-    mesh(tiles)
+    roof(villa, new Batch(), tiles)
+    if (!tiles.count) continue
+    const g = tiles.build()
+    const pos = g.getAttribute('position')
+    const ix = g.getIndex()!
+    for (let i = 0; i < ix.count; i += 3) {
+      tri.setFromAttributeAndIndices(pos, ix.getX(i), ix.getX(i + 1), ix.getX(i + 2))
+      assert.ok(tri.getNormal(normal).y > 0, key)
+    }
   }
 })
