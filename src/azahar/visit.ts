@@ -42,10 +42,15 @@ export class Gate {
     return Math.hypot(dx - this.dx * d, dz - this.dz * d)
   }
 
-  step(dt: number, walker: Point | undefined, car: Point, facing: number) {
+  step(dt: number, walker: Point | undefined, car: Point, facing: number, speed: number) {
     const onFoot = walker && this.distance(walker) < (this.phase ? 3.5 : 2.32)
     const d = this.distance(car)
-    const approach = Math.abs(facing) > 0.56 && d < 4.95
+    // Lead an approaching bumper by one opening cycle. A car moving
+    // parallel to the wall, or away down the street, gets no extra range.
+    const side = (car.x - this.x) * this.dz - (car.z - this.z) * this.dx
+    const closing = -Math.sign(side) * speed * facing
+    const lead = Math.min(6.5, Math.max(0, closing * 1.1))
+    const approach = Math.abs(facing) > 0.56 && d < 4.95 + lead
     // Keep a parked vehicle clear even if the walker leaves the driveway.
     const opening = onFoot || approach || (this.phase > 0 && d < 2.57)
     const next = clamp(this.phase + dt * (opening ? 1.05 : -0.7))
@@ -70,12 +75,13 @@ export class GardenVisit {
     for (const { edge } of this.gates) walls.add(edge.x, edge.z, edge, 2, edge.x + edge.dx, edge.z + edge.dz)
   }
 
-  step(dt: number, walker: Point | undefined, car: Pose) {
+  step(dt: number, walker: Point | undefined, car: Pose & { speed?: number }) {
     const p = walker ?? car
     if ((p.x < -1478 || p.x > -1401 || p.z < 936 || p.z > 1024) && !this.east.offset && !this.west.offset) return
     const c = local(car.x, car.z)
     const w = walker && local(walker.x, walker.z)
     const front = local(car.x - Math.sin(car.yaw), car.z - Math.cos(car.yaw))
-    for (const gate of this.gates) gate.step(dt, w, c, (front.x - c.x) * gate.dz - (front.z - c.z) * gate.dx)
+    for (const gate of this.gates)
+      gate.step(dt, w, c, (front.x - c.x) * gate.dz - (front.z - c.z) * gate.dx, car.speed ?? 0)
   }
 }

@@ -76,6 +76,14 @@ function nearGarden(x: number, z: number) {
   return x >= -1464 && x <= -1400 && z >= 960 && z <= 1026
 }
 
+// Use the polygon from the paving mesh, including both tapered aprons.
+// Exclude the two reflecting basins and the bridge to the front door.
+export function pavedDrive(x: number, z: number) {
+  if (!nearGarden(x, z)) return false
+  const p = local(x, z)
+  return p.z < 0 && !porchSurface(p.x, p.z) && inside(p.x, p.z, setts)
+}
+
 // The rims stop continuous movement, but a car exit or map tap can land
 // inside one. Include the island, which has no dry connection to the deck.
 export function gardenWater(x: number, z: number) {

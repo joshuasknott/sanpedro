@@ -191,7 +191,7 @@ export function urbanLayout(streets: Streets) {
     if (p[0] === 1) sampleLine(p.slice(1), 0, 1.55, (a) => reserve(a.x, a.z, 1.4))
   }
 
-  function add(kind: Kind, x: number, z: number, ux: number, uz: number, stop?: number) {
+  function add(kind: Kind, x: number, z: number, ux: number, uz: number, stop?: number, gap = 0.46) {
     const [w, d] = bounds[kind]
     const r = Math.hypot(w, d)
     if (parkingClearance(x, z, r)) return false
@@ -202,7 +202,7 @@ export function urbanLayout(streets: Streets) {
     function clear(u: number, v: number) {
       const a = x + ux * u - uz * v,
         b = z + uz * u + ux * v
-      if ((streets.nearest(a, b)?.edge ?? Infinity) < 0.46 || streets.inBuilding(a, b)) return false
+      if ((streets.nearest(a, b)?.edge ?? Infinity) < gap || streets.inBuilding(a, b)) return false
       if (blocked.at(a, b).some((p) => inside(a, b, p))) return false
       const ground = streets.index ? streets.surface(a, b) : streets.height(a, b) + 0.135
       return Math.abs(y - ground) < 0.115
@@ -277,18 +277,20 @@ export function urbanLayout(streets: Streets) {
     sampleLine(road.p, pitch * (0.28 + rand() * 0.43), pitch, (p) => {
       // Keep a regular rhythm through short OSM ways. Dual carriageways have
       // their own outboard row and quiet villa streets use one verge at a time.
-      const a = { ...p, road }
-      // Calle 16: move the lantern along the kerb past the mature palm.
-      if (road.id === 63225150 && Math.hypot(p.x + 1400.63, p.z - 989.87) < 1) {
-        a.x += a.dx * 2.6
-        a.z += a.dz * 2.6
-      }
+      // The stations at both sliding gates fall on the sloping returns.
+      // Slide along the kerb and tuck each base outside the walking line.
+      const east = road.id === 63225150 && Math.hypot(p.x + 1421.4, p.z - 961.7) < 1
+      const west = road.id === 187611979 && Math.hypot(p.x + 1462.13, p.z - 997.22) < 1
+      const palm = road.id === 63225150 && Math.hypot(p.x + 1400.63, p.z - 989.87) < 1
+      const along = east ? -6.5 : west ? -6 : palm ? 2.6 : 0
+      const inset = east || west ? 0.34 : setback[kind]
       for (const dir of road.one ? [1] : [side, -side]) {
-        const offset = dir * (road.width * 0.5 + setback[kind])
-        const x = a.x - a.dz * offset,
-          z = a.z + a.dx * offset
+        const offset = dir * (road.width * 0.5 + inset)
+        const x = p.x + p.dx * along - p.dz * offset,
+          z = p.z + p.dz * along + p.dx * offset
         if (lights.at(x, z).some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (0.48 * pitch) ** 2)) continue
-        if (byRoad(a, dir, kind)) {
+        // Keep the lamp footprint clear of the carriageway on both narrow insets.
+        if (add(kind, x, z, -p.dx * dir, -p.dz * dir, undefined, east || west ? 0.08 : undefined)) {
           lights.add(x, z, { x, z, r: 0 }, 23)
           break
         }

@@ -1,3 +1,4 @@
+import { pavedDrive } from '../azahar/floor.ts'
 import { clamp, damp, turn, mix } from '../math.ts'
 import type { Pose } from '../math.ts'
 import type { Collision } from './collision.ts'
@@ -75,7 +76,8 @@ export class Vehicle implements Pose {
     const streets = this.physics.streets
     const street = streets.nearest(this.x, this.z)
     this.edge = street?.edge ?? 45
-    this.offroad = this.edge > 0.55
+    const drive = this.edge > 0.55 && pavedDrive(this.x, this.z)
+    this.offroad = this.edge > 0.55 && !drive
     let sn = Math.sin(this.yaw),
       cs = Math.cos(this.yaw)
     const previous = this.speed
@@ -114,7 +116,8 @@ export class Vehicle implements Pose {
       dt,
     )
     this.boostLock = Math.max(0, this.boostLock - dt)
-    this.boosting = input.boost && this.fuel > 0 && this.boostLock === 0 && !this.braking && v > 2 && !this.offroad
+    this.boosting =
+      input.boost && this.fuel > 0 && this.boostLock === 0 && !this.braking && v > 2 && !this.offroad && !drive
     if (this.boosting) {
       this.fuel = Math.max(0, this.fuel - dt * 0.305)
       if (!this.fuel) this.boostLock = 2
@@ -125,8 +128,13 @@ export class Vehicle implements Pose {
         streets.height(this.x + sn * 1.5, this.z + cs * 1.5)) /
       3
     const motor = this.reversing ? -4.7 : (7.85 - speed * 0.071) * (this.gearTimer > 0.085 ? 0.33 : 1)
-    const power = (this.offroad ? 0.54 : 1) * motor * this.throttle + (this.boosting ? 7.7 : 0)
-    const rolling = this.offroad ? 2.2 + speed * 0.29 : 0.36 + speed * speed * 0.00142
+    // Gentle pull-away in either gear. Feather the throttle above walking
+    // pace without snapping the speed down when turning off the street.
+    const pull = drive
+      ? (this.reversing ? -2.4 : 3) * clamp((4.5 - speed) / 1.5)
+      : (this.offroad ? 0.54 : 1) * motor
+    const power = pull * this.throttle + (this.boosting ? 7.7 : 0)
+    const rolling = this.offroad ? 2.2 + speed * 0.29 : (drive ? 0.48 : 0.36) + speed * speed * 0.00142
     const decel = rolling + brake * 14.9 + (input.slide ? 5.7 : 0) + (throttle < 0.07 ? 0.62 : 0)
     v += (power - grade * 9.81 * clamp(speed)) * dt
     v = Math.sign(v) * Math.max(0, Math.abs(v) - decel * dt)
