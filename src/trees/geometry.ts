@@ -239,9 +239,13 @@ class Plant extends Batch {
           1.13 * light,
         )
       } else {
-        for (let v = -1; v <= 1; v++) {
+        // Keep the full arc on the central spray. The two oblique folds
+        // of a clipped hedge are almost straight vertically. Carry their
+        // mean width in a single strip, preserving the fold and its UVs.
+        const straight = tile === shrubTile('hedge') && i > 0
+        for (let v = -1; v <= 1; v += straight ? 2 : 1) {
           for (let u = -1; u <= 1; u++) {
-            const span = u * (1 - Math.abs(v) * 0.16)
+            const span = u * (straight ? 0.92 : 1 - Math.abs(v) * 0.16)
             const bulge = shift * (1.48 - Math.abs(u) * 2.75 - v)
             const p: V = [x + dx * span + dz * bulge, y + v * h, z + dz * span - dx * bulge]
             const k = this.uv(p, tile, (u + 1) * 0.5, (v + 1) * 0.5, (0.94 + v * 0.31) * light)
