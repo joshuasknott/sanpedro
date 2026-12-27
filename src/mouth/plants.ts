@@ -79,45 +79,98 @@ export function reeds(streets: Streets, canes: Batch, blades: Batch) {
             origin[2] + len * r * s + w * side * c,
           ]
           const batch = k % 3 === 0 ? blades : canes
-          // The shorter leaves meet the culm in a point.
-          if (batch === blades) {
-            const id = batch.vertex(origin, color, 0, 0, 0.47)
-            batch.vertex(point(0.44, arch, 1), color)
-            batch.vertex(point(0.44, arch + 0.04, -1), color)
-            batch.vertex(point(dry ? 0.66 : 0.9, tip, 0), color, 0, 0, 1.06)
-            batch.triangle(id, id + 1, id + 2)
-            batch.triangle(id + 2, id + 1, id + 3)
-            continue
-          }
-          const id = batch.vertex(point(0, 0, -0.43), color, 0, 0, t * 0.45 + 0.31)
-          batch.vertex(point(0, 0, 0.43), color, 0, 0, t * 0.45 + 0.31)
-          batch.vertex(point(0.48, arch + 0.045, 1), color, 0, 0, 1.11)
-          batch.vertex(point(0.48, arch, -1), color)
+          // A pointed base keeps the elbow in silhouette with two faces.
+          // Drop only the buried first leaf in the dense inland stands.
+          if (k === 0 && z < 2130) continue
+          const id = batch.vertex(origin, color, 0, 0, t * 0.45 + 0.31)
+          batch.vertex(point(0.46, arch, 1), color)
+          batch.vertex(point(0.46, arch + 0.04, -1), color, 0, 0, 1.11)
           batch.vertex(point(dry ? 0.66 : 0.9, tip, 0), color, 0, 0, 1.06)
           batch.triangle(id, id + 1, id + 2)
-          batch.triangle(id, id + 2, id + 3)
-          batch.triangle(id + 3, id + 2, id + 4)
+          batch.triangle(id + 2, id + 1, id + 3)
         }
         // A loose, wind-bent panicle. Split the silhouette into awns
         // around the actual stem tip instead of capping it with a cone.
         if (tall > 1 && rng() < 0.38) {
           const size = Math.min(0.49, tall * (0.12 + rng() * 0.11))
           const [tx, ty, tz] = node(1)
+          const base = canes.vertex(node(0.96), 0x98724b)
           for (let k = 0; k < 4; k++) {
             const theta = a + k * 2.4,
               reach = size * (0.61 + rng() * 0.45)
             const ox = Math.cos(theta) * size,
               oz = Math.sin(theta) * size
-            const base = canes.vertex(node(0.96), 0x98724b)
-            canes.vertex([tx - reach * 0.12 + ox * 0.11, ty + reach * 0.39, tz + oz * 0.11], 0xd1b380)
+            const id = canes.vertex([tx - reach * 0.12 + ox * 0.11, ty + reach * 0.39, tz + oz * 0.11], 0xd1b380)
             canes.vertex(
               [tx - reach * 0.12 + ox * 0.11 - oz * 0.12, ty + reach * 0.46, tz + oz * 0.11 + ox * 0.12],
               0xe7ca95,
             )
             canes.vertex([tx - reach * 0.43 + ox * 0.22, ty + reach, tz + oz * 0.22], 0xf4e0b5)
-            canes.triangle(base, base + 1, base + 2)
-            canes.triangle(base + 2, base + 1, base + 3)
+            canes.triangle(base, id, id + 1)
+            canes.triangle(id + 1, id, id + 2)
           }
+        }
+      }
+    }
+  }
+
+  // Pockets at the waterline, distinct from the tall canes on dry ground.
+  // The Casasola side is sheltered, with a last short stand on the spit.
+  // Keep the eastern gravel tongue mostly open beyond the crossing.
+  const rush = random(53794091)
+  const rushes = [0x778052, 0x949658, 0x576448, 0x879563]
+  for (const [side, centre, spread, height, inset] of [
+    [-1, 2094, 2.7, 1.26, 0.36],
+    [-1, 2113, 1.9, 0.95, 0.1],
+    [-1, 2127, 3.4, 1.33, 0.34],
+    [-1, 2135, 1.4, 0.86, -0.16],
+    [-1, 2140, 2.7, 1.44, 0.21],
+    [-1, 2145, 1.2, 0.82, -0.18],
+    [-1, 2158, 1.7, 0.63, 0.25],
+    [-1, 2163, 2.6, 1.03, 0.08],
+    [-1, 2168, 1.5, 0.57, 0.82],
+    [1, 2106, 2.5, 0.84, -0.15],
+    [1, 2118, 2.9, 1.41, 0.63],
+    [1, 2124, 1.3, 0.79, -0.05],
+    [1, 2132, 2.3, 1.19, 0.28],
+    [1, 2136, 0.95, 0.69, -0.13],
+    [1, 2148, 1.55, 0.46, 0.7],
+    [1, 2156, 1.2, 0.36, 1.27],
+  ]) {
+    for (let i = 0; i < spread * 4; i++) {
+      const u = rush() - rush()
+      const z = centre + u * spread
+      const x = bank(z, side) + side * (inset + 0.52 * (rush() - rush()))
+      const h = height * (1 - 0.55 * Math.abs(u)) * (0.62 + 0.57 * rush())
+      const count = 6 + Math.floor(6 * rush())
+      const tone = rushes[Math.floor(4 * rush())]
+      for (let j = 0; j < count; j++) {
+        const angle = j * 2.4 + i * 0.69
+        const c = Math.cos(angle),
+          s = Math.sin(angle)
+        const dry = rush() < 0.32
+        const dx = h * (c * (dry ? 0.59 : 0.28) - 0.1)
+        const dz = h * (s * (dry ? 0.59 : 0.28) + 0.05)
+        const px = x + 0.15 * c,
+          pz = z + 0.15 * s
+        const y = streets.surface(px, pz) - 0.043
+        const bend = h * (dry ? 0.36 : 0.61)
+        const top = h * (dry ? 0.15 + 0.4 * rush() : 0.74 + 0.51 * rush())
+        const w = 0.012 + 0.017 * rush()
+        const tint = dry ? straw[Math.floor(4 * rush())] : tone
+        const b = j % 3 === 0 ? canes : blades
+        const root = b.vertex([px, y, pz], tint, 0, 0, 0.15)
+        b.vertex([px + 0.4 * dx - w * s, y + bend, pz + 0.4 * dz + w * c], tint, 0, 0, 0.82)
+        b.vertex([px + 0.4 * dx + w * s, y + bend + 0.02, pz + 0.4 * dz - w * c], tint, 0, 0, 0.74)
+        b.vertex([px + dx, y + top, pz + dz], tint, 0, 0, 1.22)
+        b.triangle(root, root + 1, root + 2)
+        b.triangle(root + 2, root + 1, root + 3)
+        if (!dry && top > 0.66 && rush() < 0.21) {
+          const head = b.vertex([px + dx - 0.01, y + top + 0.08, pz + dz - 0.022], 0xb89963)
+          b.vertex([px + dx + 0.018, y + top + 0.063, pz + dz + 0.022], 0xcab67d)
+          b.vertex([px + dx - 0.05, y + top + 0.18, pz + dz + 0.03], 0xe2ce9c)
+          b.triangle(root + 3, head, head + 1)
+          b.triangle(head + 1, head, head + 2)
         }
       }
     }
@@ -150,15 +203,16 @@ export function reeds(streets: Streets, canes: Batch, blades: Batch) {
       const y = streets.surface(x, z)
       const h = height * (1.17 - (r * 0.48) / reach)
       if (i % 2 === 0) {
-        const dx = 0.42 * Math.cos(theta),
-          dz = 0.42 * Math.sin(theta)
-        const u = 0.04 * dz,
-          v = 0.04 * dx
+        const len = 0.14 + 0.31 * fringe()
+        const dx = len * Math.cos(theta),
+          dz = len * Math.sin(theta)
+        const u = 0.023 * dz,
+          v = 0.023 * dx
         const tip = streets.surface(x + dx, z + dz)
         blades.quad(
           [x + u, y - 0.008, z - v],
           [x + dx + u, tip + 0.01, z + dz - v],
-          [x + dx - u, tip + 0.039, z + dz + v],
+          [x + dx - u, tip + 0.027, z + dz + v],
           [x - u, y + 0.024, z + v],
           0xb28c55,
           1,
@@ -174,7 +228,7 @@ export function reeds(streets: Streets, canes: Batch, blades: Batch) {
         const c = Math.cos(a),
           s = Math.sin(a)
         const dry = j < 2,
-          w = 0.015 + fringe() * 0.019
+          w = 0.009 + fringe() * 0.014
         const color = (dry ? straw : greens)[Math.floor(fringe() * 4)]
         const len = h * (dry ? 0.83 : 0.42) * (0.68 + 0.6 * fringe())
         // Bent blades, with the outer straw folding over the low gravel.
@@ -319,7 +373,47 @@ export function gardens(streets: Streets, wood: Batch, leaves: Batch) {
       const x = bank(z, side) + side * (inset + 2.4 * scrub() - 1.2)
       const h = height * (0.51 + 0.54 * scrub()) * (0.48 + 0.54 * Math.sin((Math.PI * (z - start)) / (end - start)))
       const y = streets.surface(x, z)
-      spray(leaves, scrub, [x, y + h * 0.42, z], 1.67 * h + 0.56, 1.29 * h, 2, scrub() < 0.37 ? 0xe9d99d : 0xa9c992)
+      spray(
+        leaves,
+        scrub,
+        [x, y + h * 0.31, z],
+        1.54 * h + 0.51,
+        1.27 * h,
+        z % 1 < 0.31 ? 0 : 2,
+        scrub() < 0.37 ? 0xf6beac : 0xdfbada,
+      )
+    }
+  }
+  // Low mats in the gaps behind the rushes. Bury the card centres so
+  // the lower leaves disappear into the grit instead of hovering over it.
+  const herbs = random(20262129)
+  for (const [side, centre, inset, length, height] of [
+    [-1, 2123, 1.48, 3.8, 0.44],
+    [-1, 2138, 1.18, 4.2, 0.37],
+    [-1, 2144, 1.56, 1.7, 0.52],
+    [-1, 2161, 1.65, 3.8, 0.34],
+    [-1, 2169, 2.1, 2.5, 0.27],
+    [1, 2118, 1.7, 3.5, 0.48],
+    [1, 2132, 1.16, 3.2, 0.54],
+    [1, 2135, 1.08, 1.3, 0.41],
+    [1, 2147, 2.7, 1.9, 0.34],
+    [1, 2153, 4.5, 1.6, 0.24],
+  ]) {
+    const count = 2 + Math.ceil(length)
+    for (let j = 0; j < count; j++) {
+      const z = centre + (herbs() - herbs()) * length * 0.66
+      const x = bank(z, side) + side * (inset + 0.9 * (herbs() - herbs()))
+      const h = height * (0.62 + 0.56 * herbs())
+      const y = streets.surface(x, z) + 0.05
+      spray(
+        leaves,
+        herbs,
+        [x, y + h * 0.19, z],
+        h * (1.62 + herbs()),
+        h * 1.58,
+        herbs() < 0.71 ? 0 : 2,
+        herbs() < 0.47 ? 0xefbd95 : 0xcaafcc,
+      )
     }
   }
   return solids

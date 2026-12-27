@@ -5,7 +5,7 @@ import type { Mesh } from 'three'
 import type { Assets } from '../src/world/assets.ts'
 import { createMouth } from '../src/mouth/index.ts'
 import { bank, deposits, wash } from '../src/mouth/banks.ts'
-import { reeds } from '../src/mouth/plants.ts'
+import { gardens, reeds } from '../src/mouth/plants.ts'
 import { Batch } from '../src/world/batch.ts'
 import { loadStreets } from './fixture.ts'
 
@@ -46,6 +46,37 @@ test('Guadalmina gravel and canes keep the mapped shore paths open at walking he
     }
     assert.ok(nearest > 2.5 ** 2)
   }
+})
+
+test('rushes root on both edges of the pool and the sheltered spit, leaving the channel open', () => {
+  const streets = loadStreets()
+  const canes = new Batch(),
+    blades = new Batch(),
+    leaves = new Batch()
+  reeds(streets, canes, blades)
+  gardens(streets, new Batch(), leaves)
+  const west = new Set<number>(),
+    east = new Set<number>(),
+    spit = new Set<number>()
+  for (const batch of [canes, blades, leaves]) {
+    const p = batch.build().attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        z = p.getZ(i)
+      if (z < 2114 || z >= 2177) continue
+      const left = x - bank(z, -1),
+        right = bank(z, 1) - x
+      const inset = Math.min(left, right)
+      assert.ok(inset < 1.1)
+      if (batch === leaves || inset < -0.5 || p.getY(i) > streets.surface(x, z)) continue
+      if (z < 2148) (left < right ? west : east).add(Math.floor(z))
+      if (z >= 2156 && left < right) spit.add(Math.floor(z))
+    }
+  }
+  // Count occupied metres so a single dense tuft cannot stand in for
+  // separated stands, or expand into an unbroken wall.
+  for (const side of [west, east]) assert.ok(side.size >= 10 && side.size <= 24)
+  assert.ok(spit.size >= 4 && spit.size <= 12)
 })
 
 test('washed shoulders reach both water edges without filling the walking line', () => {

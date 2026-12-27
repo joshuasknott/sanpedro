@@ -62,27 +62,37 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
   // and roll the landward edge back under the surveyed ground, with the
   // crest no higher than a shoe. The sand UVs are in absolute metres.
   function ridge(side: number, start: number, end: number, span: number) {
-    const n = Math.ceil((end - start) / 0.62)
+    const n = Math.ceil((end - start) / 0.54)
     let previous: V[] = []
     for (let i = 0; i <= n; i++) {
       const row: V[] = []
       const z = mix(start, end, i / n),
         edge = bank(z, side)
+      // Taper each end in plan as well as in height. Shift the crest
+      // with the toe so the shingle fans project into the water.
       const taper = ease(Math.min(i, n - i) / 4)
-      const width = span * (0.75 + 0.18 * Math.sin(z * 0.48) + 0.27 * rng()) * (0.45 + taper * 0.55)
-      const toe = -0.17 - (0.26 + 0.31 * rng() + 0.2 * Math.sin(z * 1.53)) * taper
+      const shoulder =
+        side === 1 && z > 2134 && z < 2139
+          ? ease((2138 - z) / 3.7)
+          : side === -1 && z > 2155 && z < 2159
+            ? ease((z - 2155) / 4)
+            : 1
+      const width = span * shoulder * (0.74 + 0.19 * Math.sin(z * 0.48) + 0.27 * rng()) * (0.12 + taper * 0.88)
+      const pocket = ease(0.41 + 0.48 * Math.sin(z * 0.81 + side * 2.3) + 0.31 * Math.cos(z * 1.93))
+      const reach = pocket * (z < 2164 ? 0.94 : 0.51)
+      const toe = -0.18 - (0.04 + 0.37 * rng() + reach) * taper
       for (let k = 0; k < 5; k++) {
-        const u = [toe, toe + 0.24, 0.12 + width * 0.1, 0.22 + width * 0.64, 0.28 + width][k]
+        const u = [toe, toe + 0.19, 0.14 + width * 0.1 - reach * 0.51 * taper, 0.22 + width * 0.64, 0.28 + width][k]
         const x = edge + side * u
         const y =
-          floor(x, z) + [-0.055, 0.05, 0.085 + 0.076 * rng(), 0.063 + 0.032 * rng(), -0.054][k] - 0.18 * (1 - taper)
+          floor(x, z) + [-0.055, 0.05, 0.085 + 0.076 * rng(), 0.042 + 0.049 * rng(), -0.054][k] - 0.17 * (1 - taper)
         row.push([x, y, z])
         const j = bed.vertex(
           row[k],
           [0x827f6b, 0xb7b098, 0xe9dccc, 0xfff7f0, 0xfff9f3][k],
           x * 0.42,
           z * 0.42,
-          [0.29, 0.51, 0.96, 1.37, 1.43][k] * (1 + (rng() - 0.5) * (k < 3 ? 0.53 : 0.15)),
+          [0.35, 0.55, 1.03, 1.37, 1.43][k] * (1 + (rng() - 0.5) * (k < 3 ? 0.53 : 0.15)),
         )
         if (i && k) {
           bed.triangle(j - 6, j - 1, j)
@@ -92,9 +102,9 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
       // Scatter in pockets on either side of the crest. Interpolate on
       // the same diagonal as the mesh, well above the bare terrain here.
       if (taper === 1) {
-        const count = Math.floor(7 * scatter() ** 2)
+        const count = Math.floor(10 * scatter() ** 4.5)
         for (let j = 0; j < count; j++) {
-          const k = scatter() < 0.64 ? 2 : 3
+          const k = scatter() < 0.58 ? 2 : 3
           const u = scatter(),
             v = scatter()
           const a = previous[k - 1],
@@ -102,7 +112,7 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
             c = row[k]
           const at = (axis: number) =>
             a[axis] * (1 - Math.max(u, v)) + b[axis] * Math.abs(u - v) + c[axis] * Math.min(u, v)
-          bar.push({ x: at(0), y: at(1), z: at(2), r: 0.04 + 0.073 * scatter() ** 2, wet: k === 2 && u < 0.6 })
+          bar.push({ x: at(0), y: at(1), z: at(2), r: 0.043 + 0.084 * scatter() ** 2, wet: k === 2 && u < 0.6 })
         }
       }
       previous = row
@@ -111,12 +121,12 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
   // Protected west bank and the broad shingle fan opposite it. The latter
   // spreads across the open beach before pinching in at the last bend.
   ridge(-1, 2087, 2110, 2.2)
-  ridge(-1, 2111, 2144, 3.1)
+  ridge(-1, 2111, 2147.65, 3.1)
   ridge(1, 2089, 2115, 2.7)
-  ridge(1, 2114, 2136, 4.5)
-  ridge(-1, 2156, 2171, 3.5)
+  ridge(1, 2114, 2137.6, 4.1)
+  ridge(-1, 2155.35, 2171, 3.12)
   ridge(-1, 2170.5, 2197, 3.9)
-  ridge(1, 2146, 2164, 8.8)
+  ridge(1, 2145.45, 2164, 6.35)
   ridge(1, 2163.5, 2179, 6.2)
   ridge(1, 2179.5, 2193, 3.2)
 
@@ -141,9 +151,9 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
     const a = TAU * rng(),
       c = Math.cos(a),
       s = Math.sin(a),
-      ratio = 0.49 + 0.44 * rng()
+      ratio = 0.38 + 0.55 * rng()
     const chip = r < 0.13
-    const h = r * (0.32 + 0.42 * rng()) * (chip ? 0.56 : 1),
+    const h = r * (0.25 + 0.54 * rng()) * (chip ? 0.56 : 1),
       tint = (wet ? 0.64 : 0.97) * (0.86 + 0.32 * rng())
     // A single ring suffices for the small chips. Keep the second
     // shoulder and a flatter, chipped crown on the larger riprap.
@@ -162,15 +172,15 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
         v = radius * ratio * Math.sin(angle)
       const dx = c * u - s * v,
         dz = s * u + c * v,
-        t = 0.52 + rng() * 0.28
+        t = 0.41 + rng() * 0.43
       if (chip) {
-        b.vertex([x + dx, floor(x + dx, z + dz) + lift - 0.018, z + dz], base, 0, 0, tint * 0.34)
+        b.vertex([x + dx, floor(x + dx, z + dz) + lift - 0.029, z + dz], base, 0, 0, tint * 0.34)
         b.triangle(center + 1 + i, center, center + 1 + ((i + 1) % sides))
         continue
       }
       b.vertex([x + dx, floor(x + dx, z + dz) - 0.024, z + dz], base, 0, 0, tint * 0.23)
       b.vertex(
-        [x + dx * t, floor(x + dx * t, z + dz * t) + lift + h * (0.58 + rng() * 0.42) + 0.009, z + dz * t],
+        [x + dx * t, floor(x + dx * t, z + dz * t) + lift + h * (0.44 + rng() * 0.56) + 0.009, z + dz * t],
         base,
         0,
         0,
@@ -197,16 +207,17 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
     [-1, 2156, 2196, 0.26],
     [1, 2146, 2191, 0.32],
   ]) {
-    for (let mid = start + 1; mid < end - 1; mid += 1.2 + rng() * 4) {
+    for (let mid = start + 1; mid < end - 1; mid += 0.65 + rng() ** 1.4 * 6.2) {
       const spread = 0.63 + rng() * 1.15,
-        offset = rng() * 0.95
-      for (let i = 0; i < 38; i++) {
+        offset = rng() * 1.39 - 0.28,
+        largeCount = 3 + Math.floor(rng() ** 2 * 12)
+      for (let i = 0; i < 32; i++) {
         const z = mid + (rng() - rng()) * spread
         const d = offset + (rng() - rng()) * 1.38 + 0.27
         const x = bank(z, side) + side * d
-        const large = i < 9
+        const large = i < largeCount
         if (!large && z >= 2146 && d > -0.2 && d < 1.3) continue
-        const r = large ? scale * (0.43 + 0.57 * rng()) : 0.035 + 0.086 * rng() ** 2
+        const r = large ? Math.max(0.13, scale * (0.28 + 0.72 * rng() ** 1.42)) : 0.035 + 0.086 * rng() ** 2
         rock(large ? stones : grit, x, z, r, d < 0.45)
       }
     }
@@ -214,20 +225,23 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
   // Half-buried clusters of larger wet stones just beyond the toe.
   // They break the shadow line without continuing across the channel.
   const washout = random(214013)
-  for (const [side, z0] of [
-    [1, 2118],
-    [1, 2133],
-    [-1, 2137],
-    [1, 2148],
-    [1, 2156],
-    [-1, 2162],
-    [-1, 2173],
-    [1, 2176],
+  for (const [side, z0, reach, size] of [
+    [1, 2118, 1.46, 0.27],
+    [1, 2134, 0.87, 0.38],
+    [-1, 2125, 1.36, 0.51],
+    [-1, 2138, 1.22, 0.43],
+    [-1, 2144, 1.31, 0.32],
+    [1, 2148, 0.82, 0.24],
+    [1, 2157, 1.29, 0.32],
+    [-1, 2161, 1.17, 0.39],
+    [-1, 2173, 0.72, 0.23],
   ]) {
-    for (let j = 0; j < 9; j++) {
-      const z = z0 + (washout() - 0.5) * 3.6
-      const x = bank(z, side) - side * (0.16 + 0.58 * washout())
-      rock(stones, x, z, 0.135 + 0.17 * washout() ** 2, true)
+    for (let j = 0; j < 15; j++) {
+      const t = washout() - washout()
+      const z = z0 + t * 1.78
+      const x = bank(z, side) - side * reach * (0.5 + 0.64 * t + 0.66 * (washout() - washout()))
+      const r = j === 0 ? size : 0.046 + (size - 0.046) * washout() ** 2.4
+      rock(r > 0.13 ? stones : grit, x, z, r, true)
     }
   }
   for (const { x, y, z, r, wet } of bar) rock(grit, x, z, r, wet, y - floor(x, z))
@@ -275,7 +289,8 @@ export function wash(streets: Streets, bed: Batch, grit: Batch) {
         const wet = ease(Math.min(x - bank(z, -1), bank(z, 1) - x) / 2 + 0.5)
         const end = i === bend - 2 ? j : i === bend + 2 ? count - j : count
         const fade = 1 - ease(end / 6)
-        const width = (1.64 + 0.57 * Math.sin(z * 1.21 + side) + 0.76 * rng()) * (1 - 0.76 * wet)
+        const shore = 1 - Math.abs(2 * wet - 1)
+        const width = (1.42 + 0.56 * Math.sin(z * 1.21 + side) + 0.76 * rng()) * (1 - 0.76 * wet) + 1.12 * shore
         const row: V[] = []
         // Let the outside of the shoulder slump below the water surface.
         for (const [u, h, light] of [
@@ -289,7 +304,12 @@ export function wash(streets: Streets, bed: Batch, grit: Batch) {
             pz = z + side * u * mix(a[1], b[1], t)
           const p: V = [px, streets.surface(px, pz) + h - 0.13 * fade, pz]
           row.push(p)
-          const k = bed.vertex(p, 0xefe3d2, px * 0.42, pz * 0.42, light * (0.88 + 0.22 * rng()))
+          // Let the wash meet the channel at a different angle on each
+          // shoulder, following the local water edge at this vertex.
+          const margin = Math.min(px - bank(pz, -1), bank(pz, 1) - px)
+          const soaked = ease(0.78 + margin * 0.72) * ease(u - 0.92)
+          const tint = mix(light, 0.38, soaked)
+          const k = bed.vertex(p, u > 1.3 ? 0xfff7f0 : 0xefe3d2, px * 0.42, pz * 0.42, tint * (0.9 + 0.2 * rng()))
           if (!first && row.length > 1) {
             bed.triangle(k - 6, k - 1, k)
             bed.triangle(k - 6, k, k - 5)
@@ -305,7 +325,7 @@ export function wash(streets: Streets, bed: Batch, grit: Batch) {
           for (let k = 0; k < 5; k++) {
             const angle = (k * TAU) / 5 + 0.27 * rng()
             grit.vertex(
-              [px + radius * Math.cos(angle), py - 0.025, pz + 0.81 * radius * Math.sin(angle)],
+              [px + radius * Math.cos(angle), py - 0.043, pz + 0.81 * radius * Math.sin(angle)],
               color,
               0,
               0,
