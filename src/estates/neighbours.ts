@@ -1,3 +1,4 @@
+import { random } from '../math.ts'
 import { finish, type Work } from './finishes.ts'
 import type { Gate, Palette } from './layout.ts'
 import type { V } from '../world/batch.ts'
@@ -119,12 +120,22 @@ const elevations = new Map<number, Elevation>([
 ])
 
 export function dressNeighbour(key: number, style: Palette, gate?: Gate) {
+  // The aerial view shows a pair of warm paved aprons on the south
+  // neighbour. Retain its generated ironwork and both gate shapes.
+  // The light stone skirting is an inferred finish, as on the nearby villas.
+  if (key === 30188 && gate) {
+    style.base = 'ashlar'
+    style.plinth = 0xdecbb0
+    style.drive = 0xcba88e
+    style.cap = 0xbe865f
+    return
+  }
   const elevation = elevations.get(key)
   if (!elevation) return
   const { gate: height, ...paint } = elevation
   Object.assign(style, paint, {
     stone: paint.frontage === 'railings',
-    base: 'flush',
+    base: paint.frontage === 'courtyard' && gate ? 'render' : 'flush',
     tiled: false,
     lamps: paint.frontage === 'portico',
   })
@@ -135,6 +146,13 @@ export function dressNeighbour(key: number, style: Palette, gate?: Gate) {
 }
 
 type Local = (u: number, h: number, d: number) => V
+
+// Match the axis of the straight street segment in the survey. These
+// corner plots have long returns on other roads with different planting.
+function facingLane(kind: Frontage | undefined, dx: number, dz: number) {
+  const along = 0.594 * dx + 0.805 * dz
+  return kind === 'pyramids' ? along < -0.98 : along > 0.98
+}
 
 // Shared by the boundary and both jambs. Put the silhouettes in the main
 // batch and reserve the raised panels and hanging lanterns for close range.
@@ -181,6 +199,24 @@ export function neighbourPier(
       const c = (i: number) => corner(i, d * 0.64, top)
       m.quad(c(0), c(1), c(2), c(3), style.cap)
     }
+  } else if (kind === 'pyramids' && facingLane(kind, a - x, b - z)) {
+    // The painted posts pick up soil staining at the paving and a
+    // short line of shadow under the overhanging ceramic points.
+    const r = d + 0.004
+    m.course(
+      p(-d, -0.11, r),
+      p(d, -0.11, r),
+      p(d, 0.25, r),
+      p(-d, 0.25, r),
+      style.plinth,
+      finish.lime,
+      w / 2,
+      0.24,
+      4,
+      44,
+      0.4,
+    )
+    m.quad(p(-r, h - 0.048, r), p(r, h - 0.048, r), p(r, h, d + 0.036), p(-r, h, d + 0.036), 0xa79079)
   } else if (kind === 'fluted' && h > 1) {
     block(-0.12, 0.39, w + 0.065, style.plinth)
     block(0.39, 0.45, w + 0.094, style.cap)
@@ -221,8 +257,50 @@ export function neighbourPier(
   }
 }
 
+// Recess the fields behind proud rails and bevelled stiles. Keep the
+// hinge straps, lock and existing centre meeting strip clear.
+function framedLeaves(m: Work, style: Palette, p: Local, half: number, h: number) {
+  const white = style.frontage === 'courtyard'
+  const paint = white ? 0xf9f7ee : style.frontage === 'portico' ? 0x633e28 : 0x344338
+  const edge = white ? 0xb3aea0 : 0x211d16
+  for (const side of [-1, 1]) {
+    const x = side * (half - 0.23)
+    const inner = 0.09 * side
+    const stile = (u: number, d: number, y: number) => p(x + u * side, y, d)
+    const low = 0.14,
+      high = h - 0.066
+    const strip = (a: number, d: number, b: number, e: number, colour: number) =>
+      m.quad(stile(a, d, low), stile(b, e, low), stile(b, e, high), stile(a, d, high), colour)
+    strip(-0.063, 0.029, -0.042, 0.067, edge)
+    strip(-0.042, 0.067, 0.042, 0.067, paint)
+    strip(0.042, 0.067, 0.063, 0.029, edge)
+    // On the white shuttered gate a midrail splits the louvres. Leave
+    // the long boards and the black strap hinges visible on the timber.
+    for (const y of white ? [0.17, 0.82, h - 0.18] : [0.17, h - 0.18]) {
+      const end = x - side * 0.04
+      m.quad(p(inner, y, 0.029), p(end, y, 0.029), p(end, y + 0.018, 0.059), p(inner, y + 0.018, 0.059), edge)
+      m.quad(
+        p(inner, y + 0.018, 0.059),
+        p(end, y + 0.018, 0.059),
+        p(end, y + 0.085, 0.059),
+        p(inner, y + 0.085, 0.059),
+        paint,
+      )
+      m.quad(
+        p(inner, y + 0.085, 0.059),
+        p(end, y + 0.085, 0.059),
+        p(end, y + 0.099, 0.029),
+        p(inner, y + 0.099, 0.029),
+        paint,
+      )
+    }
+  }
+}
+
 export function gateTrim(m: Work, style: Palette, p: Local, w: number, h: number, fine: boolean) {
-  if (style.frontage === 'railings') {
+  if (fine && (style.frontage === 'ochre' || style.frontage === 'courtyard' || style.frontage === 'portico')) {
+    framedLeaves(m, style, p, w, h)
+  } else if (style.frontage === 'railings') {
     if (!fine) {
       m.quad(p(-w, 0.062, -0.01), p(w, 0.062, -0.01), p(w, h, -0.01), p(-w, h, -0.01), 0x555046)
       return
@@ -285,6 +363,132 @@ export function gateTrim(m: Work, style: Palette, p: Local, w: number, h: number
   }
 }
 
+// Relief for the long limewashed boundary. Work in metres across each
+// mitred bay, interpolating the foot and coping separately on slopes.
+function limeBay(m: Work, style: Palette, p: Local, width: number) {
+  const h = style.height
+  const run = (low: number, d: number, high: number, e: number, tint: number) =>
+    m.quad(p(0, low, d), p(width, low, d), p(width, high, e), p(0, high, e), tint)
+  // Narrow recessed shadow below the wash and a returned drip edge.
+  run(h - 0.145, 0.15, h - 0.12, 0.15, 0xc7beac)
+  run(h - 0.12, 0.15, h - 0.092, 0.181, style.plinth)
+  run(h - 0.092, 0.181, h - 0.01, 0.181, style.cap)
+  if (width < 3.8) return
+  // Ragged blades growing against the render on the narrow verge.
+  const [x, , z] = p(0, 0, 0)
+  const seed = random(Math.round(x * 613) ^ Math.round(z * 6979))
+  for (let i = 0; i < 3; i++) {
+    const u = ((i + 0.28 + seed() * 0.47) * width) / 3
+    const rise = 0.13 + 0.12 * seed()
+    m.spray(
+      p(u - 0.24, -0.035, 0.174),
+      p(u + 0.29, -0.035, 0.174),
+      p(u + 0.26, rise, 0.19),
+      p(u - 0.19, rise * 0.72, 0.183),
+      0x797439,
+      i % 2,
+    )
+  }
+  const centre = width / 2
+  const side = (u: number, d: number) => p(centre + u, h - 0.095, d)
+  // Low, broad pilasters with a scuffed foot and a sunlit arris. Set
+  // them inside the existing projection of the coping and end piers.
+  const l = centre - 0.174,
+    r = centre + 0.174
+  m.face(
+    p(l, -0.12, 0.19),
+    p(r, -0.12, 0.19),
+    side(0.174, 0.19),
+    side(-0.174, 0.19),
+    style.wall,
+    finish.lime,
+    0.095,
+    0.38,
+    0.44,
+  )
+  for (const s of [-1, 1]) {
+    const u = s * 0.174,
+      v = s * 0.209
+    m.quad(p(centre + u, -0.12, 0.19), p(centre + v, -0.12, 0.143), side(v, 0.143), side(u, 0.19), style.plinth)
+  }
+  m.quad(side(-0.174, 0.19), side(0.174, 0.19), p(r, h - 0.069, 0.18), p(l, h - 0.069, 0.18), style.cap)
+}
+
+// Fold a band of the privet texture up through the clipped crown and
+// back down into it. Both ends disappear inside the hedge, so the outline
+// also reads from the side and from the higher chase camera.
+function tuft(m: Work, p: Local, u: number, r: number, h: number, rise: number, colour: number) {
+  const flank = (x: number) => [
+    p(x, h - 0.42, -0.32),
+    p(x, h - 0.28, -0.31),
+    p(x, h - 0.2, -0.53),
+    p(x, h - 0.29, -0.72),
+  ]
+  const middle = [
+    p(u, h - 0.48, -0.29),
+    p(u, h + rise * 0.38, -0.135),
+    p(u + 0.11, h + rise, -0.46),
+    p(u + 0.14, h - 0.29, -0.74),
+  ]
+  for (const sign of [-1, 1]) {
+    const side = flank(u + sign * r)
+    for (let i = 0; i < 3; i++) {
+      m.course(
+        side[i],
+        middle[i],
+        middle[i + 1],
+        side[i + 1],
+        colour,
+        finish.privet,
+        r / 2.7,
+        0.42,
+        i * 39 + 4,
+        39,
+        i === 0 ? 0.72 : 1,
+      )
+    }
+  }
+}
+
+function hedgeGrowth(m: Work, style: Palette, p: Local, width: number) {
+  const tall = style.frontage === 'ochre'
+  const [x, , z] = p(0, 0, 0)
+  const rnd = random(Math.round(x * 311) ^ Math.round(z * 1753))
+  const crown = tall ? 2.9 : Math.max(style.height + 0.48, 2.05)
+  // Each fan starts inside the hedge. A tilted fan leaning out over the
+  // face and one rising through the shoulder keep their volume along the street.
+  const n = Math.floor(width / (tall ? 1.28 : 1.62))
+  for (let i = 0; i < n; i++) {
+    const u = 0.74 + ((i + 0.18 + rnd() * 0.64) / n) * (width - 1.48)
+    const r = Math.min(0.46 + 0.4 * rnd(), u - 0.35, width - u - 0.35),
+      rise = 0.19 + rnd() * (tall ? 0.55 : 0.38)
+    const d = -0.08 - rnd() * 0.2
+    if ((tall && i % 2 === 1) || (style.frontage === 'courtyard' && i === 1)) {
+      tuft(m, p, u, Math.min(r * 1.47, u - 0.38, width - u - 0.38), crown, rise * 0.53, style.hedge)
+    }
+    const root = crown - 0.33
+    m.spray(
+      p(u - r * 0.71, root, -0.45),
+      p(u + r * 0.71, root, -0.4),
+      p(u + r, crown + rise, d - 0.31),
+      p(u - r, crown + rise * 0.8, d + 0.15),
+      style.hedge,
+      i % 2,
+    )
+    if (!tall && rnd() < 0.5) continue
+    const y = crown - (tall ? 0.6 + rnd() * 1.42 : 0.24)
+    const reach = tall ? 0.57 : 0.34
+    m.spray(
+      p(u - r * 0.74, y, -0.29),
+      p(u + r * 0.74, y, -0.31),
+      p(u + r * 0.83, y + reach, -0.035),
+      p(u - r, y + reach * 1.24, -0.16),
+      tall ? 0x485735 : 0x586638,
+      1 - (i % 2),
+    )
+  }
+}
+
 // Low rendered planters and the red brick frieze follow the grade between
 // the very same mitres as the wall. Keep the shoots behind the coping.
 export function gardenTrim(
@@ -311,17 +515,28 @@ export function gardenTrim(
     m.quad(a(h - 0.41, 0.17), b(h - 0.41, 0.17), b(h - 0.36, 0.17), a(h - 0.36, 0.17), style.cap)
     m.quad(a(h, 0), b(h, 0), b(h + 0.39, 0), a(h + 0.39, 0), 0x293229)
   }
-  if (width < 2.6) return
-  const palm = style.frontage === 'planter'
-  if (!palm && style.frontage !== 'ochre') return
   const point = (t: number, y: number, d: number): V => {
     const l = a(y, d),
       r = b(y, d)
     return [l[0] + (r[0] - l[0]) * t, l[1] + (r[1] - l[1]) * t, l[2] + (r[2] - l[2]) * t]
   }
-  const [x, , z] = a(0, 0)
+  const [x, , z] = a(0, 0),
+    [xx, , zz] = b(0, 0)
+  const at: Local = (u, y, d) => point(u / width, y, d)
+  const lane = facingLane(style.frontage, (xx - x) / width, (zz - z) / width)
+  if (lane && style.frontage === 'courtyard') limeBay(m, style, at, width)
+  if (width < 2.6) return
+  if (
+    lane &&
+    (style.frontage === 'ochre' ||
+      style.frontage === 'pyramids' ||
+      style.frontage === 'courtyard' ||
+      style.frontage === 'portico')
+  ) {
+    hedgeGrowth(m, style, at, width)
+  }
   const phase = Math.sin(x * 0.63 + z * 0.96)
-  if (palm) {
+  if (style.frontage === 'planter') {
     // Dwarf fan palms stand clear of the wall face inside the planting bed.
     for (let j = 0; j < 2; j++) {
       const t = j ? 0.72 : 0.31,
@@ -336,17 +551,28 @@ export function gardenTrim(
         )
       }
     }
-  } else {
-    for (let i = 0; i < 5; i++) {
-      const t = 0.36 + phase * 0.19 + i * 0.069,
-        y = 2.38 + Math.sin(i * 1.56 + phase) * 0.27
+  } else if (style.frontage === 'ochre' && lane && phase > 0.55 && width > 3.2) {
+    // Small bracts emerge from the same branching growth. Avoid a row
+    // of detached red clumps on every section of the tall green screen.
+    const centre = width * (0.31 + 0.28 * phase)
+    for (let i = -2; i <= 2; i++) {
+      const u = centre + i * 0.24,
+        y = 2.44 + phase * 0.15 - i * i * 0.064
       m.spray(
-        point(t - 0.094, y, -0.14),
-        point(t + 0.094, y, -0.14),
-        point(t + 0.092, y + 0.56, -0.13),
-        point(t - 0.092, y + 0.56, -0.13),
-        i % 2 ? 0xac3141 : 0x657327,
-        i % 2,
+        at(u - 0.36, y, -0.32),
+        at(u + 0.31, y, -0.27),
+        at(u + 0.54, y + 0.57, -0.03),
+        at(u - 0.45, y + 0.67, -0.13),
+        0x495b2c,
+        i & 1,
+      )
+      m.spray(
+        at(u - 0.15, y + 0.15, -0.26),
+        at(u + 0.12, y + 0.14, -0.28),
+        at(u + 0.29, y + 0.48, 0.005),
+        at(u - 0.11, y + 0.52, -0.06),
+        i % 2 ? 0x984144 : 0xab343d,
+        i & 1,
       )
     }
   }

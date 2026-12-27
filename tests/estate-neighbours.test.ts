@@ -4,7 +4,7 @@ import { Work } from '../src/estates/finishes.ts'
 import { fronts, profiles } from '../src/estates/fronts.ts'
 import { entrance } from '../src/estates/gates.ts'
 import { layout } from '../src/estates/layout.ts'
-import { dressNeighbour } from '../src/estates/neighbours.ts'
+import { dressNeighbour, gardenTrim, gateTrim } from '../src/estates/neighbours.ts'
 import { walls } from '../src/estates/walls.ts'
 import { loadStreets } from './fixture.ts'
 
@@ -31,7 +31,7 @@ test('only the seven street elevations receive custom joinery, including their c
     const [key, era, , width] = standard[i]
     const expected = era > 0 ? selected.get(key) : undefined
     assert.equal(style.frontage, expected, String(key))
-    if (!selected.has(key)) {
+    if (!selected.has(key) && !(key === 30188 && gate)) {
       // A previously unselected key must leave even the random finishes
       // and gate crown intact. This includes the separately built home.
       const original = structuredClone({ style, gate })
@@ -53,14 +53,21 @@ test('only the seven street elevations receive custom joinery, including their c
 
 test('the neighbouring walls and recessed gates fit behind the footway at both detail levels', () => {
   const streets = loadStreets()
-  let triangles = 0
-  for (const plot of surveyed) {
-    if (!plot.style.frontage) continue
+  let triangles = 0,
+    paired = 0
+  for (const [index, plot] of surveyed.entries()) {
+    const south = standard[index][0] === 30188 && !!plot.gate
+    if (!plot.style.frontage && !south) continue
+    if (south) {
+      assert.equal(plot.style.base, 'ashlar')
+      assert.ok(Math.abs(2 * plot.gate!.half - plot.gate!.post - standard[index][3] / 10) < 1e-6)
+    }
     for (const fine of [false, true]) {
       const work = new Work()
       walls(streets, plot, work, fine)
       if (plot.gate) entrance(streets, plot.gate, plot.style, work, fine)
-      triangles += work.count
+      if (south) paired += work.count
+      else triangles += work.count
       const geometry = work.build()
       const p = geometry.getAttribute('position')
       assert.ok(p.count > 0)
@@ -76,6 +83,54 @@ test('the neighbouring walls and recessed gates fit behind the footway at both d
       geometry.dispose()
     }
   }
+  assert.ok(paired > 0 && paired <= 1578) // Keep the existing budget on the two-drive frontage.
   // The previous generic fronts used roughly 7,800 triangles in total.
   assert.ok(triangles > 0 && triangles <= 7800, String(triangles))
+})
+
+test('wall relief follows the grade and the gate rails stay inside the jambs', () => {
+  const { style, gate } = surveyed.find((p) => p.style.frontage === 'courtyard' && p.gate)!
+  assert.ok(gate)
+  // Sweep the long frontage through small changes of bearing. Check in
+  // its own frame, so a projection onto either world axis cannot pass.
+  for (const angle of [0.82, 0.94, 1.06]) {
+    const dx = Math.cos(angle),
+      dz = Math.sin(angle)
+    const point = (u: number, y: number, d: number): [number, number, number] => [
+      u * dx - d * dz,
+      y + u * 0.04,
+      u * dz + d * dx,
+    ]
+    const work = new Work()
+    gardenTrim(
+      work,
+      style,
+      (y, d) => point(0, y, d),
+      (y, d) => point(6, y, d),
+      6,
+    )
+    const geometry = work.build()
+    const p = geometry.getAttribute('position')
+    let post = false,
+      foliage = false
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) * dx + p.getZ(i) * dz
+      const d = p.getZ(i) * dx - p.getX(i) * dz
+      const h = p.getY(i) - u * 0.04
+      assert.ok(u >= -0.001 && u <= 6.001 && d >= -0.77 && d <= 0.196)
+      if (d > 0.185 && h > 1.5 && h < style.height) post = true
+      if (d < 0 && h > style.height + 0.6) foliage = true
+    }
+    assert.ok(post && foliage)
+    geometry.dispose()
+  }
+  const work = new Work()
+  const half = gate.half - gate.post / 2
+  gateTrim(work, style, (x, y, z) => [x, y, z], half, gate.height, true)
+  const leaves = work.build()
+  leaves.computeBoundingBox()
+  const { min, max } = leaves.boundingBox!
+  assert.ok(min.x > -half && max.x < half && min.y > 0 && max.y < gate.height)
+  assert.ok(max.z - min.z > 0.03 && max.z < gate.post / 2)
+  leaves.dispose()
 })
