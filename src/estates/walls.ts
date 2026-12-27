@@ -3,6 +3,7 @@ import type { Point } from '../math.ts'
 import type { V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
 import { finish, Work } from './finishes.ts'
+import { bendDoor, fairway, sideScreen } from './crossing.ts'
 import { canopy } from './gates.ts'
 import { neighbourPier, gardenTrim } from './neighbours.ts'
 import { hinge } from './layout.ts'
@@ -12,7 +13,7 @@ import { hedge, type Section } from './hedge.ts'
 // Choose once for the whole frontage, independently of the layout RNG.
 function masonry(plot: Plot) {
   const { style, points } = plot
-  if (style.frontage) {
+  if (style.frontage || style.crossing) {
     const rail = style.frontage === 'railings'
     return {
       screen: rail ? 0.61 : 0,
@@ -87,6 +88,12 @@ function pier(m: Work, p: Section, style: Palette, height: number, size: number,
   }
   const post = (h: number, w: number, high: number, tint: number) =>
     m.box(x, y + h, z, w, high, w, tint, nz / norm, -nx / norm)
+  if (style.crossing) {
+    if (style.crossing === 'court') height = 1.68
+    if (!fine) post(height / 2 - 0.08, size, height + 0.16, style.wall)
+    else if (style.crossing !== 'slats') post(height + 0.015, size + 0.048, 0.04, style.cap)
+    return
+  }
   if (!fine) {
     post(height / 2 - 0.08, size, height + 0.16, style.stone ? 0xe7d8c4 : style.wall)
   } else {
@@ -431,15 +438,41 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
   if (plot.boundary) return division(streets, plot, m, fine)
   const { points, style, gate, entry, endPost } = plot
   const trim = masonry(plot)
+  if (style.crossing === 'fairway' && gate) {
+    // The hedge helper grows on the inside of a wall. Here its spine
+    // itself is the boundary, so centre its full width on the solids.
+    const path: Point[] = [fairway[0]]
+    for (let i = 1; i < fairway.length; i++) {
+      const a = fairway[i - 1],
+        b = fairway[i]
+      const n = Math.ceil(distance(a, b) / 2.5)
+      for (let j = 1; j <= n; j++) path.push({ x: mix(a.x, b.x, j / n), z: mix(a.z, b.z, j / n) })
+    }
+    const line = path.map((_, i) => {
+      const s = section(streets, path, i, 0, path.length - 1)
+      s.x += s.nx * 0.47
+      s.z += s.nz * 0.47
+      return s
+    })
+    hedge(m, line, { ...style, height: 2.07, hedge: 0x314723 }, 0.15, fine)
+  }
   function run(path: Point[], start: number, end: number, cheek = 0) {
     if (start === end) return
     let a = section(streets, path, start, start, end)
     if (!cheek) pier(m, a, style, style.height + 0.09, 0.386, fine)
-    const planting = !cheek && style.hedge ? [a] : undefined
+    const court = style.crossing === 'court' && !cheek && start === 0
+    const screen = style.crossing === 'slats' && gate && !cheek && start === 0
+    const planting = !cheek && (style.hedge || court || screen) ? [a] : undefined
     let offset = 0
     for (let i = start; i < end; i++) {
       const origin = a,
         dest = section(streets, path, i + 1, start, end)
+      if (style.crossing === 'bend' && i === 1 && end === 3) {
+        bendDoor(m, a, dest, style, fine)
+        offset += distance(a, dest)
+        a = dest
+        continue
+      }
       const spacing = style.frontage === 'pyramids' ? 3.9 : style.hedge ? 6.8 : 8
       const count = Math.ceil(distance(a, dest) / spacing)
       const normalAtEdge = normal(a, dest)
@@ -461,7 +494,7 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
         panel(m, a, b, style, trim, offset, fine, cheek)
         planting?.push(b)
         offset += distance(a, b)
-        if (fine && !cheek && last && start === 0 && trim.cabinet)
+        if (fine && !cheek && last && start === 0 && (trim.cabinet || (style.crossing === 'bend' && end === 3)))
           cabinet(m, a, b, style, style.height - trim.screen)
         if (style.frontage && !cheek) {
           if (!last && (style.frontage === 'pyramids' || style.frontage === 'portico'))
@@ -493,7 +526,12 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
         a = b
       }
     }
-    if (planting) hedge(m, planting, style, style.height - trim.screen, fine)
+    if (planting) {
+      // End at the corner, before the short turn into the gate cheek.
+      if (court || screen) planting.pop()
+      const bed = court ? { ...style, hedge: 0x485926 } : screen ? { ...style, hedge: 0x4e612d } : style
+      hedge(m, planting, bed, style.height - trim.screen, fine)
+    }
     if (cheek) return
     if (end !== points.length - 1 || endPost) {
       pier(m, a, style, style.height + 0.09, 0.386, fine)
@@ -534,19 +572,21 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
   let path = points
   const kind = style.frontage
   const right = kind === 'pyramids' || kind === 'fluted'
-  if (right || kind === 'railings' || kind === 'planter' || kind === 'ochre') {
+  const slats = style.crossing === 'slats'
+  if (right || slats || kind === 'railings' || kind === 'planter' || kind === 'ochre') {
     const i = right ? entry + 1 : entry
     const a = points[i],
       b = points[i + (right ? 1 : -1)]
-    if (b && distance(a, b) > 2.7) {
+    if (b && distance(a, b) > (slats ? 2.1 : 2.7)) {
       const t = 1.4 / distance(a, b)
       path = points.slice()
       path[i] = { x: mix(a.x, b.x, t), z: mix(a.z, b.z, t) }
       const start = right ? i : i - 1
       const inner = section(streets, path, i, start, start + 1)
       const end = section(streets, points, i, start, start + 1)
-      pier(m, end, style, 2.12, 0.386, fine)
-      if (!fine) {
+      pier(m, end, style, slats ? 1.66 : 2.12, 0.386, fine)
+      if (slats) sideScreen(m, inner, end, fine)
+      else if (!fine) {
         const [l, r] = right ? [end, inner] : [inner, end]
         m.face(
           corner(l, -0.02, 0),
@@ -566,5 +606,5 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
   run([points[entry], hinge(gate, -1)], 0, 1, rise)
   run([hinge(gate, 1), points[entry + 1]], 0, 1, -rise)
   run(path, entry + 1, points.length - 1)
-  if (!style.frontage) sideDoor(streets, plot, m, fine)
+  if (!style.frontage && !style.crossing) sideDoor(streets, plot, m, fine)
 }

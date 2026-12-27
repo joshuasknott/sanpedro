@@ -2,6 +2,7 @@ import { random } from '../math.ts'
 import type { Point } from '../math.ts'
 import type { V } from '../world/batch.ts'
 import { finish } from './finishes.ts'
+import { dressCrossing, fairway, type Crossing } from './crossing.ts'
 import { fronts, profiles } from './fronts.ts'
 import { dressNeighbour, type Frontage } from './neighbours.ts'
 
@@ -11,6 +12,7 @@ export interface Solid extends Point {
 
 export interface Palette {
   frontage?: Frontage
+  crossing?: Crossing
   wall: number
   cap: number
   plinth: number
@@ -181,7 +183,14 @@ export function layout(solids: Solid[]) {
       : palette(r, random(Math.round(begin.x * 1103) ^ Math.round(begin.z * 73689))())
     const index = row[0]
     const gate = index < 0 ? undefined : entry(points[index], points[index + 1], row[1], style, r, surveyed?.[3])
-    if (surveyed && surveyed[1] > 0) dressNeighbour(surveyed[0], style, gate)
+    if (surveyed && surveyed[1] > 0) {
+      dressNeighbour(surveyed[0], style, gate)
+      dressCrossing(surveyed[0], style, gate)
+      if (gate && style.crossing === 'fairway') {
+        for (let i = 1; i < fairway.length; i++) barrier(solids, fairway[i - 1], fairway[i])
+        solids.push({ ...fairway.at(-1)!, r: 0.33 })
+      }
+    }
     const endPost = !starts.has(end.x + ',' + end.z)
     for (let i = 1; i < points.length; i++) {
       if (gate && i === index + 1) {

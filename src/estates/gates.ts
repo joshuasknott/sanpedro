@@ -1,5 +1,6 @@
 import { mix, random } from '../math.ts'
 import { finish, Work } from './finishes.ts'
+import { crossingGate } from './crossing.ts'
 import { gateTrim, neighbourPier } from './neighbours.ts'
 import { at } from './layout.ts'
 import type { Gate, Palette } from './layout.ts'
@@ -53,6 +54,8 @@ function drive(m: Work, streets: Streets, g: Gate, style: Palette) {
     const [x, , z] = at(g, u, 0, 0)
     lip = Math.min(lip, (streets.nearest(x, z)?.edge ?? 2.5) - 1.76)
   }
+  // The kerb bends inward between the two ends of the fairway apron.
+  if (style.crossing === 'fairway') lip -= 0.04
   function point(u: number, d: number, lift: number): V {
     const [x, , z] = at(g, u, 0, d)
     return [x, floor(streets, x, z) + lift, z]
@@ -329,6 +332,11 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
     right = ground(g.half)
   const local: Local = (u, h, d) => at(g, u, mix(left, right, 0.5 + u / (2 * g.half)) + h, d - g.inset)
   const level = (u: number) => Math.max(left, right) - mix(left, right, 0.5 + u / (2 * g.half))
+  if (style.crossing) {
+    crossingGate(m, g, style, (u, h, d) => local(u, h + level(u), d), fine)
+    if (!fine) drive(m, streets, g, style)
+    return
+  }
   const modern = style.profile === finish.louvre
   const r = random(Math.round(g.x * 14371) ^ Math.round(g.z * 3791))
   const covered = style.frontage
