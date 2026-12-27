@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { random, TAU } from '../math.ts'
+import { clamp, random, TAU } from '../math.ts'
 import type { Assets } from '../world/assets.ts'
 
 // Small chips embedded in sand. Wrap each footprint across the texture seam,
@@ -18,17 +18,24 @@ function gravel() {
       s = Math.sin(angle)
     const base = 82 + 106 * rng(),
       warm = rng() * 0.19
-    const extent = Math.ceil(r + 1)
+    // Split shell valves leave a thin chalky rim and an open hinge.
+    // Keep the smallest grit solid so subpixel edges don't shimmer.
+    const shell = i % 13 === 0 && r > 2.7
+    const extent = Math.ceil(r * (shell ? 1.5 : 1.26))
     for (let a = -extent; a <= extent; a++)
       for (let b = -extent; b <= extent; b++) {
-        const d = ((a * c + b * s) / r) ** 2 + ((b * c - a * s) / w) ** 2
-        if (d >= 1.5) continue
+        const u = (a * c + b * s) / r,
+          v = (b * c - a * s) / w
+        if (Math.abs(u) > 1.23) continue
+        const d = u * u + v * v * (1 + u * (shell ? 0.68 : 0.22))
+        if (d >= 1.5 || (shell && (u > 0.63 || (u + 0.19) ** 2 + v * v < 0.24))) continue
         const k = 4 * (((x + a) & 511) + n * ((y + b) & 511))
         if (d > 1 && data[k + 3]) continue
-        const v = d > 1 ? 50 : Math.min(208, base * (1.12 - 0.49 * d) + (29 * (a - b)) / r)
-        data[k] = v * (1 + warm)
-        data[k + 1] = v
-        data[k + 2] = v * (0.97 - warm)
+        const value =
+          d > 1 ? 50 : shell ? 180 + 47 * d : clamp(base * (1.12 - 0.49 * d) + (29 * (a - b)) / r, 28, 208)
+        data[k] = value * (shell ? 1.06 : 1 + warm)
+        data[k + 1] = value
+        data[k + 2] = value * (shell ? 0.87 : 0.97 - warm)
         data[k + 3] = d > 1 ? 160 * (1.5 - d) : 234
       }
   }
@@ -92,14 +99,19 @@ export function createGrit({ ground: p, streets }: Assets) {
   // controlling where the swash has sorted the gravel into little tongues.
   const material = new THREE.MeshLambertMaterial({
     map: gravel(),
-    transparent: true,
+    // Composite over the ground before the transparent lip of the sea writes
+    // depth. Gravel remains visible through the retreating film of water.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
     side: THREE.DoubleSide,
   })
-  material.forceSinglePass = true
   geometry.computeVertexNormals()
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
@@ -119,15 +131,24 @@ export function createGrit({ ground: p, streets }: Assets) {
       float dist = distance(cameraPosition, beach);
       if (dist > 85. || beach.y > 1.14 || beach.y < 0.) discard;
       float along = dot(beach.xz, vec2(.83,-.56));
-      float h = beach.y - .053*sin(along*.46) - .024*sin(along*1.07);
+      float bend = sin(along*.46);
+      float h = beach.y - .053*bend - .024*sin(along*1.07);
       float pockets = .5+.27*sin(along*.31)+.22*sin(along*.87+beach.y*5.);
       float wet = 1.-smoothstep(.24,.75,beach.y);
       float ridge = 1.-smoothstep(.025,.16,abs(h-.386));
-      float trace = 1.-smoothstep(.008,.082,abs(h-.635-.046*sin(along*.21)));
-      float patches = .19*wet + (.79*ridge + .54*trace) * smoothstep(.04,.82,pockets);
-      vec4 stone = texture2D(map, vMapUv);
-      diffuseColor.rgb *= stone.rgb * mix(1.12,.66,wet);
-      diffuseColor.a *= stone.a * (.095 + patches) * (1.-smoothstep(.72,1.14,beach.y))
+      // The higher stranded gravel sits just below the lip of a scalloped
+      // sand bank. Let the stain and the dry rim die out between deposits.
+      float cut = beach.y - (.64+.091*sin(beach.x*.157)+.053*sin(beach.x*.51)) - .014*bend;
+      float bank = smoothstep(.18,.76,pockets);
+      float trace = 1.-smoothstep(.014,.06+.077*bank,abs(cut+.035));
+      float rim = bank*(1.-smoothstep(.003,.032,abs(cut-.022)));
+      float patches = .16*wet + .85*ridge*smoothstep(.04,.82,pockets) + .78*trace*bank;
+      vec4 stone = texture2D(map, vMapUv + vec2(.13*bend,.18*pockets));
+      float chips = stone.a * (.08 + patches);
+      float silt = .19*trace*bank + .12*ridge*pockets + .17*rim;
+      vec3 sand = mix(vec3(.124,.083,.057),vec3(.59,.46,.321),rim);
+      diffuseColor.rgb *= mix(sand, stone.rgb*mix(1.12,.68,wet), chips/max(.001,chips+silt));
+      diffuseColor.a *= min(1.,chips+silt) * (1.-smoothstep(.79,1.14,beach.y))
                           * (1.-smoothstep(36.,85.,dist));
     `,
       )
@@ -136,7 +157,7 @@ export function createGrit({ ground: p, streets }: Assets) {
   mesh.name = 'Grava de la orilla'
   mesh.receiveShadow = true
   mesh.frustumCulled = false
-  mesh.renderOrder = -2
+  mesh.renderOrder = 4
   function update(x: number) {
     const cell = Math.floor((x - west) / width)
     const start = offsets[Math.max(0, cell - 8)] ?? count

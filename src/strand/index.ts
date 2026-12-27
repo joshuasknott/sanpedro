@@ -76,7 +76,8 @@ function deposits(streets: Streets, cell: number) {
   if (!streets.index) return items
   const index = streets.index
 
-  function place(x: number, z: number, r: number, angle: number, leaf = false) {
+  function place(x: number, z: number, r: number, angle: number, type: 'pebble' | 'leaf' | 'shingle' = 'pebble') {
+    const leaf = type === 'leaf'
     // Keep neighbouring cells independent, clear the groynes' buried toes,
     // Calle 9A's skiff and the boardwalk heads nearest the swash.
     if (x - r < west || x + r > west + cellSize) return
@@ -111,7 +112,7 @@ function deposits(streets: Streets, cell: number) {
       color,
       leaf,
       width: leaf ? 0.005 + rng() * 0.005 : r * (0.56 + rng() * 0.36),
-      height: leaf ? 0.011 : r * (0.34 + rng() * 0.31),
+      height: leaf ? 0.011 : r * (type === 'shingle' ? 0.17 + rng() * 0.16 : 0.34 + rng() * 0.31),
     })
   }
 
@@ -136,7 +137,7 @@ function deposits(streets: Streets, cell: number) {
       depth = 7 + rng() * 1.9
     for (let i = 0; i < 7; i++) {
       const x = mid + rng() - rng()
-      place(x, streets.shore(x) - depth + rng() * 0.42, 0.04 + rng() * 0.12, bearing + rng() - rng(), true)
+      place(x, streets.shore(x) - depth + rng() * 0.42, 0.04 + rng() * 0.12, bearing + rng() - rng(), 'leaf')
     }
   }
 
@@ -160,6 +161,22 @@ function deposits(streets: Streets, cell: number) {
           rng() * TAU,
         )
       }
+    }
+  }
+  // Above the everyday swash the western bays retain occasional fans of
+  // flatter shingle. Follow the cut in grit.ts on the 4.7% beach profile.
+  if (west >= -1530 && west < -1040 && rng() < 0.63) {
+    const mid = west + 1.5 + rng() * 7
+    const span = 1.1 + rng() * 2.4
+    for (let i = 0; i < 13; i++) {
+      const u = rng() - rng(),
+        x = mid + span * u
+      const lip = 0.64 + 0.091 * Math.sin(x * 0.157) + 0.053 * Math.sin(x * 0.51)
+      const depth = (lip - 0.135) / 0.047 - rng() ** 2 * 1.85 + 0.36 * u
+      const radius = 0.022 + 0.069 * rng() ** 2 * (1 - Math.abs(u))
+      const z = streets.shore(x) - depth
+      if (Math.abs(0.453 * (x + 1483.41) - 0.892 * (z - 2114.12)) < 1.72) continue
+      place(x, z, radius, bearing + (rng() - rng()) * 1.24, 'shingle')
     }
   }
   return items

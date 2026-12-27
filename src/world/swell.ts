@@ -48,7 +48,7 @@ export const seaVS = `
   uniform float clock;
   varying vec3 water;
   varying float shore;
-  varying float fall;
+  varying float breaker;
   void main(){
     vec2 p=position.xz;
     vec2 dir=vec2(.61,.793);
@@ -63,7 +63,7 @@ export const seaVS = `
     // As each crest collapses, the swash runs several metres up the 4.7% slope.
     float rake=sin(edge*.31+clock*1.18+1.91*sin(p.x*.133)+.48*sin(p.x*.72));
     water.y=.143+wave*(1.-shallow*.70)+shallow*(.059*crest+.043*swash)+.083*rake*(1.-smoothstep(1.,10.,edge));
-    fall=water.y;
+    breaker=crest;
     shore=edge;
     gl_Position=projectionMatrix*viewMatrix*vec4(water,1.);
   }
@@ -81,7 +81,7 @@ export const seaFS = `
   uniform sampler2D atlas;
   varying vec3 water;
   varying float shore;
-  varying float fall;
+  varying float breaker;
   // Guadalmina sites in coast/guadalmina.ts, ordered west to east.
   // Each row stores (x, streets.shore(x), -tan(angle), last row centre).
   // Stones are spaced 1.1 m apart with a mean 0.35 m seaward offset.
@@ -120,7 +120,7 @@ export const seaFS = `
     float edge=shore+large.z*2.35+wind.z*1.16;
     float depth=smoothstep(1.,67.,edge+large.b*7.3);
     vec3 blue=mix(vec3(.009,.186,.176),vec3(.006,.069,.125),depth);
-    blue*=clamp(.96+large.b*.47+wind.b*.22+fall*.6,.52,1.5);
+    blue*=clamp(.96+large.b*.47+wind.b*.22+water.y*.6,.52,1.5);
     vec3 col=mix(blue*(1.-evening*.40),reflected*vec3(.59,.77,.90),fresnel*.86);
     col=mix(vec3(.196,.219,.178)*(1.-evening*.49),col,.49+.51*smoothstep(-2.,8.,shore));
     float lobe=clamp(dot(normal,normalize(eye+sun)),0.,1.);
@@ -131,19 +131,22 @@ export const seaFS = `
     if(shore < 30.){
       float grit=texture2D(foamTex,p*.13+wind.rg*.086+t*.08).r;
       float lace=texture2D(foamTex,u*.237-large.rg*.18-t*.12).r;
-      float rhythm=shore*.49+clock*1.77+sin(u.x*.056)*1.78+sin(p.x*.16+clock*.13)*.67;
-      float peak=sin(rhythm+large.b*1.81+wind.b*.78);
-      float shell=smoothstep(.55,1.,peak)*(1.-smoothstep(1.,18.,shore));
+      // Break on the displaced crests. Low waves spill only at isolated
+      // points while higher ones leave longer, ragged strips of whitewater.
+      float peak=breaker+large.b*.69+wind.b*.41;
+      float spilling=smoothstep(.085,.235,water.y);
+      float shell=smoothstep(.57,1.,peak)*(.2+.8*spilling)*(1.-smoothstep(2.,19.,shore));
       // Convert depth into distance from the moving contact line on the
       // 4.7% beach slope. Let narrow fingers overtake the thinning film.
-      float line=(fall-.135)/.047+shore;
+      float line=(water.y-.135)/.047+shore;
       float fingers=large.b*.89+wind.b*.93+fine.b*.36+(lace-.18)*.57;
       float tip=line-.63+fingers+.22*sin(p.x*1.25+clock*1.31);
-      float wash=1.-smoothstep(-.18,2.82,tip+sin(clock*1.77+u.x*.155)*.49);
-      float fringe=1.-smoothstep(.05,.53,abs(tip-.11));
-      float flecks=smoothstep(.04,.57,grit*.61+lace*.57+large.b*.41+wind.b*.14);
-      float white=clamp(wash*(.13+flecks*.90)+fringe*(.29+lace*.94)+shell*(.10+1.44*flecks)+
-        .42*flecks*(1.-smoothstep(1.,16.,shore)),0.,.94);
+      float wash=1.-smoothstep(.02,1.65+spilling,tip+.64*fingers);
+      float fringe=1.-smoothstep(.035,.36,abs(tip-.11));
+      float flecks=smoothstep(.065,.53,grit*.61+lace*.57+large.b*.41+wind.b*.14);
+      // Thin, clear troughs separate the collapsing lip from the next wave.
+      float white=clamp(wash*(.055+flecks*.81)+fringe*(.24+lace*1.17)+shell*(.16+1.37*flecks)+
+        .24*flecks*(1.-smoothstep(1.,16.,shore)),0.,.94);
       // Breaking crests leave short, torn streaks against the flared
       // sides and around the last stones. Reuse the moving surf samples.
       if(p.x > -1430. && p.x < -1032. && shore > 0. && d < 160.){
@@ -154,7 +157,7 @@ export const seaFS = `
         float radius=1.41+.79*along/site.w;
         float gap=length(delta-axis*along)-radius;
         float contact=1.-smoothstep(-.22,1.04,gap+wind.b*.84+fine.b*.58);
-        float surge=smoothstep(-.65,1.,peak*.69+(fall-.14)*3.4);
+        float surge=smoothstep(-.65,1.,peak*.69+(water.y-.14)*3.4);
         float spindrift=smoothstep(.10,.44,grit*.66+lace*.54+fine.b*.24);
         white+=(.94-white)*contact*spindrift*(.13+.51*surge)
           *smoothstep(0.,3.,shore)*(1.-smoothstep(75.,160.,d));
