@@ -414,39 +414,28 @@ function limeBay(m: Work, style: Palette, p: Local, width: number) {
   m.quad(side(-0.174, 0.19), side(0.174, 0.19), p(r, h - 0.069, 0.18), p(l, h - 0.069, 0.18), style.cap)
 }
 
-// Fold a band of the privet texture up through the clipped crown and
-// back down into it. Both ends disappear inside the hedge, so the outline
-// also reads from the side and from the higher chase camera.
+// Thin leaders arc in opposite directions along the crest. Their roots
+// overlap inside the solid bed and only the leafy tips break the outline.
 function tuft(m: Work, p: Local, u: number, r: number, h: number, rise: number, colour: number) {
-  const flank = (x: number) => [
-    p(x, h - 0.42, -0.32),
-    p(x, h - 0.28, -0.31),
-    p(x, h - 0.2, -0.53),
-    p(x, h - 0.29, -0.72),
-  ]
-  const middle = [
-    p(u, h - 0.48, -0.29),
-    p(u, h + rise * 0.38, -0.135),
-    p(u + 0.11, h + rise, -0.46),
-    p(u + 0.14, h - 0.29, -0.74),
-  ]
-  for (const sign of [-1, 1]) {
-    const side = flank(u + sign * r)
-    for (let i = 0; i < 3; i++) {
-      m.course(
-        side[i],
-        middle[i],
-        middle[i + 1],
-        side[i + 1],
-        colour,
-        finish.privet,
-        r / 2.7,
-        0.42,
-        i * 39 + 4,
-        39,
-        i === 0 ? 0.72 : 1,
-      )
-    }
+  const [x, , z] = p(u, h, 0)
+  const rand = random(Math.round(x * 943) ^ Math.round(z * 1931))
+  for (let i = 0; i < 5; i++) {
+    const side = (i - 2) * 0.29
+    const along = u + side * r
+    const half = r * (0.21 + 0.16 * rand())
+    const d = -0.5 + rand() * 0.16
+    const lean = rand() * 0.12 - 0.06
+    const depth = i % 2 ? -0.54 : -0.16
+    const tint = i === 2 ? colour : i % 2 ? 0x6b8342 : 0x8b9b51
+    const top = h + rise * (0.74 + rand() * 0.58 - Math.abs(side) * 0.32)
+    m.spray(
+      p(along - half * 0.68, h - 0.25, d),
+      p(along + half * 0.68, h - 0.22, d - 0.024),
+      p(along + half, top + lean, depth + 0.074),
+      p(along - half, top - lean, depth - 0.061),
+      tint,
+      i % 2,
+    )
   }
 }
 
@@ -461,7 +450,7 @@ function hedgeGrowth(m: Work, style: Palette, p: Local, width: number) {
   for (let i = 0; i < n; i++) {
     const u = 0.74 + ((i + 0.18 + rnd() * 0.64) / n) * (width - 1.48)
     const r = Math.min(0.46 + 0.4 * rnd(), u - 0.35, width - u - 0.35),
-      rise = 0.19 + rnd() * (tall ? 0.55 : 0.38)
+      rise = 0.18 + rnd() * (tall ? 0.37 : 0.32)
     const d = -0.08 - rnd() * 0.2
     if ((tall && i % 2 === 1) || (style.frontage === 'courtyard' && i === 1)) {
       tuft(m, p, u, Math.min(r * 1.47, u - 0.38, width - u - 0.38), crown, rise * 0.53, style.hedge)
@@ -472,7 +461,7 @@ function hedgeGrowth(m: Work, style: Palette, p: Local, width: number) {
       p(u + r * 0.71, root, -0.4),
       p(u + r, crown + rise, d - 0.31),
       p(u - r, crown + rise * 0.8, d + 0.15),
-      style.hedge,
+      tall ? (i % 2 ? 0x7d8e46 : 0x617d32) : style.hedge,
       i % 2,
     )
     if (!tall && rnd() < 0.5) continue
@@ -483,7 +472,7 @@ function hedgeGrowth(m: Work, style: Palette, p: Local, width: number) {
       p(u + r * 0.74, y, -0.31),
       p(u + r * 0.83, y + reach, -0.035),
       p(u - r, y + reach * 1.24, -0.16),
-      tall ? 0x485735 : 0x586638,
+      tall ? (i % 2 ? 0x677f3b : 0x758b3e) : 0x586638,
       1 - (i % 2),
     )
   }
@@ -578,15 +567,15 @@ export function gardenTrim(
         at(u + 0.31, y, -0.27),
         at(u + 0.54, y + 0.57, -0.03),
         at(u - 0.45, y + 0.67, -0.13),
-        0x495b2c,
+        0x6f8137,
         i & 1,
       )
       m.spray(
-        at(u - 0.15, y + 0.15, -0.26),
-        at(u + 0.12, y + 0.14, -0.28),
-        at(u + 0.29, y + 0.48, 0.005),
-        at(u - 0.11, y + 0.52, -0.06),
-        i % 2 ? 0x984144 : 0xab343d,
+        at(u - 0.082, y + 0.24, -0.246),
+        at(u + 0.042, y + 0.23, -0.24),
+        at(u + 0.17, y + 0.37 + 0.07 * Math.sin(11 * u), -0.028),
+        at(u - 0.06, y + 0.45 + 0.062 * Math.sin(6 * u), -0.093),
+        i % 2 ? 0xdc626a : 0xca4546,
         i & 1,
       )
     }

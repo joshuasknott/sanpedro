@@ -216,43 +216,70 @@ function wall(site: Site, start: P, end: P, kind: 'east' | 'west' | 'side') {
 
 function trailing(site: Site, p: Frame, span: number, y: number, face: number) {
   const r = random(face > 1 ? 1405 : 13379)
-  const foliage = [0x344e28, 0x607835, 0x697f39, 0x405c25, 0x263c22, 0x698739]
-  // Several vines share each planting pocket. Keep the layer on the
-  // coping dense and let the individual leaders thin out as they drop.
-  for (let i = 0; i < 10; i++) {
-    const root = (span * (i + 0.28 + r() * 0.46)) / 10
-    const height = 0.24 + r() * 0.47 + (i === 2 || i === 7 ? 0.15 : 0)
-    const cluster = 0.15 + r() * 0.17
-    const count = 4 + Math.floor(r() * 4)
+  const foliage = [0x42602b, 0x74933e, 0x859438, 0x4e702b, 0x394e20, 0x87a046]
+  // Eight planting pockets line each lip. Start below the coping and
+  // arch over the rim before sagging back towards the white render.
+  const bed = face - 0.09
+  site.main.quad(
+    p(-0.21, y + 0.05, bed - 0.102),
+    p(span + 0.21, y + 0.05, bed - 0.102),
+    p(span + 0.21, y + 0.05, bed + 0.04),
+    p(-0.21, y + 0.05, bed + 0.04),
+    0x544c39,
+  )
+  for (let i = 0; i < 8; i++) {
+    const root = (span * (i + 0.16 + r() * 0.09)) / 7.45
+    const height = (face > 1 ? 0.24 : 0.59) + r() * 0.26
+    const cluster = 0.21 + r() * 0.089
+    const count = face > 1 ? 5 : 7
     for (let j = 0; j < count; j++) {
-      const u = root + (j / count - 0.5) * cluster
-      const length = height * (0.35 + 0.67 * r())
-      const tucks = 6 + Math.floor(length * 10)
+      const u = root + (j / (count - 1) - 0.5) * cluster
+      const length = height * (j === 2 ? 1 : 0.44 + 0.61 * r())
+      const nodes = 5 + Math.round(length * 11)
       const phase = TAU * r()
-      const drift = 0.39 * (r() - 0.5)
-      let last = p(u, y + 0.077, face - 0.115)
-      let right = p(u + 0.009, y + 0.077, face - 0.115)
-      for (let k = 0; k <= tucks; k++) {
-        const t = k / tucks
-        const h = y + 0.104 - t * length + 0.038 * Math.sin(phase + t * 5)
-        const x = u + drift * t + 0.038 * Math.sin(phase + t * 7.9)
-        const depth = face + 0.117 * Math.sin(t * 2.62 + 0.19) + 0.05 * r()
+      const drift = 0.173 * (r() - 0.5)
+      const offset = r() * 0.059
+      let last = p(u, y + 0.031, bed)
+      let right = p(u + 0.009, y + 0.031, bed)
+      for (let k = 0; k <= nodes; k++) {
+        const t = k / nodes
+        const h = y + 0.112 - t * length + 0.014 * Math.sin(phase + t * 6)
+        const x = u + drift * t + 0.027 * Math.sin(phase + t * 8)
+        const depth = face + 0.04 + 0.039 * Math.sin(t * 3.1) + offset - (k === 0 ? 0.089 : 0)
         const start = p(x, h, depth)
-        const end = p(x + 0.005, h, depth + 0.004)
-        site.fine.quad(last, right, end, start, 0x525335)
+        const end = p(x + 0.007, h, depth + 0.004)
+        site.fine.quad(last, right, end, start, 0x555436)
         right = end
         last = start
-        const a = phase + 2.4 * k + r() * 0.38
-        const w = (0.043 + 0.034 * r()) * (1.1 - 0.5 * t)
-        const dir = Math.cos(a) * w * 1.48,
-          raised = k < 3 ? 0.049 : 0.0
-        const tip = p(x + dir, h - w * 1.34 + raised, depth + 0.08 + 0.046 * Math.sin(a))
-        const mid = p(x + dir * 0.49, h - w * 0.7 + raised * 0.65, depth + 0.091)
-        const left = p(x + 0.51 * dir - w, h - 0.32 * w + raised, depth + 0.058)
-        const side = p(x + 0.47 * dir + w, h - 0.54 * w + raised, depth + 0.065)
+
+        // Alternate each blade about the stem. Its two shoulders carry
+        // a gentle fold and the end hangs lower under its own weight.
+        const a = (k % 2 ? 1 : -1) * (0.48 + r() * 1.12)
+        const size = (0.084 + 0.036 * r()) * (1.06 - 0.35 * t)
+        const dx = Math.sin(a) * size,
+          dy = -Math.cos(a) * size
+        const reach = 0.052 + 0.059 * r()
+        const width = 0.24 + 0.16 * r()
         const c = foliage[Math.floor(r() * foliage.length)]
-        site.main.quad(start, left, tip, mid, c, 1, 1, 0, 0, 0.79, 1)
-        site.main.quad(start, mid, tip, side, c, 1, 1, 0, 0, 0.94, 0.73)
+        const blade = (along: number, side: number, glow: number) => {
+          const s = width * side
+          const point = p(
+            x + along * dx - dy * s,
+            h + along * dy + dx * s + 0.035 * along * (k < 2 ? 1 : -along),
+            depth + reach * along + 0.017 * side - 0.054 * along * along,
+          )
+          return site.main.vertex(point, c, 0, 0, glow)
+        }
+        const a0 = blade(0, 0, 0.51),
+          a1 = blade(0.25, -0.86, 0.82),
+          a2 = blade(0.63, -0.88, 0.99)
+        const tip = blade(1, 0, 1.12),
+          a3 = blade(0.63, 0.81, 0.93),
+          a4 = blade(0.22, 1, 0.7)
+        site.main.triangle(a0, a1, a4)
+        site.main.triangle(a1, a2, a4)
+        site.main.triangle(a2, a3, a4)
+        site.main.triangle(a2, tip, a3)
       }
     }
   }
