@@ -1,5 +1,6 @@
 import { rippleField, seaVS, seaFS } from './swell.ts'
 import { columns as xs, edges as rows, waterline } from './waves.ts'
+import { offshoreRange } from './offshore.ts'
 import * as THREE from 'three'
 import { TAU, clamp } from '../math.ts'
 import type { Assets } from './assets.ts'
@@ -177,17 +178,15 @@ export function seaMesh(streets: Assets['streets'], material: THREE.ShaderMateri
   g.setIndex(triangles)
   const mesh = new THREE.Mesh(g, material)
   const position = g.getAttribute('position')
-  const stride = (rows.length - 1) * 6
   // seaVS moves only y. Even summing all unattenuated amplitudes gives
   // .143 +/- (.13 + .049 + .059 + .043 + .083) = [-.221, .507] metres.
   const columns = xs.map((_, i) => ({
     x: position.getX(i * rows.length),
     near: position.getZ(i * rows.length),
-    far: position.getZ((i + 1) * rows.length - 1),
   }))
   const clip = new THREE.Matrix4(),
     frustum = new THREE.Frustum()
-  function outside(i: number) {
+  function outside(i: number, row: number) {
     const a = columns[i],
       b = columns[i + 1]
     // The shore is oblique, especially at the east horizon. Test the
@@ -197,7 +196,10 @@ export function seaMesh(streets: Assets['streets'], material: THREE.ShaderMateri
       const plane = frustum.planes[j]
       const { x, y, z } = plane.normal
       const limit = -plane.constant - y * (y < 0 ? -0.221 : 0.507) - 0.1
-      if (x * a.x + z * (z < 0 ? a.near : a.far) < limit && x * b.x + z * (z < 0 ? b.near : b.far) < limit)
+      if (
+        x * a.x + z * (z < 0 ? a.near : position.getZ(i * rows.length + row)) < limit &&
+        x * b.x + z * (z < 0 ? b.near : position.getZ((i + 1) * rows.length + row)) < limit
+      )
         return true
     }
     return false
@@ -205,13 +207,10 @@ export function seaMesh(streets: Assets['streets'], material: THREE.ShaderMateri
   // seaVS uses world positions directly. Recompute for every mirror and
   // main pass. Leave depth clipping to the GPU (low precision at 24.5 km).
   mesh.frustumCulled = false
+  const selectRange = offshoreRange(g, outside)
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    let first = 0,
-      end = columns.length - 1
-    while (first < end && outside(first)) first++
-    while (end > first && outside(end - 1)) end--
-    g.setDrawRange(first * stride, (end - first) * stride)
+    selectRange(camera.id)
   }
   return mesh
 }
