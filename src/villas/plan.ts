@@ -232,6 +232,24 @@ function clear(streets: Streets, s: Side, u: number, depth: number, roadCheck: b
   return !road || road.edge > (road.segment.road.rank > 0 ? 2.9 : 1.4)
 }
 
+function entranceOffset(s: Side, garage: boolean) {
+  return garage ? s.w / 2 : (s.w / s.bays) * (Math.floor((s.bays - 1) / 2) + 0.5)
+}
+
+// A wall facing the road can be shared by adjoining survey polygons.
+// Test the doorway itself, including the off-centre bay on an even frontage.
+function openApproach(streets: Streets, s: Side, garage: boolean) {
+  if (s.w < 2.35) return false
+  const u = entranceOffset(s, garage)
+  const half = garage ? Math.min(5.4, s.w - 0.71) / 2 : 0.5
+  for (const depth of [0.2, 0.5, 1, 1.5]) {
+    for (const offset of [0, -half, half]) {
+      if (!clear(streets, s, u + offset, depth, false)) return false
+    }
+  }
+  return true
+}
+
 function porch(streets: Streets, s: Side, complex: boolean, modern: boolean): Porch | undefined {
   const span = s.w / s.bays
   const width = Math.min(s.bays, complex ? 6 : 4) * span - 1.15
@@ -311,6 +329,8 @@ export function plan(h: Lot, streets: Streets): Villa {
   const sides = walls(p, module)
   let entry = sides[0],
     best = -Infinity
+  const isGarage = (s: Side) => annex && s.w > 3.7 && seed % 4 !== 1
+  const entrances: { side: Side; score: number }[] | undefined = record ? [] : undefined
   const gardens: { side: Side; score: number }[] = []
   for (const s of sides) {
     if (s.w < 2.3) continue
@@ -325,6 +345,7 @@ export function plan(h: Lot, streets: Streets): Villa {
       best = score
       entry = s
     }
+    entrances?.push({ side: s, score })
     if (pueblo) {
       // Keep private patios and the narrow entrance lane free of extruded
       // villa porches. Reserve 3D joinery for the visible street fronts.
@@ -332,6 +353,18 @@ export function plan(h: Lot, streets: Streets): Villa {
       if ((road && road.edge < 19 && facing > 0.04) || puebloClearance(ax, az)) pueblo.set(s, [])
     } else if (!annex && !finish && s.w >= 5.55)
       gardens.push({ side: s, score: Math.min(18, s.w) + 5 * s.ux - 4 * facing })
+  }
+  if (entrances && !openApproach(streets, entry, isGarage(entry))) {
+    // A short approach alone can lead into a closed patio between two wings.
+    // Prefer an open frontage, keeping the best narrow lane as a fallback.
+    const options = entrances
+      .filter(({ side }) => openApproach(streets, side, isGarage(side)))
+      .sort((a, b) => b.score - a.score)
+    const front = options.find(({ side }) => {
+      const u = entranceOffset(side, isGarage(side))
+      return [3, 5, 7].every((d) => clear(streets, side, u, d, false))
+    })
+    entry = front?.side ?? options[0]?.side ?? entry
   }
   gardens.sort((a, b) => b.score - a.score)
   const porches: Porch[] = []
@@ -343,8 +376,15 @@ export function plan(h: Lot, streets: Streets): Villa {
   // The survey slopes across many lots. Reference the doorway, retaining
   // a plinth on the downhill side rather than burying the front entrance.
   const span = entry.w / entry.bays
-  const garage = annex && entry.w > 3.7 && seed % 4 !== 1
-  const u = garage ? entry.w / 2 : span * (Math.floor((entry.bays - 1) / 2) + 0.5)
+  const garage = isGarage(entry)
+  const u = entranceOffset(entry, garage)
+  // Keep the covered entrance between posts without moving the porch footprint.
+  const cover = record && porches.find((p) => p.side === entry)
+  if (cover) {
+    const spacing = (cover.right - cover.left) / cover.spans
+    const nearest = Math.round((u - cover.left) / spacing)
+    if (Math.abs(u - cover.left - nearest * spacing) < 0.8) cover.spans++
+  }
   const grade = (s: Side, along: number, depth: number) => {
     const [px, , pz] = at(s, along, 0, depth)
     return streets.height(px, pz) + 0.135
