@@ -154,41 +154,50 @@ function atlas() {
     }
     bottom += rows
   }
-  // Stipple the clipped crown with short overlapping leaves, lit on one edge.
-  for (let i = 0; i < 6500; i++) {
-    const x = Math.floor(rnd() * size),
-      y = Math.floor(rnd() * (height - 2))
-    const a = rnd() > 0.5 ? 1 : -1
-    const leaf = 133 + 108 * rnd()
-    pixel(finish.privet, x, y, leaf * 0.75)
-    pixel(finish.privet, x + a, y, leaf)
-    pixel(finish.privet, x + a, y + 1, leaf, leaf + 5, leaf - 18)
-    pixel(finish.privet, x + a * 2, y + 1, leaf * 1.08)
+  // Stamp tapered leaves in small lit and shaded groups. One darker half
+  // suggests the fold along the midrib. Wrap X so the solid bed tiles.
+  function leaf(strip: number, x: number, y: number, dx: number, dy: number, light: number) {
+    const length = Math.hypot(dx, dy)
+    const extent = Math.ceil(length * 0.5)
+    const cx = Math.round(x + dx / 2),
+      cy = Math.round(y + dy / 2)
+    for (let j = -extent; j <= extent; j++)
+      for (let i = -extent; i <= extent; i++) {
+        const along = (i * dx + j * dy) / (length * length)
+        const across = (j * dx - i * dy) / length
+        if (Math.abs(across) > length * 0.26 * (1 - 4 * along * along)) continue
+        const tone = light + along * 27 + (across > 0 ? 19 : -13)
+        pixel(strip, cx + i, cy + j, tone, tone + 5, tone - 17)
+      }
+  }
+  for (let i = 0; i < 750; i++) {
+    const x = rnd() * size,
+      y = 7 + rnd() * (height - 14)
+    const sun = 80 + 113 * washField(x, y, 32) + 66 * washField(x, y, 8) + rnd() * 31
+    const angle = rnd() * Math.PI
+    for (let k = 0; k < 4; k++) {
+      const a = angle + k * 1.53 + rnd() * 0.7
+      const reach = 3 + rnd() * 3
+      leaf(finish.privet, x, y, Math.cos(a) * reach, Math.sin(a) * reach, sun + rnd() * 39 - 20)
+    }
   }
 
-  // Two small privet sprays in the unused margin below the ceramic strip.
-  // Stems root in the solid crown, with paired leaves fanning out from them.
+  // Two cutout sprays beneath the ceramic strip. The thin branching stems
+  // start in the bed and carry successively lighter pairs of leaves.
   for (let y = 0; y < 42; y++) {
     for (let x = 32; x < 224; x++) pixel(0, x, y, 186, 198, 163, 0)
   }
   for (const start of [32, 128]) {
     for (let i = 0; i < 15; i++) {
       const lean = (i - 7) / 7
-      const reach = Math.floor((21 + 13 * rnd()) * (1 - 0.48 * Math.abs(lean)))
+      const reach = Math.floor((21 + 12 * rnd()) * (1 - 0.48 * Math.abs(lean)))
       const stem = (y: number) => start + 48 + Math.round(lean * (23 + y * 0.75))
       for (let y = 0; y <= reach; y++) {
         pixel(0, stem(y), y, 146, 150, 93)
-        if (y % 4) continue
-        for (const side of [-1, 1]) {
-          const light = 147 + rnd() * 69 + y
-          const tilt = rnd() * 0.95
-          for (let k = 0; k < 6; k++) {
-            const x = stem(y) + k * side,
-              h = y + Math.round(tilt * k)
-            pixel(0, x, h, light * 0.77)
-            pixel(0, x, h + 1, light, light + 9, light - 23)
-            if (k > 0 && k < 5) pixel(0, x, h + 2, light, light + 9, light - 23)
-          }
+        if (y < 3 || (reach - y) % 5) continue
+        for (const sign of [-1, 1]) {
+          const light = 132 + rnd() * 68 + y * 1.76
+          leaf(0, stem(y), y, (3 + 2.9 * rnd()) * sign, 1.1 + 3.3 * rnd(), light)
         }
       }
     }
@@ -250,6 +259,10 @@ export class Work extends Batch {
     low = 1,
   ) {
     super.quad(a, b, c, d, color, across, rows / rowsTotal, offset, (strip * height + start) / rowsTotal, low)
+  }
+
+  privet(p: V, color: number, u: number, row: number, light: number) {
+    return this.vertex(p, color, u, (finish.privet * height + row) / rowsTotal, light)
   }
 
   spray(a: V, b: V, c: V, d: V, color: number, variant: number) {

@@ -7,12 +7,7 @@ import { canopy } from './gates.ts'
 import { neighbourPier, gardenTrim } from './neighbours.ts'
 import { hinge } from './layout.ts'
 import type { Palette, Plot } from './layout.ts'
-
-interface Section extends Point {
-  y: number
-  nx: number
-  nz: number
-}
+import { hedge, type Section } from './hedge.ts'
 
 // Choose once for the whole frontage, independently of the layout RNG.
 function masonry(plot: Plot) {
@@ -109,47 +104,6 @@ function pier(m: Work, p: Section, style: Palette, height: number, size: number,
   }
 }
 
-function crown(s: Section, style: Palette) {
-  const base =
-    style.frontage === 'ochre' ? 2.9 : style.frontage === 'planter' ? 2.42 : Math.max(style.height + 0.48, 2.05)
-  return base + 0.12 * Math.sin(s.x * 0.61 + s.z * 0.28)
-}
-
-// A few untrimmed shoots grow from inside the clipped hedge. Keep all the
-// foliage on the garden side and away from posts and splayed gate returns.
-function shoots(m: Work, a: Section, b: Section, w: number, style: Palette) {
-  if (w < 2.8) return
-  const r = random(Math.round(a.x * 531) ^ Math.round(a.z * 3409))
-  if (r() < 0.39) return
-  const centre = 1.28 + r() * (w - 2.56)
-  const p = crown(a, style),
-    q = crown(b, style)
-  function point(u: number, height: number, depth: number): V {
-    const t = u / w
-    return [
-      mix(a.x + a.nx * depth, b.x + b.nx * depth, t),
-      mix(a.y + p, b.y + q, t) + height,
-      mix(a.z + a.nz * depth, b.z + b.nz * depth, t),
-    ]
-  }
-  for (let i = -1; i <= 1; i++) {
-    const u = centre + i * (0.29 + r() * 0.22),
-      half = 0.32 + r() * 0.26
-    const tip = (i ? 0.08 : 0.19) + 0.21 * r(),
-      lean = r() * 0.28 - 0.14
-    const d = -0.34 - 0.17 * r(),
-      twist = 0.17 * (r() - 0.5)
-    m.spray(
-      point(u - half, -0.21, d),
-      point(u + half, -0.21, d),
-      point(u + half + lean, tip, d + twist),
-      point(u - half + lean, tip, d - twist),
-      style.hedge,
-      r() < 0.5 ? 0 : 1,
-    )
-  }
-}
-
 function panel(
   m: Work,
   a: Section,
@@ -159,8 +113,6 @@ function panel(
   offset: number,
   fine: boolean,
   cheek: number,
-  first: boolean,
-  last: boolean,
 ) {
   const h = style.height,
     w = distance(a, b)
@@ -255,7 +207,6 @@ function panel(
     if (cheek && style.tiled) {
       m.tile(A(ha - 0.28, 0.151), B(hb - 0.28, 0.151), B(hb - 0.12, 0.151), A(ha - 0.12, 0.151), w / 1.27)
     }
-    if (!cheek && style.hedge) shoots(m, a, b, w, style)
     return
   }
 
@@ -330,84 +281,6 @@ function panel(
     )
   }
   m.quad(A(ha - 0.01, 0.196), B(hb - 0.01, 0.196), B(hb - 0.01, -0.192), A(ha - 0.01, -0.192), cap)
-  if (cheek || !style.hedge) return
-
-  // The hedge is behind the parapet, inset from each post. Leave the splayed
-  // entrance free for visitors. The two shoulders break up the top silhouette.
-  // Both roundabout returns run west. The original Calle 16 wall runs east.
-  const west = style.frontage === 'ochre' && b.x < a.x
-  const leaf = west ? 0x778e49 : style.hedge,
-    cut = Math.min(0.34, w * 0.25)
-  const left = first
-    ? (y: number, d: number) => corner({ ...a, x: a.x + cut * a.nz, z: a.z - cut * a.nx }, y, d)
-    : A
-  const right = last
-    ? (y: number, d: number) => corner({ ...b, x: b.x - cut * b.nz, z: b.z + cut * b.nx }, y, d)
-    : B
-  const p = crown(a, style),
-    q = crown(b, style)
-  // The tall returns on either side of the roundabout need two courses of
-  // foliage to keep the leaf scale and break up the flat clipped face.
-  const roundabout = west && a.z < 911
-  const foot = sill - 0.26
-  const l = roundabout ? left(p * 0.49, -0.225) : left(foot, -0.21)
-  const r = roundabout ? right(q * 0.49, -0.225) : right(foot, -0.21)
-  if (roundabout) {
-    m.face(left(foot, -0.21), right(foot, -0.21), r, l, leaf, finish.privet, w / 2.8, offset / 2.8, 0.5, 0.87)
-  }
-  m.face(
-    l,
-    r,
-    right(q - 0.12, -0.24),
-    left(p - 0.12, -0.24),
-    leaf,
-    finish.privet,
-    w / 2.8,
-    offset / 2.8,
-    roundabout ? 0.87 : 0.52,
-    0.97,
-  )
-  m.face(
-    left(p - 0.12, -0.24),
-    right(q - 0.12, -0.24),
-    right(q, -0.69),
-    left(p, -0.69),
-    leaf,
-    finish.privet,
-    w / 2.8,
-    offset / 2.8,
-    0.98,
-    1.22,
-  )
-  m.face(
-    right(-0.22, -0.77),
-    left(-0.22, -0.77),
-    left(p, -0.69),
-    right(q, -0.69),
-    leaf,
-    finish.privet,
-    w / 2.8,
-    -offset / 2.8,
-    0.36,
-    0.92,
-  )
-  for (const side of [-1, 1]) {
-    if (side === -1 ? !first : !last) continue
-    const f = side === -1 ? left : right,
-      top = side === -1 ? p : q
-    m.face(
-      f(-0.16, -0.77),
-      f(-0.16, -0.21),
-      f(top - 0.12, -0.24),
-      f(top, -0.69),
-      leaf,
-      finish.privet,
-      0.27,
-      0,
-      0.37,
-      0.83,
-    )
-  }
 }
 
 // A recessed service cupboard on the last clear bay before the driveway.
@@ -562,6 +435,7 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
     if (start === end) return
     let a = section(streets, path, start, start, end)
     if (!cheek) pier(m, a, style, style.height + 0.09, 0.386, fine)
+    const planting = !cheek && style.hedge ? [a] : undefined
     let offset = 0
     for (let i = start; i < end; i++) {
       const origin = a,
@@ -584,7 +458,8 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
                 y: streets.height(x, z) + 0.135,
               }
         const last = i === end - 1 && j === count
-        panel(m, a, b, style, trim, offset, fine, cheek, i === start && j === 1, last)
+        panel(m, a, b, style, trim, offset, fine, cheek)
+        planting?.push(b)
         offset += distance(a, b)
         if (fine && !cheek && last && start === 0 && trim.cabinet)
           cabinet(m, a, b, style, style.height - trim.screen)
@@ -618,6 +493,7 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
         a = b
       }
     }
+    if (planting) hedge(m, planting, style, style.height - trim.screen, fine)
     if (cheek) return
     if (end !== points.length - 1 || endPost) {
       pier(m, a, style, style.height + 0.09, 0.386, fine)
