@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { mix, random } from '../math.ts'
+import { clamp, mix, random } from '../math.ts'
 import { Batch } from '../world/batch.ts'
 import type { V } from '../world/batch.ts'
 
@@ -106,7 +106,8 @@ function atlas() {
       const brick = x + 16 * ((y >> 4) % 2)
       const base = 209 + 36 * grain(brick >> 5, y >> 4) + dust
       pixel(finish.pavers, x, y, (brick & 31) === 0 || (y & 15) === 0 ? 133 : base)
-      pixel(finish.privet, x, y, 83 + 85 * cloud + 34 * fleck + dust)
+      const shade = 73 + 57 * cloud + 46 * fleck + dust
+      pixel(finish.privet, x, y, shade - 14, shade, shade + 4)
       // Green-coated diamond wire on the orchard and fallow plots.
       // One texel to either side of the diagonal softens the distant mip.
       const wire = Math.min((x + y) & 7, (x - y) & 7)
@@ -165,20 +166,47 @@ function atlas() {
       for (let i = -extent; i <= extent; i++) {
         const along = (i * dx + j * dy) / (length * length)
         const across = (j * dx - i * dy) / length
-        if (Math.abs(across) > length * 0.26 * (1 - 4 * along * along)) continue
-        const tone = light + along * 27 + (across > 0 ? 19 : -13)
-        pixel(strip, cx + i, cy + j, tone, tone + 5, tone - 17)
+        const edge = length * 0.24 * (1 - 4 * along * along) - Math.abs(across)
+        if (strip === finish.privet) {
+          if (edge < -0.95 || cy + j < 0 || cy + j >= height) continue
+          // A narrow occluded edge separates overlapping blades. Blend
+          // fractional texels here, leaving the cutout sprays binary.
+          const p = ((strip * height + cy + j) * size + ((cx + i) & 255)) * 4
+          const cover = clamp(edge + 0.54)
+          const under = 1 - 0.32 * clamp(edge + 0.95)
+          const tip = along + 0.5
+          const tone = light + tip * 61 + (across > 0 ? 22 : -18)
+          data[p] = mix(data[p] * under, tone - 18 + tip * 44, cover)
+          data[p + 1] = mix(data[p + 1] * under, tone + 7, cover)
+          data[p + 2] = mix(data[p + 2] * under, tone - tip * 44, cover)
+        } else {
+          if (Math.abs(across) > length * 0.26 * (1 - 4 * along * along)) continue
+          const tone = light + along * 27 + (across > 0 ? 19 : -13)
+          pixel(strip, cx + i, cy + j, tone, tone + 5, tone - 17)
+        }
       }
   }
+  // Opposite pairs emerge from each twig. Lay down dark broad leaves
+  // first, then shorter sprigs with a common direction and light level.
   for (let i = 0; i < 750; i++) {
     const x = rnd() * size,
-      y = 7 + rnd() * (height - 14)
-    const sun = 80 + 113 * washField(x, y, 32) + 66 * washField(x, y, 8) + rnd() * 31
-    const angle = rnd() * Math.PI
+      y = rnd() * height
+    const outer = i >= 430
+    const sun = (outer ? 109 : 76) + 83 * washField(x, y, 32) + 21 * washField(x, y, 8) + rnd() * 29
+    const angle = -0.28 + rnd() * 3.7
     for (let k = 0; k < 4; k++) {
-      const a = angle + k * 1.53 + rnd() * 0.7
-      const reach = 3 + rnd() * 3
-      leaf(finish.privet, x, y, Math.cos(a) * reach, Math.sin(a) * reach, sun + rnd() * 39 - 20)
+      const tip = k >= 2
+      const a = angle + (k % 2 ? 1 : -1) * ((tip ? 0.32 : 0.88) + rnd() * 0.58)
+      const reach = (outer ? 5.8 : 8.5) + rnd() * 4.1 - (tip ? 1.2 : 0)
+      const offset = tip ? reach * 0.63 : 0
+      leaf(
+        finish.privet,
+        x + Math.cos(angle) * offset,
+        y + Math.sin(angle) * offset,
+        Math.cos(a) * reach,
+        Math.sin(a) * reach,
+        sun + rnd() * 38 - (tip ? 6 : 25),
+      )
     }
   }
 

@@ -1,5 +1,6 @@
 import { distance, mix, random } from '../math.ts'
 import type { Point } from '../math.ts'
+import { paint } from '../world/batch.ts'
 import type { V } from '../world/batch.ts'
 import type { Work } from './finishes.ts'
 import type { Palette } from './layout.ts'
@@ -37,11 +38,12 @@ export function hedge(m: Work, path: Section[], style: Palette, sill: number, fi
     const top = base + 0.08 * Math.sin(x * 0.61 + z * 0.28) + (rand() - 0.5) * 0.094
     const shoulder = -0.224 - 0.043 * rand()
     const sun = 0.86 + 0.32 * rand()
+    const face = 1 + 0.14 * Math.sin(0.34 * x - 0.51 * z)
     function point(h: number, d: number, tuck = 0): V {
       const u = sign * Math.min(cut * 0.53, tuck)
       return [x + d * p.nx + u * p.nz, p.y + h, z + d * p.nz - u * p.nx]
     }
-    return { point, top, shoulder, sun, u: length }
+    return { point, top, shoulder, sun, face, u: length }
   })
 
   if (fine) {
@@ -81,7 +83,7 @@ export function hedge(m: Work, path: Section[], style: Palette, sill: number, fi
         const f = (along - l.u) / (r.u - l.u)
         return [mix(p[0], q[0], f), mix(p[1], q[1], f), mix(p[2], q[2], f)]
       }
-      const tint = rand() < 0.42 ? leaf : rand() < 0.68 ? 0x738849 : 0x849354
+      const tint = rand() < 0.42 ? leaf : rand() < 0.68 ? 0x87994f : 0xa5ad5d
       m.spray(shoot(-1, false), shoot(1, false), shoot(1, true), shoot(-1, true), tint, rand() < 0.5 ? 0 : 1)
     }
     return
@@ -90,20 +92,32 @@ export function hedge(m: Work, path: Section[], style: Palette, sill: number, fi
   // Share vertices along and around the crown. Smooth normals span the
   // shoulder and both pitches without adding subdivisions along the street.
   const phase = rand()
+  const foliage = paint(leaf)
+  const tip = foliage.clone().lerp(paint(0xa6af58), 0.2).getHex()
+  // Recover some reflected light on deep green privet without bleaching
+  // the lighter cultivars. The ridge catches sky independently of the face.
+  const bounce = Math.max(1, Math.min(1.38, 0.093 / foliage.g))
+  // Crop the strip above high sills. On the taller ochre frontage give
+  // the face more rows and a wider repeat to avoid stretching the leaves.
+  const high = base - sill > 1.65 && !tall
+  const repeat = high ? 3.85 : 2.8
+  const faceRow = high ? 106 : Math.min(92, 6 + (base - sill + 0.11) * 92)
   let previous: number[] = []
-  for (const { point, top, shoulder, sun, u } of line) {
+  for (const { point, top, shoulder, sun, face, u } of line) {
     const front = point(top - 0.15, shoulder, 0.05)
     const crest = point(top, -0.437, 0.17)
     const rear = point(top - 0.092, -0.705, 0.1)
     const back = point(-0.22, -0.77)
-    const vertex = (p: V, row: number, light: number) => m.privet(p, leaf, phase + u / 2.6, row, light * sun)
-    const row = [vertex(point(sill - 0.26, -0.21), 6, 0.56)]
-    if (tall) row.push(vertex(point(top * 0.49, -0.225), 122, 0.92))
+    const lit = face * bounce
+    const vertex = (p: V, row: number, light: number, tint = leaf) =>
+      m.privet(p, tint, phase + u / repeat, row, light)
+    const row = [vertex(point(sill - 0.26, -0.21), 6, 0.64 * lit)]
+    if (tall) row.push(vertex(point(top * 0.49, -0.225), 122, 1.12 * lit))
     row.push(
-      vertex(front, tall ? 42 : 86, 1.24),
-      vertex(crest, tall ? 23 : 104, 1.52),
-      vertex(rear, tall ? 6 : 122, 1.18),
-      vertex(back, tall ? 122 : 6, 0.43),
+      vertex(front, tall ? 42 : faceRow, 1.58 * lit),
+      vertex(crest, tall ? 23 : (faceRow + 122) / 2, 1.4 * sun, tip),
+      vertex(rear, tall ? 6 : 122, 1.28 * sun),
+      vertex(back, tall ? 122 : 6, 0.46 * face),
     )
     for (let i = 1; i < previous.length; i++) {
       m.triangle(previous[i - 1], row[i - 1], row[i])
@@ -114,8 +128,8 @@ export function hedge(m: Work, path: Section[], style: Palette, sill: number, fi
       const foot = m.privet(point(-0.16, -0.21), leaf, 0, 6, 0.42)
       const join = m.privet(point(sill - 0.26, -0.21), leaf, 0, 26, 0.55)
       const end = m.privet(back, leaf, 0.23, 6, 0.39)
-      const l = m.privet(front, leaf, 0.02, 104, sun)
-      const mid = m.privet(crest, leaf, 0.095, 122, sun * 1.23)
+      const l = m.privet(front, leaf, 0.02, 104, 1.29 * lit)
+      const mid = m.privet(crest, tip, 0.095, 122, sun * 1.18)
       const r = m.privet(rear, leaf, 0.21, 113, sun)
       m.triangle(foot, join, end)
       if (tall) {
