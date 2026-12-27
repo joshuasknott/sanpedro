@@ -3,6 +3,7 @@ import type { Point } from '../math.ts'
 import type { V } from '../world/batch.ts'
 import { finish } from './finishes.ts'
 import { dressCrossing, fairway, type Crossing } from './crossing.ts'
+import { dressCourt, type Court } from './court-finish.ts'
 import { fronts, profiles } from './fronts.ts'
 import { dressNeighbour, type Frontage } from './neighbours.ts'
 
@@ -13,6 +14,7 @@ export interface Solid extends Point {
 export interface Palette {
   frontage?: Frontage
   crossing?: Crossing
+  court?: Court
   wall: number
   cap: number
   plinth: number
@@ -186,6 +188,7 @@ export function layout(solids: Solid[]) {
     if (surveyed && surveyed[1] > 0) {
       dressNeighbour(surveyed[0], style, gate)
       dressCrossing(surveyed[0], style, gate)
+      dressCourt(surveyed[0], style, gate)
       if (gate && style.crossing === 'fairway') {
         for (let i = 1; i < fairway.length; i++) barrier(solids, fairway[i - 1], fairway[i])
         solids.push({ ...fairway.at(-1)!, r: 0.33 })

@@ -1,6 +1,8 @@
 import { mix, random } from '../math.ts'
 import { finish, Work } from './finishes.ts'
 import { crossingGate } from './crossing.ts'
+import { courtGate } from './court-entries.ts'
+import { roundDrive } from './round-drive.ts'
 import { gateTrim, neighbourPier } from './neighbours.ts'
 import { at } from './layout.ts'
 import type { Gate, Palette } from './layout.ts'
@@ -332,6 +334,15 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
     right = ground(g.half)
   const local: Local = (u, h, d) => at(g, u, mix(left, right, 0.5 + u / (2 * g.half)) + h, d - g.inset)
   const level = (u: number) => Math.max(left, right) - mix(left, right, 0.5 + u / (2 * g.half))
+  // The eastern branch of the same drive has a smaller service gate.
+  if (style.court === 'ochre' || (style.court === 'arch' && g.z < 1400)) {
+    courtGate(m, g, style, (u, h, d) => local(u, h + level(u), d), fine)
+    if (!fine) {
+      if (style.court === 'arch') roundDrive(m, streets, g, style)
+      else drive(m, streets, g, style)
+    }
+    return
+  }
   if (style.crossing) {
     crossingGate(m, g, style, (u, h, d) => local(u, h + level(u), d), fine)
     if (!fine) drive(m, streets, g, style)
@@ -339,9 +350,11 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
   }
   const modern = style.profile === finish.louvre
   const r = random(Math.round(g.x * 14371) ^ Math.round(g.z * 3791))
-  const covered = style.frontage
-    ? style.frontage === 'portico'
-    : g.depth >= 3.7 && r() < (modern ? 0.44 : style.profile === finish.timber ? 0.34 : 0.13)
+  const covered = style.court
+    ? false
+    : style.frontage
+      ? style.frontage === 'portico'
+      : g.depth >= 3.7 && r() < (modern ? 0.44 : style.profile === finish.timber ? 0.34 : 0.13)
   const camera = !style.frontage && r() < (modern ? 0.61 : 0.26)
   const vertical = !style.frontage && modern && r() < 0.42
   const seat = covered ? Math.max(2.275, g.height + g.crown + 0.19) : g.height + 0.224

@@ -5,6 +5,7 @@ import type { Streets } from '../world/town.ts'
 import { finish, Work } from './finishes.ts'
 import { bendDoor, fairway, sideScreen } from './crossing.ts'
 import { canopy } from './gates.ts'
+import { courtDoor } from './court-doors.ts'
 import { neighbourPier, gardenTrim } from './neighbours.ts'
 import { hinge } from './layout.ts'
 import type { Palette, Plot } from './layout.ts'
@@ -13,12 +14,12 @@ import { hedge, type Section } from './hedge.ts'
 // Choose once for the whole frontage, independently of the layout RNG.
 function masonry(plot: Plot) {
   const { style, points } = plot
-  if (style.frontage || style.crossing) {
+  if (style.frontage || style.crossing || style.court) {
     const rail = style.frontage === 'railings'
     return {
       screen: rail ? 0.61 : 0,
       stone: finish.stone,
-      pitched: false,
+      pitched: style.court === 'ochre' || style.court === 'orchard',
       edge: rail ? 0.018 : 0.048,
       cap: rail ? style.leaf : style.cap,
       band: false,
@@ -88,6 +89,11 @@ function pier(m: Work, p: Section, style: Palette, height: number, size: number,
   }
   const post = (h: number, w: number, high: number, tint: number) =>
     m.box(x, y + h, z, w, high, w, tint, nz / norm, -nx / norm)
+  if (style.court) {
+    if (!fine) post(height / 2 - 0.08, size, height + 0.16, style.wall)
+    else post(height + 0.016, size + 0.053, 0.052, style.cap)
+    return
+  }
   if (style.crossing) {
     if (style.crossing === 'court') height = 1.68
     if (!fine) post(height / 2 - 0.08, size, height + 0.16, style.wall)
@@ -211,7 +217,7 @@ function panel(
       )
       m.quad(A(foot, 0.17), B(foot, 0.17), B(foot + 0.022, 0.144), A(foot + 0.022, 0.144), tint)
     }
-    if (cheek && style.tiled) {
+    if (cheek && style.tiled && !style.court) {
       m.tile(A(ha - 0.28, 0.151), B(hb - 0.28, 0.151), B(hb - 0.12, 0.151), A(ha - 0.12, 0.151), w / 1.27)
     }
     return
@@ -456,10 +462,40 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
     })
     hedge(m, line, { ...style, height: 2.07, hedge: 0x314723 }, 0.15, fine)
   }
-  function run(path: Point[], start: number, end: number, cheek = 0) {
+  function run(path: Point[], start: number, end: number, cheek = 0, jamb?: 'first' | 'last') {
     if (start === end) return
+    // The pedestrian leaves sit in the existing wall plane, away from the
+    // vehicle openings. Cut the hedge as well as the render at both jambs.
+    if (!cheek && !jamb && (style.court === 'timber' || style.court === 'orchard')) {
+      // Fit to breaks in the planted verge. These are visual estimates,
+      // so only place the door if this surveyed stretch is still present.
+      const [x, z] = style.court === 'timber' ? [-863.65, 1162.83] : [-1129.99, 1378.51]
+      for (let i = start; i < end; i++) {
+        const a = path[i],
+          b = path[i + 1]
+        const n = normal(a, b)
+        const d = (x - a.x) * n.z - (z - a.z) * n.x
+        if (d < 2 || d > distance(a, b) - 2 || Math.abs((x - a.x) * n.x + (z - a.z) * n.z) > 0.1) continue
+        const point = (u: number) => ({ x: a.x + n.z * (d + u), z: a.z - n.x * (d + u) })
+        const left = path.slice(),
+          right = path.slice()
+        left[i + 1] = point(-0.925)
+        right[i] = point(0.925)
+        run(left, start, i + 1, 0, 'last')
+        run(right, i, end, 0, 'first')
+        const c = point(0)
+        const y = streets.height(c.x, c.z) + 0.135
+        courtDoor(
+          m,
+          style,
+          (u, h, depth) => [c.x + u * n.z + depth * n.x, y + h, c.z - u * n.x + depth * n.z],
+          fine,
+        )
+        return
+      }
+    }
     let a = section(streets, path, start, start, end)
-    if (!cheek) pier(m, a, style, style.height + 0.09, 0.386, fine)
+    if (!cheek && jamb !== 'first') pier(m, a, style, style.height + 0.09, 0.386, fine)
     const court = style.crossing === 'court' && !cheek && start === 0
     const screen = style.crossing === 'slats' && gate && !cheek && start === 0
     const planting = !cheek && (style.hedge || court || screen) ? [a] : undefined
@@ -532,7 +568,7 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
       const bed = court ? { ...style, hedge: 0x485926 } : screen ? { ...style, hedge: 0x4e612d } : style
       hedge(m, planting, bed, style.height - trim.screen, fine)
     }
-    if (cheek) return
+    if (cheek || jamb === 'last') return
     if (end !== points.length - 1 || endPost) {
       pier(m, a, style, style.height + 0.09, 0.386, fine)
     } else {
@@ -606,5 +642,5 @@ export function walls(streets: Streets, plot: Plot, m: Work, fine: boolean) {
   run([points[entry], hinge(gate, -1)], 0, 1, rise)
   run([hinge(gate, 1), points[entry + 1]], 0, 1, -rise)
   run(path, entry + 1, points.length - 1)
-  if (!style.frontage && !style.crossing) sideDoor(streets, plot, m, fine)
+  if (!style.frontage && !style.crossing && !style.court) sideDoor(streets, plot, m, fine)
 }
