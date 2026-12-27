@@ -14,7 +14,9 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
   const rand = random(8217)
   function plant(kind: Species, u: number, v: number, width: number, height: number, bearing = rand() * TAU) {
     const { x, z } = world(u, v)
-    plants.push({ kind, x, z, width, height, yaw: -angle - bearing, tone: 0.12 + rand() * 0.77 })
+    // Convert the house bearing to the unsigned turn used by placements.bin.
+    const yaw = ((-angle - bearing) % TAU + TAU) % TAU
+    plants.push({ kind, x, z, width, height, yaw, tone: 0.12 + rand() * 0.77 })
     const r =
       kind === 'date' ? 0.42 : kind === 'fan' ? 0.28 : kind === 'orange' ? 0.18 : kind === 'carob' ? 0.28 : 0
     if (r) solids.push({ x, z, r: width * r })

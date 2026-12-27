@@ -4,7 +4,7 @@ import { deck, island, mainPool, pockets, smallPool } from '../src/azahar/basins
 import { details, garden } from '../src/azahar/garden.ts'
 import { angle, east, gardenPlot, local, south } from '../src/azahar/site.ts'
 import { Site, type Solid } from '../src/heritage/site.ts'
-import { inside } from '../src/math.ts'
+import { inside, TAU } from '../src/math.ts'
 import type { Planting } from '../src/trees/planting.ts'
 import { town } from './fixture.ts'
 
@@ -20,6 +20,7 @@ function makeGarden() {
 
 test('garden leaves the through-drive, gate recesses and side walk free', () => {
   const { plants, solids } = makeGarden()
+  assert.ok(plants.every(({ yaw }) => yaw >= 0 && yaw < TAU))
   for (const p of [...plants, ...solids]) {
     const { x, z } = local(p.x, p.z)
     const r = 'r' in p ? p.r : 0
