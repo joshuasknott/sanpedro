@@ -150,7 +150,19 @@ const common = `
 export class Cast {
   root = new THREE.Group()
   private values = new Float32Array(width * capacity * 4)
-  private texture = new THREE.DataTexture(this.values, width, capacity, THREE.RGBAFormat, THREE.FloatType)
+  // Each view shares the same pose array. Pick the smallest fit for a single
+  // upload, without resizing an allocated texture or issuing one upload per row.
+  private textures = [4, 12, 24, capacity].map(
+    (rows) =>
+      new THREE.DataTexture(
+        this.values.subarray(0, width * rows * 4),
+        width,
+        rows,
+        THREE.RGBAFormat,
+        THREE.FloatType,
+      ),
+  )
+  private poses = new THREE.Uniform(this.textures[0])
   private batches: THREE.InstancedMesh[] = []
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
   private shadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide })
@@ -159,7 +171,7 @@ export class Cast {
   constructor() {
     for (const m of [this.material, this.shadow]) {
       m.onBeforeCompile = (shader) => {
-        shader.uniforms.poses = { value: this.texture }
+        shader.uniforms.poses = this.poses
         shader.vertexShader =
           common +
           shader.vertexShader
@@ -202,7 +214,12 @@ export class Cast {
     if (this.row + 1 === capacity) return false
     this.row++
     this.values.set(palette, (this.row * width + 68) * 4)
-    mesh.geometry.attributes.row.setX(mesh.count, this.row)
+    // The assignment usually stays stable as the actors move.
+    const rows = mesh.geometry.attributes.row
+    if (rows.getX(mesh.count) !== this.row) {
+      rows.setX(mesh.count, this.row)
+      rows.needsUpdate = true
+    }
     mesh.setMatrixAt(mesh.count++, matrix)
     this.bounds.center.setFromMatrixPosition(matrix)
     this.bounds.center.y += centerY
@@ -213,12 +230,21 @@ export class Cast {
     matrix.toArray(this.values, (this.row * width + id * 4) * 4)
   }
   end() {
-    if (this.row >= 0) this.texture.needsUpdate = true
+    if (this.row >= 0) {
+      for (const texture of this.textures) {
+        if (this.row >= texture.image.height) continue
+        this.poses.value = texture
+        texture.needsUpdate = true
+        break
+      }
+    }
     for (const mesh of this.batches) {
       mesh.visible = mesh.count > 0
       if (mesh.visible) {
-        mesh.instanceMatrix.needsUpdate = true
-        mesh.geometry.attributes.row.needsUpdate = true
+        const matrices = mesh.instanceMatrix
+        matrices.clearUpdateRanges()
+        matrices.addUpdateRange(0, mesh.count * matrices.itemSize)
+        matrices.needsUpdate = true
       }
     }
   }
