@@ -61,7 +61,7 @@ const skyFS = `
     }
     vec3 amber=col*mix(vec3(1.04,.88,.98),vec3(1.29,.73,.50),nearHorizon);
     amber+=vec3(.18,.056,.019)*nearHorizon;
-    col = mix(col * vec3(.84,1.05,1.11),amber,evening);
+    col = mix(col * vec3(.95,1.04,1.08),amber,evening);
     float h = clamp(1.-max(0.,d.y)*9.,0.,1.);
     col = mix(col,air,h*h*.74);
     float s = max(0.,dot(d,sun));
@@ -221,6 +221,8 @@ export class Horizon {
   readonly sun = new THREE.DirectionalLight()
   readonly hemi = new THREE.HemisphereLight()
   readonly fog = new THREE.Fog(haze.day, 65, 570)
+  private shadowRight = new THREE.Vector3()
+  private shadowUp = new THREE.Vector3()
   private sky: THREE.Mesh
   private uniforms = {
     sun: { value: sunVector.day.clone() },
@@ -305,8 +307,6 @@ export class Horizon {
     this.sun.shadow.camera = new THREE.OrthographicCamera(-43, 43, 43, -43, 1, 250)
     this.sun.shadow.mapSize.setScalar(2048)
     this.sun.shadow.bias = -0.000079
-    this.sun.shadow.normalBias = 0.028
-    this.sun.shadow.radius = 1.32
     scene.add(this.sky, mountains, water, this.hemi, this.sun, this.sun.target)
     this.setLight('day')
   }
@@ -346,6 +346,8 @@ export class Horizon {
     this.wet = wet
     this.uniforms.rain.value = +wet
     this.uniforms.sun.value.copy(sunVector[mode])
+    this.shadowRight.crossVectors(this.sun.shadow.camera.up, sunVector[mode]).normalize()
+    this.shadowUp.crossVectors(sunVector[mode], this.shadowRight)
     this.uniforms.evening.value = +dusk
     this.uniforms.night.value = +night
     this.uniforms.air.value.setHex((wet ? stormHaze : haze)[mode])
@@ -362,20 +364,23 @@ export class Horizon {
     }
     this.fog.color.copy(this.uniforms.air.value)
     if (wet) {
+      // Cloud cover shifts some direct light into diffuse skylight.
       this.scene.environmentIntensity = night ? 0.14 : dusk ? 0.6 : 0.84
       this.sun.color.setHex(night ? 0x96adcf : dusk ? 0xffc59d : 0xeeeef3)
-      this.sun.intensity = night ? 0.41 : dusk ? 1.21 : 0.91
+      this.sun.intensity = night ? 0.35 : dusk ? 1.06 : 0.69
       this.hemi.color.setHex(night ? 0x9faedb : dusk ? 0xc6ccdf : 0xd2e0ef)
       this.hemi.groundColor.setHex(night ? 0xc9957e : dusk ? 0xb49281 : 0xb8b1ac)
-      this.hemi.intensity = night ? 0.45 : dusk ? 1.24 : 1.91
+      this.hemi.intensity = night ? 0.48 : dusk ? 1.33 : 2.1
       return
     }
+    // Keep the sky fill cool but leave detail in shaded asphalt and foliage.
+    // The lens already warms highlights on sunlit plaster.
     this.scene.environmentIntensity = night ? 0.15 : dusk ? 0.72 : 0.89
-    this.sun.color.setHex(night ? 0x94b6ff : dusk ? 0xffbd79 : 0xffefd7)
-    this.sun.intensity = night ? 0.78 : dusk ? 4.35 : 4.56
-    this.hemi.color.setHex(night ? 0x9fbcff : dusk ? 0xb5c7f5 : 0xc8e2ff)
-    this.hemi.groundColor.setHex(night ? 0xdca484 : dusk ? 0xc49482 : 0xe4cbb2)
-    this.hemi.intensity = night ? 0.365 : dusk ? 0.94 : 1.16
+    this.sun.color.setHex(night ? 0x94b6ff : dusk ? 0xffc483 : 0xfff4e5)
+    this.sun.intensity = night ? 0.78 : dusk ? 4.2 : 4.48
+    this.hemi.color.setHex(night ? 0xa7c3fa : dusk ? 0xbbcff2 : 0xd4e6fd)
+    this.hemi.groundColor.setHex(night ? 0xdca484 : dusk ? 0xc69e87 : 0xdfcfb9)
+    this.hemi.intensity = night ? 0.4 : dusk ? 1.03 : 1.32
   }
   update(cam: THREE.Camera, time: number, range: number, reflections: boolean) {
     // Build compact reflection probes only when first used. Retain their
@@ -385,13 +390,25 @@ export class Horizon {
     this.sky.position.copy(cam.position)
     this.uniforms.clock.value = time
     this.fog.far = range
-    this.fog.near = range * (this.wet ? 0.035 : 0.11)
+    this.fog.near = this.wet ? Math.min(12, range * 0.035) : Math.min(30, range * 0.11)
     const t = this.sun.target.position.copy(cam.position)
     t.y = this.assets.streets.height(t.x, t.z)
-    // Keep the shadow projection fixed to world texels between camera moves.
-    t.multiplyScalar(16)
-      .round()
-      .multiplyScalar(1 / 16)
+    if (this.sun.castShadow) {
+      // Snap in the shadow camera's plane. Rounding world XYZ still moves
+      // static scenery by fractional texels under an oblique sun.
+      const shadow = this.sun.shadow
+      const texel = (shadow.camera.right - shadow.camera.left) / shadow.mapSize.x
+      const x = t.dot(this.shadowRight)
+      const y = t.dot(this.shadowUp)
+      t.addScaledVector(this.shadowRight, Math.round(x / texel) * texel - x)
+      t.addScaledVector(this.shadowUp, Math.round(y / texel) * texel - y)
+      // PCF radius is in texels. Limit the footprint at grazing angles,
+      // where both filtering and normal offset stretch along the street.
+      const low = this.light !== 'day'
+      const radius = this.wet ? 0.084 : low ? 0.05 : 0.06
+      shadow.radius = clamp(radius / texel, this.wet ? 1.45 : 1.1, this.wet ? 2.35 : 2.05)
+      shadow.normalBias = clamp(0.6 * texel, 0.02, 0.028) * (low ? 0.85 : 1)
+    }
     this.sun.position.copy(t).addScaledVector(this.uniforms.sun.value, 122)
   }
 }

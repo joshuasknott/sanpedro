@@ -29,6 +29,7 @@ function panel(
   color: number,
   shade = 1,
   light = 1,
+  footing = false,
 ) {
   const a = u - width / 2,
     b = u + width / 2
@@ -39,9 +40,9 @@ function panel(
     at(s, a, y + height, out),
     color,
     1,
-    1,
-    0,
-    0,
+    footing ? height : 1,
+    footing ? -2 : 0,
+    footing ? -height : 0,
     shade,
     light,
   )
@@ -109,7 +110,7 @@ function sliders(v: Villa, s: Side, i: number, y: number, atlas: Batch, solid: B
 function elevation(v: Villa, sides: Side[], y: number, count: number, ground: boolean, atlas: Batch, solid: Batch) {
   const height = v.floor * count
   for (const s of sides) {
-    if (ground) panel(solid, s, s.w / 2, y - 4.9, 0, s.w, 4.9, v.stone, 0.38, 0.82)
+    if (ground) panel(solid, s, s.w / 2, y - 4.9, 0, s.w, 4.9, v.stone, 0.38, 0.82, true)
     if (garage(v)) {
       panel(solid, s, s.w / 2, y, 0, s.w, height, v.lime, 0.64, 0.96)
       if (s === v.entry) {
@@ -376,7 +377,7 @@ function townhouses(v: Villa, solid: Batch, atlas?: Batch) {
       const lime = i >= 3 && key % 7 < 3 ? 0xfffaf1 : v.lime
       const sill = upper + floor * 0.144
       if (atlas) {
-        panel(solid, s, u, ground - 4.9, 0, span, 4.9, 0xc7b59d, 0.42, 0.85)
+        panel(solid, s, u, ground - 4.9, 0, span, 4.9, 0xc7b59d, 0.42, 0.85, true)
         // Column zero: the wall shader selects (5 * style) % 16. Use the
         // louvred and French panels only, with independently lit rooms.
         const bay = (y: number, top: number, style: number, low: number) =>

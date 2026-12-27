@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { random } from '../math.ts'
 import { canvasTexture } from './batch.ts'
 import { opening, interiorMask } from './windows.ts'
+import { finishFragment, finishVertex } from '../villas/finish.ts'
 
 const shops = [
   ['PANADERÍA', '#842c21'],
@@ -23,7 +24,9 @@ const shutters = ['#3f594b', '#426579', '#e9e4d8', '#846551', '#798d92', '#e7dfc
 // atlas leaves the geometry budget for projecting balconies and street detail.
 function panels() {
   const { ctx: c, texture } = canvasTexture(2048)
+  texture.anisotropy = 2
   const rand = random(838)
+  const wear = random(9491)
   const rect = (x: number, y: number, w: number, h: number, fill: string) => {
     c.fillStyle = fill
     c.fillRect(x, y, w, h)
@@ -59,29 +62,33 @@ function panels() {
       c.fillText(sign, 160, 69, 270)
     }
     if (door) rect(0, 244, 320, 76, '#bcb8aa')
-    rect(left - 10, y - 8, w + 20, h + 16, '#c7c1b6')
+    // Fine dirt at the render/frame joint and the shaded inner returns.
+    rect(left - 11, y - 9, w + 22, h + 19, '#d5cec2')
+    rect(left - 9, y - 8, w + 18, h + 16, '#bdb6a9')
     rect(left - 7, y - 6, w + 14, h + 11, '#edeae3')
     rect(left - 2, y - 2, w + 4, h + 4, '#4a443e')
     const glass = c.createLinearGradient(0, y, 0, y + h)
-    glass.addColorStop(0, '#23333b')
-    glass.addColorStop(0.15, '#5f7a87')
-    glass.addColorStop(0.6, '#364955')
-    glass.addColorStop(1, '#1d2529')
+    glass.addColorStop(0, '#182026')
+    glass.addColorStop(0.15, id % 4 < 2 ? '#485659' : '#394749')
+    glass.addColorStop(0.6, '#333839')
+    glass.addColorStop(1, '#191d20')
     c.fillStyle = glass
     c.fillRect(left, y, w, h)
     c.save()
     c.beginPath()
     c.rect(left, y, w, h)
     c.clip()
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 9; i++) {
       const x = left + w * rand(),
-        top = y + h * (0.34 + rand() * 0.32)
-      rect(x, top, w * (0.07 + rand() * 0.18), h, i % 2 ? 'rgba(44,54,57,.32)' : 'rgba(219,211,187,.14)')
+        top = y + h * (0.35 + rand() * 0.44)
+      rect(x, top, w * (0.07 + rand() * 0.18), h, i % 2 ? 'rgba(12,16,17,.4)' : 'rgba(219,211,187,.10)')
     }
     if (id % 3 && !door && !shop) {
-      for (let i = 0; i < 10; i++) {
-        const t = (i < 5 ? i : i + 5) * (w / 15)
-        rect(left + t, y, w / 15 + 1, h - 5, 'rgba(239,234,210,' + (0.23 + rand() * 0.32) + ')')
+      for (let i = 0; i < w; i++) {
+        if (i > w / 3 && i < (2 * w) / 3) continue
+        const x = left + i
+        const fold = 0.43 + 0.117 * Math.sin(x * 0.69) + 0.061 * Math.sin(x * 0.28 + id)
+        rect(x, y, 1.1, h - 5, 'rgba(232,222,201,' + (fold + 0.05 * rand()) + ')')
       }
     }
     if (shop) {
@@ -97,6 +104,14 @@ function panels() {
       for (let i = 0; i < 10; i++) rect(left + i * 13, y, 2, h, '#453224')
       rect(left + 12, y + 12, w - 24, 57, '#272c2d')
     }
+    c.restore()
+    // Reserve atlas alpha for the reflection mask. Keep some alpha so
+    // the canvas retains the interior colour. Paint all opaque joinery,
+    // blinds, handles and railings over this, restoring their full alpha.
+    c.save()
+    c.globalCompositeOperation = 'destination-out'
+    if (door && id % 2 === 0) rect(left + 12, y + 12, w - 24, 57, 'rgba(0,0,0,.7)')
+    else rect(left, y, w, h, 'rgba(0,0,0,.7)')
     c.restore()
     for (let j = 0; j <= (shop ? 3 : 2); j++) rect(left - 2 + (j * w) / (shop ? 3 : 2), y, 5, h, frame)
     rect(left, y, w, 6, frame)
@@ -115,11 +130,40 @@ function panels() {
         for (let i = 0; i < h - 10; i += 6) rect(x + 5, y + 5 + i, w / 2 - 10, 2, 'rgba(0,0,0,.24)')
       }
     }
-    rect(left, y, w, 12, 'rgba(0,0,0,.35)')
-    rect(left, y, 8, h, 'rgba(0,0,0,.25)')
+    const lintel = c.createLinearGradient(0, y, 0, y + 26)
+    lintel.addColorStop(0, 'rgba(14,13,13,.59)')
+    lintel.addColorStop(0.4, 'rgba(19,17,14,.24)')
+    lintel.addColorStop(1, 'rgba(19,17,14,0)')
+    c.fillStyle = lintel
+    c.fillRect(left, y, w, 26)
+    for (const edge of [left, left + w]) {
+      const direction = edge === left ? 1 : -1
+      const jamb = c.createLinearGradient(edge, 0, edge + direction * 11, 0)
+      jamb.addColorStop(0, 'rgba(15,14,13,.48)')
+      jamb.addColorStop(1, 'rgba(15,14,13,0)')
+      c.fillStyle = jamb
+      c.fillRect(edge, y, direction * 11, h)
+    }
     if (!shop && !door) {
-      rect(left - 12, y + h + 10, w + 24, 12, 'rgba(81,62,42,.21)')
+      const sill = y + h + 13
+      const under = c.createLinearGradient(0, sill, 0, sill + 19)
+      under.addColorStop(0, 'rgba(44,33,22,.39)')
+      under.addColorStop(1, 'rgba(69,55,36,0)')
+      c.fillStyle = under
+      c.fillRect(left - 10, sill, w + 20, 19)
+      for (const corner of [left - 7, left + w + 7]) {
+        for (let j = 0; j < 6; j++) {
+          const run = 7 + wear() * 34
+          const drip = c.createLinearGradient(0, sill, 0, sill + run)
+          drip.addColorStop(0, 'rgba(89,74,46,.084)')
+          drip.addColorStop(1, 'rgba(89,74,46,0)')
+          c.fillStyle = drip
+          c.fillRect(corner - 4 + wear() * 8, sill, 1 + 3 * wear(), run)
+        }
+      }
       rect(left - 10, y + h + 5, w + 20, 8, '#e2dfd8')
+      rect(left - 10, sill - 2, w + 20, 2, '#b4ab9b')
+      rect(left - 10, sill - 8, w + 20, 1, '#fffdf5')
     }
     if (french) {
       rect(left - 6, y + h - 59, w + 12, 5, '#353d3c')
@@ -258,9 +302,11 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
     shader.uniforms.villaStreet = { value: street }
     shader.uniforms.stucco = { value: plaster }
     shader.vertexShader =
+      finishVertex +
       `
-      attribute float roomAddress;
+      attribute float roomAddress, wallRise;
       flat varying float vAddress;
+      varying float vRise;
       varying vec2 vBay, vStreetUV;
     ` +
       shader.vertexShader.replace(
@@ -269,6 +315,8 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
       #include <begin_vertex>
       vBay = uv;
       vAddress = roomAddress;
+      vRise = wallRise * .01;
+      vFinish = finishPlane(position, normal);
       // World-space vertical quads. Reflecting the eye ray reverses only
       // its normal component. Project the other two onto a parallel plane
       // 12 m away, softening the denominator near grazing incidence.
@@ -281,10 +329,12 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
     `,
       )
     shader.fragmentShader =
+      finishFragment +
       `
-      uniform sampler2D facades, stucco, villaGlass, villaStreet, roomMask;
+      uniform sampler2D facades, villaGlass, villaStreet, roomMask;
       uniform float roomNight;
       varying vec2 vBay, vStreetUV;
+      varying float vRise;
       flat varying float vAddress;
     ` +
       shader.fragmentShader.replace(
@@ -293,46 +343,57 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
         float style = floor(vBay.y / 16.);
         float storey = floor(vBay.y - style * 16.);
         float column = floor(vBay.x);
+        float seed = fract(vAddress * .3076171875 + column * .75488 + storey * .56984);
         float panel = mod(style * 5. + floor(column * .473) + floor(storey * .35), 16.);
         if (storey < .5) {
           panel = style >= 16. ? 24. + mod(floor((style - 16.) * 1.7 + column*.5), 12.) : 16. + mod(style + column,8.);
+        } else if (seed < .42) {
+          // Change curtains and blind stops, preserving opening size,
+          // shutter colour and the registration of the 3D sill and bars.
+          panel = mod(panel + 8., 16.);
         }
         vec2 cell = vec2(mod(panel,6.),5.-floor(panel/6.));
         vec2 uvTile = (cell + .016 + fract(vBay)*.968)/6.;
         vec2 bayDx = dFdx(vBay), bayDy = dFdy(vBay);
         vec2 streetDx = dFdx(vStreetUV), streetDy = dFdy(vStreetUV);
+        vec2 fineDx = dFdx(vFinish), fineDy = dFdy(vFinish);
         vec2 roomUV = uvTile * vec2(1., .8) + vec2(0., .2);
-        float transmission = 1.;
+        float angle = 1. - min(1., abs(dot(normalize(vViewPosition), normalize(vNormal))));
+        float transmission = 1. - .7 * angle * angle;
+        float fresnel = .095 + .068 * seed + .69 * pow(angle, 5.);
+        float pane;
         if (style >= 32.) {
           // Occasionally draw the full linen curtains in modern rooms too.
-          float seed = fract(vAddress * .3076171875);
           float suite = style - 32.;
           if (suite >= 2. && seed < .26) suite -= 2.;
           vec2 tileScale = vec2(.25, 1.);
           vec2 uvVilla = (vec2(suite, 0.) + .012 + fract(vBay) * .976) * tileScale;
           vec3 room = textureGrad(villaGlass, uvVilla, bayDx * tileScale, bayDy * tileScale).rgb;
           roomUV = uvVilla * vec2(1., .2);
-          float angle = 1. - min(1., abs(dot(normalize(vViewPosition), normalize(vNormal))));
-          transmission = 1. - .7 * angle * angle;
-
+          float aa = max(.0001, .5 * (abs(bayDx.x) + abs(bayDy.x)));
+          pane = smoothstep(.008 - aa, .008 + aa, abs(fract(vBay.x) - .5));
+          vec2 edge = min(fract(vBay), 1. - fract(vBay));
+          float inset = .61 + .39 * smoothstep(.0, .052, min(edge.x, edge.y));
+          diffuseColor.rgb = room * mix(1., (.24 + .37 * seed) * (1. - fresnel), pane) * inset;
+          pane *= inset;
+        } else {
+          vec4 detail = textureGrad(facades, uvTile, bayDx / 6., bayDy / 6.);
+          pane = clamp((1. - detail.a) / .7, 0., 1.);
+          vec3 finish = limewash(fineDx, fineDy, vRise);
+          diffuseColor.rgb *= detail.rgb * mix(finish, vec3((.63 + seed * .38) * (1. - fresnel)), pane);
+        }
+        if (pane > .001) {
           vec3 outside = textureGrad(villaStreet, vStreetUV, streetDx, streetDy).rgb;
           #if NUM_DIR_LIGHTS > 0
-            // Low, warm sunlight at dusk. Match the sky without a second probe.
+            // The existing sun turns amber at dusk and weakens in showers.
             vec3 sunlight = directionalLights[0].color;
             float dusk = smoothstep(.2, .7, (sunlight.r - sunlight.b) / max(.01, sunlight.r));
+            float overcast = 1. - smoothstep(1.3, 3., sunlight.r);
+            outside = mix(outside, vec3(dot(outside, vec3(.22, .55, .23))) * vec3(.72,.8,.87), overcast * .62);
             outside *= mix(vec3(1.), vec3(1.04, .65, .43), dusk);
           #endif
-          float aa = max(.0001, .5 * (abs(bayDx.x) + abs(bayDy.x)));
-          float pane = smoothstep(.008 - aa, .008 + aa, abs(fract(vBay.x) - .5));
-          float fresnel = .16 + .64 * pow(angle, 5.);
-          vec3 tint = mix(vec3(.81, .94, 1.), vec3(.96, 1., .94), seed);
-          diffuseColor.rgb = room * mix(1., (.26 + .32 * seed) * (1. - fresnel), pane);
+          vec3 tint = mix(vec3(.76, .9, 1.), vec3(.96, 1., .89), seed);
           totalEmissiveRadiance += outside * tint * (pane * fresnel * mix(1., .044, roomNight));
-        } else {
-          vec3 detail = textureGrad(facades, uvTile, bayDx / 6., bayDy / 6.).rgb;
-          vec2 scale = vec2(.91, .67);
-          float grit = textureGrad(stucco, vBay * scale, bayDx * scale, bayDy * scale).r;
-          diffuseColor.rgb *= detail * clamp(.81 + grit*.56,.78,1.12);
         }
         if (roomNight > 0.) {
           // A shop may occupy a pair of bays. Flats switch independently.

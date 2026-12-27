@@ -75,9 +75,9 @@ function walls(h: House, shell: Batch, masonry: Batch, roof: Tiles) {
       [x, base, z],
       0xac9f91,
       1,
-      1,
-      0,
-      0,
+      5,
+      -2,
+      -5,
       0.44,
       0.87,
     )
@@ -282,7 +282,7 @@ export class Buildings {
   constructor({ textures, streets }: Assets) {
     const facades = facadeMaterial(textures.plaster, this.night)
     const flat = colorMaterial()
-    const stone = masonryMaterial(textures.tile)
+    const stone = masonryMaterial(textures.tile, textures.plaster)
     for (const material of [facades, stone, flat]) lightWalls(material, streets, this.wallLight)
     const glass = colorMaterial()
     glass.transparent = true

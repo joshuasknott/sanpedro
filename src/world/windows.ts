@@ -21,12 +21,22 @@ export function opening(id: number) {
 // can change a room's occupancy. Batch.quad emits four unshared vertices.
 export function addressRooms(geometry: THREE.BufferGeometry) {
   const p = geometry.getAttribute('position')
+  const paint = geometry.getAttribute('color')
   const addresses = new Uint16Array(p.count)
+  const rise = new Uint16Array(p.count)
   for (let i = 0; i < p.count; i += 4) {
     const key = Math.round(p.getX(i) * 1031 + p.getZ(i) * 659 + p.getY(i) * 7919)
     addresses.fill(key, i, i + 4)
+    // The first window row can be either at ground level or above a
+    // separate entrance. Only ground runs have a darkened foot (.72-.83
+    // versus .94 upstairs). Carry centimetres without changing atlas UVs.
+    const ground = paint && paint.getX(i) < 0.9 * paint.getX(i + 2)
+    const height = Math.round(100 * (p.getY(i + 2) - p.getY(i)))
+    rise[i] = rise[i + 1] = ground ? 0 : 100
+    rise[i + 2] = rise[i + 3] = rise[i] + height
   }
   geometry.setAttribute('roomAddress', new THREE.BufferAttribute(addresses, 1))
+  geometry.setAttribute('wallRise', new THREE.BufferAttribute(rise, 1))
 }
 
 // Linear R8. The upper 4/5 mirrors the panel sheet at half resolution.
