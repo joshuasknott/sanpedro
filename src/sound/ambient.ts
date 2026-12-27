@@ -72,7 +72,9 @@ function rolling(p: Point, time: number) {
 }
 
 export function surroundings(g: Readonly<Session>) {
-  const { x, z, yaw } = g.focus
+  // Stay at the thrower's station while the camera follows the stone.
+  const { x, z, yaw: heading } = g.focus
+  const yaw = g.skim?.yaw ?? heading
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
   const side = (dx: number, dz: number) => (dx * c - dz * s) / Math.sqrt(9 + dx * dx + dz * dz)

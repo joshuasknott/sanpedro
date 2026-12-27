@@ -7,17 +7,17 @@ import { seaHeight, surroundings } from './ambient.ts'
 import { boardwalk, sandPacking } from './beach.ts'
 import type { events } from './events.ts'
 
-// Golf also sets walking. Only free movement on the drive screen can make
-// a footfall. Keep the fixed-step clock and position, never the live walker.
+// Keep the beach listener while aiming and throwing. Only free movement
+// on the drive screen advances the footfall phase.
 export function footSound(g: Readonly<Session>): Frame {
-  if (!g.active || g.golf) return
+  if ((!g.active && g.screen !== 'skim') || g.golf) return
   const { x, z, speed } = g.walker
   return {
     x,
     z,
     speed,
     time: g.time,
-    walking: g.walking,
+    walking: g.active && g.walking,
     relocation: g.relocation,
     deck: g.deck,
     streets: g.streets,

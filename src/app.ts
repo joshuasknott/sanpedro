@@ -82,10 +82,7 @@ export class GameApp {
         ui.resize()
       }
     })
-    window.addEventListener('keydown', (e) => {
-      if (!e.repeat) this.unlock()
-    })
-    window.addEventListener('pointerdown', () => this.unlock())
+    this.bindAudioGestures(window)
 
     let focused = document.hasFocus()
     const activity = () => {
@@ -143,6 +140,22 @@ export class GameApp {
       activity()
       if (this.running) this.start()
     })
+  }
+
+  private bindAudioGestures(target: Window) {
+    target.addEventListener('keydown', (e) => {
+      if (!e.repeat) this.unlock()
+    })
+    target.addEventListener('pointerdown', () => this.unlock())
+    // A captured pedal or drag may never click. Some touch browsers grant
+    // activation only on release. DriveAudio reuses an already running graph.
+    target.addEventListener(
+      'pointerup',
+      (e) => {
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') this.unlock()
+      },
+      true,
+    )
   }
 
   private unlock() {
