@@ -1,4 +1,5 @@
 import { clamp } from '../math.ts'
+import { kerbDrop, kerbHeight } from './kerbs.ts'
 
 export const TILE = 160
 export const CELLS = TILE / 10
@@ -77,7 +78,7 @@ export class FaceIndex {
 }
 
 export function kerb(kind: number) {
-  return kind === 1 || kind === 11 ? 0 : 0.135
+  return kind === 1 || kind === 11 ? 0 : kerbHeight
 }
 
 /** The survey is an 8 m grid. To keep contact with the road within a centimetre
@@ -120,9 +121,13 @@ export class SurfaceIndex {
       if (u < -1e-5 || v < -1e-5 || u + v > 1.00001) continue
       const x0 = i * TILE + p[a] / 20,
         z0 = j * TILE + p[a + 1] / 20
-      if (hit) hit.kind = p[a + 2]
+      const kind = p[a + 2]
+      if (hit) hit.kind = kind
+      // The render pass splits these facets at the same planes. Keep
+      // asphalt, cycle lanes and unpaved ground on the original fast path.
+      const lift = kind === 2 || kind === 5 ? kerbHeight - kerbDrop(x, z) : kerb(kind)
       return (
-        kerb(p[a + 2]) +
+        lift +
         this.height(x0, z0) * (1 - u - v) +
         this.height(x0 + dx / 20, z0 + dz / 20) * u +
         this.height(x0 + ex / 20, z0 + ez / 20) * v

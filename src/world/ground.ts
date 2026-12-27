@@ -1,5 +1,7 @@
 import * as THREE from 'three'
-import { TILE } from './surface.ts'
+import { kerb, TILE } from './surface.ts'
+import { lowerKerbs } from './kerbs.ts'
+import { mouthDrift } from '../mouth/drift.ts'
 import { streetProfile } from './road-profile.ts'
 import { pavingShader } from './pavers.ts'
 import type { Assets, Textures } from './assets.ts'
@@ -7,6 +9,7 @@ import type { Streets } from './town.ts'
 import { streetUniforms, streetShader } from '../urban/night.ts'
 import { aerialShader, orthoBounds, type Air } from './region.ts'
 import type { Planting } from '../trees/planting.ts'
+import { fronts } from '../estates/fronts.ts'
 
 function contactMap(streets: Streets, plants: Planting[], maxTextureSize: number) {
   // Sky occlusion around foundations. Contact darkness also anchors buildings
@@ -30,6 +33,26 @@ function contactMap(streets: Streets, plants: Planting[], maxTextureSize: number
     ctx.stroke()
     ctx.fill()
   }
+  // A diffuse penumbra where masonry meets the verge. Stop the stroke
+  // at both sides of a gate so the sunlit apron stays open between them.
+  ctx.save()
+  ctx.globalCompositeOperation = 'multiply'
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  for (const wall of fronts) {
+    ctx.moveTo(wall[2], wall[3])
+    for (let i = 4; i < wall.length; i += 2) {
+      if (i === 4 + 2 * wall[0]) ctx.moveTo(wall[i], wall[i + 1])
+      else ctx.lineTo(wall[i], wall[i + 1])
+    }
+  }
+  ctx.strokeStyle = '#dcdcdc'
+  ctx.lineWidth = 3.3
+  ctx.stroke()
+  ctx.strokeStyle = '#999999'
+  ctx.lineWidth = 1.16
+  ctx.stroke()
+  ctx.restore()
   // Soft, baked contact underneath each canopy. The shadow follows the
   // sun at runtime, but this low-frequency sky occlusion remains stationary.
   const dab = document.createElement('canvas')
@@ -248,6 +271,7 @@ function surfaceMaterial(
           float sand = 1.-smoothstep(.22,1.45,gStreet.x-drift);
           surf = mix(surf,grains,sand);
         }
+        ${mouthDrift}
       }
       // Artistic wear on Calle 9A spur 1379142745 and foot track 614282765.
       // The asphalt cap reaches z=2051.6, beyond the surveyed road endpoint.
@@ -352,6 +376,33 @@ function releaseTile(tile: Tile) {
 // surface.bin is gzip-compressed little-endian int16. Each tile starts with
 // origin (east, south), vertex count and triangle count, followed by triples
 // (local east × 20, local south × 20, surface kind) then counter-clockwise index triples.
+export function groundTile(streets: Streets, src: Int16Array, start: number) {
+  const east = src[start],
+    south = src[start + 1],
+    { height } = streets
+  const count = src[start + 2],
+    faces = src[start + 3]
+  const pos = new Float32Array(count * 3),
+    normals = new Float32Array(count * 3)
+  const kind = new Uint8Array(count)
+  let o = start + 4
+  for (let i = 0; i < count; i++) {
+    const x = east + src[o++] * 0.05,
+      z = south + src[o++] * 0.05,
+      k = src[o++]
+    const y = height(x, z)
+    pos[i * 3] = x
+    pos[i * 3 + 1] = y + kerb(k)
+    pos[i * 3 + 2] = z
+    normals[i * 3] = (y - height(x + 2, z)) * 0.5
+    normals[i * 3 + 1] = 1
+    normals[i * 3 + 2] = (y - height(x, z + 2)) * 0.5
+    kind[i] = k === 12 ? 11 : k
+  }
+  const indices = src.subarray(o, o + faces * 3)
+  return lowerKerbs(east, south, streetProfile(streets, pos, normals, kind, indices))
+}
+
 export class Ground {
   root = new THREE.Group()
   private tiles = new Map<number, Tile>()
@@ -374,31 +425,7 @@ export class Ground {
     if (i !== buffer.length) throw Error('Incomplete terrain mesh')
   }
   private build(tile: Tile) {
-    const {
-      ground: src,
-      streets: { height },
-    } = this.assets
-    const count = src[tile.start + 2],
-      faces = src[tile.start + 3]
-    const pos = new Float32Array(count * 3),
-      normals = new Float32Array(count * 3)
-    const kind = new Uint8Array(count)
-    let o = tile.start + 4
-    for (let i = 0; i < count; i++) {
-      const x = tile.x + src[o++] * 0.05,
-        z = tile.z + src[o++] * 0.05,
-        k = src[o++]
-      const y = height(x, z)
-      pos[i * 3] = x
-      pos[i * 3 + 1] = y + (k === 1 || k === 11 ? 0 : 0.135)
-      pos[i * 3 + 2] = z
-      normals[i * 3] = (y - height(x + 2, z)) * 0.5
-      normals[i * 3 + 1] = 1
-      normals[i * 3 + 2] = (y - height(x, z + 2)) * 0.5
-      kind[i] = k === 12 ? 11 : k
-    }
-    const indices = src.subarray(o, o + faces * 3)
-    const data = streetProfile(this.assets.streets, pos, normals, kind, indices)
+    const data = groundTile(this.assets.streets, this.assets.ground, tile.start)
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(data.position, 3))
     geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3))
