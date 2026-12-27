@@ -62,7 +62,19 @@ const neighbours = {
 type Finish = (typeof neighbours)[keyof typeof neighbours]
 const finishes: Record<string, Finish | undefined> = neighbours
 
+// Local survey corners. Set the eaves and finishes independently of the
+// random estate palette, keeping the original plate and entrance calculation.
+const forkFinishes = {
+  '148670,193420': ['ironwork', 2.91, 0xfffdf6, 0xc38857, 0x624434, 0x493731, 0xb88664],
+  '150480,192235': ['plinth', 3.03, 0xfffffa, 0xb06b4b, 0x71523c, 0x815f48, 0xc69774],
+  '145940,195205': ['oculus', 3.18, 0xfbfaf6, 0xd8d7d1, 0x424441, 0xf7f6ed, 0xe4dbca],
+  '149380,195425': ['ceramic', 2.99, 0xfffdf8, 0xd6cbbc, 0x493128, 0x533b2e, 0xb67f60],
+} as const
+type ForkFinish = (typeof forkFinishes)[keyof typeof forkFinishes]
+const forkPalette: Record<string, ForkFinish | undefined> = forkFinishes
+
 export interface Villa {
+  fork?: ForkFinish[0]
   neighbour?: Finish[0]
   tiers?: Tier[]
   pueblo?: Map<Side, number[]>
@@ -111,7 +123,7 @@ export function at(s: Side, u: number, y: number, out: number): V {
   return [s.x + s.ux * u - s.uz * out, y, s.z + s.uz * u + s.ux * out]
 }
 
-function walls(p: number[], module: number): Side[] {
+export function walls(p: number[], module: number): Side[] {
   const a: Side[] = []
   edges(p, (x, z, xx, zz, id) => {
     const w = Math.hypot(xx - x, zz - z)
@@ -152,8 +164,8 @@ function readTiers(rows: Volume[], p: number[], sides: Side[], module: number): 
   })
 }
 
-export const roofPitch = (v: Villa) => 0.32 + (v.seed % 8) * 0.012
-export const overhang = (v: Villa) => (v.annex ? 0.26 : 0.37 + (v.seed % 4) * 0.036)
+export const roofPitch = (v: Villa) => (v.fork ? 0.26 : 0.32 + (v.seed % 8) * 0.012)
+export const overhang = (v: Villa) => (v.fork ? 0.23 : v.annex ? 0.26 : 0.37 + (v.seed % 4) * 0.036)
 
 export function porchLevels(v: Villa) {
   return v.tiers?.[0].count ?? (v.upper ? 1 : v.floors)
@@ -301,6 +313,7 @@ export function plan(h: Lot, streets: Streets): Villa {
   const key = cornerKey(p)
   const record = !pueblo ? survey[key] : undefined
   const finish = record ? finishes[key] : undefined
+  const fork = record ? forkPalette[key] : undefined
   const roofTone = record?.[0]
   const annex = !pueblo && area < 82 && (!record || h.floors === 1)
   const beachBlock = x > -1400 && x < -1110 && z > 1640 && area > 540
@@ -327,7 +340,7 @@ export function plan(h: Lot, streets: Streets): Villa {
             : 2
   const estimate = (annex ? 2.76 : modern ? 3.26 : 3.09) + 0.21 * rand()
   // Fit the partial fifth floor inside the existing camera clearance.
-  const floor = isCalle10(p) ? 2.87 : estimate
+  const floor = fork?.[1] ?? (isCalle10(p) ? 2.87 : estimate)
   const module = (modern ? 4.25 : 3.53) + rand() * 0.47
   const sides = walls(p, module)
   let entry = sides[0],
@@ -354,7 +367,7 @@ export function plan(h: Lot, streets: Streets): Villa {
       // villa porches. Reserve 3D joinery for the visible street fronts.
       const [ax, , az] = at(s, s.w / 2, 0, 1)
       if ((road && road.edge < 19 && facing > 0.04) || puebloClearance(ax, az)) pueblo.set(s, [])
-    } else if (!annex && !finish && s.w >= 5.55)
+    } else if (!annex && !finish && !fork && s.w >= 5.55)
       gardens.push({ side: s, score: Math.min(18, s.w) + 5 * s.ux - 4 * facing })
   }
   if (entrances && !openApproach(streets, entry, isGarage(entry))) {
@@ -478,6 +491,10 @@ export function plan(h: Lot, streets: Streets): Villa {
           : roofTone === 3
             ? pick([0xd9a579, 0xeac49b, 0xcc9974, 0xd09b76])
             : pick(clay),
+  }
+  if (fork) {
+    const [profile, , lime, stone, timber, shutter, clay] = fork
+    return { ...villa, fork: profile, lime, stone, timber, shutter, clay }
   }
   if (!finish) return villa
   const [neighbour, plaster, trim, timber, shutter, tile] = finish

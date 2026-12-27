@@ -6,7 +6,7 @@ import type { Batch, V } from '../world/batch.ts'
 import { roofDetails } from './neighbours.ts'
 import { hip } from './hip.ts'
 import type { Hip } from './hip.ts'
-import { at, roofPitch, overhang } from './plan.ts'
+import { at, roofPitch, overhang, walls } from './plan.ts'
 import type { Side, Villa } from './plan.ts'
 
 function deck(batch: Batch, p: number[], y: number, color: number) {
@@ -128,7 +128,7 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, 
       raised(r, bottom),
       r,
       l,
-      !v.neighbour && seed % 3 ? clay : v.timber,
+      v.fork ? v.lime : !v.neighbour && seed % 3 ? clay : v.timber,
       1,
       1,
       0,
@@ -150,6 +150,7 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, 
       0.48,
     )
   }
+  if (v.fork) return
   if (v.neighbour) {
     roofDetails(v, solid, sides, top, pitch, !!rim)
     return
@@ -169,7 +170,7 @@ function flat(v: Villa, p: number[], sides: Side[], solid: Batch, y = v.top) {
   const h = 0.31 + (v.seed % 5) * 0.05
   deck(solid, p, y, v.modern ? 0xd9d5cb : 0xc3a583)
   const inner = offsets(sides, 0, y),
-    outer = offsets(sides, v.modern ? 0.29 : 0.19, y)
+    outer = offsets(sides, v.fork ? 0.055 : v.modern ? 0.29 : 0.19, y)
   for (let i = 0; i < sides.length; i++) {
     const n = (i + 1) % sides.length
     const a = inner[i],
@@ -180,6 +181,14 @@ function flat(v: Villa, p: number[], sides: Side[], solid: Batch, y = v.top) {
     solid.quad(raised(l, h), raised(r, h), raised(b, h), raised(a, h), 0xfffdf6)
     solid.quad(b, a, raised(a, h), raised(b, h), v.stone, 1, 1, 0, 0, 0.51, 0.91)
     solid.quad(raised(r, -0.18), raised(l, -0.18), raised(a, -0.18), raised(b, -0.18), v.stone)
+  }
+  if (v.fork === 'oculus') {
+    // The low circular roof light sits on the western end of the upper plate.
+    const [x, , z] = at(sides[8], 3, 0, -2.85)
+    solid.cylinder(x, y, z, 2.19, 2.19, 0.52, 24, v.lime, false)
+    solid.cylinder(x, y + 0.52, z, 2.19, 2.05, 0.06, 24, 0xf6f3ea, false)
+    solid.cylinder(x, y + 0.58, z, 2.05, 1.95, 0.14, 24, 0xbccacb)
+    return
   }
   if (isCalle10(p)) return deck(solid, calle10Setback(v, solid), y + v.floor, 0xbcbab3)
   if (!v.annex && (v.seed % 3 || v.area > 360)) {
@@ -211,6 +220,11 @@ function surveyedTerrace(v: Villa, solid: Batch, p: number[], exposed: Side[], y
       d = at(s, -0.055, y + 0.06, -0.17)
     solid.quad(a, b, raised(b, 0.19), raised(a, 0.19), v.lime, 1, 1, 0, 0, 0.67, 1)
     solid.quad(raised(a, 0.19), raised(b, 0.19), c, d, cap)
+    if (v.fork === 'oculus') {
+      const [x, , z] = at(s, s.w / 2, y, 0)
+      solid.box(x, y + 0.19, z, s.w + 0.06, 0.26, 0.15, v.lime, s.ux, s.uz)
+      continue
+    }
     if (s.w < 1.1) continue
     // Split the longer whitewashed balustrades with stone-capped pilasters.
     const half = s.w * 0.5
@@ -229,12 +243,50 @@ function surveyedTerrace(v: Villa, solid: Batch, p: number[], exposed: Side[], y
   }
 }
 
+// The squared ends rise above the old tile. Split only the roof at the
+// return of the projecting room, leaving its walls and collision untouched.
+function splitWing(v: Villa, solid: Batch, tiles: Tiles, y: number, rim?: Side[]) {
+  const small = v.fork === 'ironwork'
+  const s = v.sides[small ? 8 : 7]
+  const [x, , z] = at(s, small ? 2.65 : 2.15, 0, 0)
+  const from = small ? 12 : 6,
+    end = s.id + 2
+  const cap = [...v.p.slice(from, end), x, z]
+  const rear = [...v.p.slice(0, from + 2), x, z, ...v.p.slice(end)]
+  const form = hip(rear, 4.15)
+  if (!form) return false
+  const sides = walls(rear, 4)
+  // Retain the break at the inset upstairs room. Do not run a second
+  // fascia through the side of the flat wing.
+  const eaves = rim ? [...rim.filter((q) => q.id < 24 || q.id > 32), sides[7]] : sides.filter((q) => q.id !== from)
+  tiled(v, sides, form, solid, tiles, y, eaves)
+  const h = y + (small ? 0.47 : 0.82)
+  deck(solid, cap, h, 0xd8d0be)
+  const edges = walls(cap, 4)
+  const top = offsets(edges, 0.058, h + 0.075)
+  for (const [i, side] of edges.entries()) {
+    const j = (i + 1) % edges.length
+    const a = at(side, 0, y, 0),
+      b = at(side, side.w, y, 0)
+    const c = at(side, side.w, h, 0),
+      d = at(side, 0, h, 0)
+    solid.quad(a, b, c, d, v.lime)
+    solid.quad(d, c, raised(top[j], -0.075), raised(top[i], -0.075), v.stone)
+    const coping = small ? v.stone : v.lime
+    solid.quad(raised(top[i], -0.075), raised(top[j], -0.075), top[j], top[i], coping)
+    solid.quad(top[i], top[j], raised(c, 0.075), raised(d, 0.075), coping)
+    solid.quad(c, d, raised(d, 0.075), raised(c, 0.075), coping)
+  }
+  return true
+}
+
 export function roof(v: Villa, solid: Batch, tiles: Tiles) {
   if (v.tiers) {
     for (const t of v.tiers) {
       const y = v.base + (t.start + t.count) * v.floor
       if (t.rim) {
-        const wing = v.neighbour && hip(t.p, 3.85)
+        if (v.fork === 'ironwork' && splitWing(v, solid, tiles, y, t.rim)) continue
+        const wing = (v.neighbour || v.fork === 'ceramic') && hip(t.p, 3.85)
         if (wing) tiled(v, t.sides, wing, solid, tiles, y, t.rim)
         else surveyedTerrace(v, solid, t.p, t.rim, y)
       } else {
@@ -245,6 +297,7 @@ export function roof(v: Villa, solid: Batch, tiles: Tiles) {
     }
     return
   }
+  if (v.fork === 'plinth' && splitWing(v, solid, tiles, v.top)) return
   const { p, sides } = v.upper ?? v
   const form = !v.modern && hip(p, 4.8 + (v.seed % 9) * 0.24)
   if (form) tiled(v, sides, form, solid, tiles)

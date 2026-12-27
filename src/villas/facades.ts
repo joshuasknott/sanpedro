@@ -1,5 +1,6 @@
 import type { Batch } from '../world/batch.ts'
 import { apartmentFront, lobby } from './lobbies.ts'
+import { forkWall } from './golfFork.ts'
 import { fittedWindows } from './neighbours.ts'
 import { at } from './plan.ts'
 import type { Side, Villa } from './plan.ts'
@@ -177,6 +178,7 @@ function elevation(v: Villa, sides: Side[], y: number, count: number, ground: bo
   const front = ground ? apartmentFront(v) : undefined
   for (const s of sides) {
     if (ground) panel(solid, s, s.w / 2, y - 4.9, 0, s.w, 4.9, v.stone, 0.38, 0.82, true)
+    if (v.fork && forkWall(v, s, y, solid, atlas)) continue
     if (v.neighbour && fittedWindows(v, s, y, solid, atlas)) continue
     if (garage(v)) {
       panel(solid, s, s.w / 2, y, 0, s.w, height, v.lime, 0.64, 0.96)
@@ -378,6 +380,7 @@ function jambs(v: Villa, s: Side, solid: Batch, u: number, w: number, foot: numb
 function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
   const front = y === v.base ? apartmentFront(v) : undefined
   for (const s of sides) {
+    if (v.fork && forkWall(v, s, y, solid)) continue
     if (v.neighbour && fittedWindows(v, s, y, solid)) continue
     if (plain(v, s)) {
       if (highReturn(v, s)) returnWindow(v, s, y, solid)
@@ -435,7 +438,7 @@ function trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch) {
 
 export function reveals(v: Villa, solid: Batch) {
   if (v.pueblo) return townhouses(v, solid)
-  if (!apartmentFront(v)?.[v.entry.id]) entrance(v, solid)
+  if (!v.fork && !apartmentFront(v)?.[v.entry.id]) entrance(v, solid)
   if (v.annex) return
   if (v.tiers) {
     for (const t of v.tiers) trim(v, t.sides, v.base + v.floor * t.start, t.count, solid)

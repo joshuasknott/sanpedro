@@ -139,13 +139,24 @@ function openings(v: Villa, s: Side, ground: boolean): Bay[] | undefined {
   }
 }
 
-function face(b: Batch, s: Side, u: number, y: number, d: number, w: number, h: number, color: number, light = 1) {
+export function face(
+  b: Batch,
+  s: Side,
+  u: number,
+  y: number,
+  d: number,
+  w: number,
+  h: number,
+  color: number,
+  light = 1,
+  top = 1,
+) {
   const l = u - w / 2,
     r = u + w / 2
-  b.quad(at(s, l, y, d), at(s, r, y, d), at(s, r, y + h, d), at(s, l, y + h, d), color, 1, 1, 0, 0, light, 1)
+  b.quad(at(s, l, y, d), at(s, r, y, d), at(s, r, y + h, d), at(s, l, y + h, d), color, 1, 1, 0, 0, light, top)
 }
 
-function moulding(
+export function moulding(
   b: Batch,
   s: Side,
   u: number,
@@ -246,13 +257,12 @@ function condenser(b: Batch, s: Side, y: number) {
 
 // Roll the first course of fired clay out past the shadowed fascia. The
 // undersides are visible from ground level along the projecting cornice.
-function tileEnds(v: Villa, b: Batch, s: Side) {
+export function tileEnds(v: Villa, b: Batch, s: Side, top = v.top, pitch = roofPitch(v)) {
   const d = overhang(v)
-  const pitch = roofPitch(v)
   const count = Math.floor((s.w - 0.98) / 0.235)
   for (let i = 0; i < count; i++) {
     const u = s.w / 2 + (i - (count - 1) / 2) * 0.235
-    const point = (x: number, z: number) => at(s, u + x, v.top - z * pitch + (x === 0 ? 0.067 : -0.009), z)
+    const point = (x: number, z: number) => at(s, u + x, top - z * pitch + (x === 0 ? 0.067 : -0.009), z)
     const lip = d + 0.048 + 0.008 * (i % 3)
     const ridge = point(0, lip)
     for (const x of [-0.084, 0.084])
