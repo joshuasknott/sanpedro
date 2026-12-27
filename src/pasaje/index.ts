@@ -2,11 +2,13 @@ import * as THREE from 'three'
 import { finish, finishes, Work } from '../estates/finishes.ts'
 import { bar, type Solid } from '../heritage/site.ts'
 import { mix, random, type Point } from '../math.ts'
+import { treeAtlas } from '../trees/atlas.ts'
 import type { District } from '../view/scene.ts'
 import type { Assets } from '../world/assets.ts'
-import { colorMaterial, type V } from '../world/batch.ts'
+import { Batch, colorMaterial, type V } from '../world/batch.ts'
 import { paving, turf } from './ground.ts'
 import { courtFrontage } from './parking.ts'
+import { privet } from './privet.ts'
 import { screenMaterial, Screens } from './screens.ts'
 import { corner, descent, drive, lawn, privateGate, span, westWall } from './sites.ts'
 
@@ -20,6 +22,7 @@ export function createPasaje(assets: Assets): District {
   const root = new THREE.Group()
   root.name = 'Calle 3 · Pasaje de Las Bóvedas'
   const main = new Work(),
+    leaves = new Batch(),
     screens = new Screens(),
     solids: Solid[] = []
   const ground = streets.surface
@@ -37,41 +40,7 @@ export function createPasaje(assets: Assets): District {
   }
 
   function hedge(a: Point, b: Point) {
-    const line = boundary(a, b, 0.45)
-    const n = Math.ceil(line.length / 0.74)
-    const section = (i: number) => {
-      const u = (line.length * i) / n
-      const p = line.at(u)
-      const y = ground(p.x, p.z),
-        top = 2.04 + 0.11 * Math.sin(u * 0.67) + rand() * 0.1,
-        depth = 0.39 + rand() * 0.055
-      const v = (h: number, d: number): V => {
-        const q = line.at(u, d)
-        return [q.x, y + h, q.z]
-      }
-      return [v(-0.21, depth), v(top - 0.17, depth), v(top, 0.14), v(top - 0.07, -0.38), v(-0.21, -0.43)]
-    }
-    let prev = section(0)
-    for (let i = 1; i <= n; i++) {
-      const next = section(i)
-      const repeat = line.length / n / 2.5
-      for (let j = 0; j < 4; j++) {
-        const low = j === 0 ? 0.38 : 1,
-          high = j === 3 ? 0.39 : 1.13
-        const offset = (i - 1) * repeat
-        main.face(prev[j], next[j], next[j + 1], prev[j + 1], 0x71944b, finish.privet, repeat, offset, low, high)
-      }
-      const reach = 0.08 + rand() * 0.15
-      const tip = (p: V): V => [p[0], p[1] + reach, p[2]]
-      main.spray(prev[2], next[2], tip(next[2]), tip(prev[2]), 0x779746, i % 2)
-      for (const end of [prev, next]) {
-        if ((end === prev && i === 1) || (end === next && i === n)) {
-          main.face(end[0], end[4], end[3], end[1], 0x698847, finish.privet, 0.35, 0, 0.4)
-          main.face(end[1], end[3], end[2], end[2], 0x779c4e, finish.privet, 0.35)
-        }
-      }
-      prev = next
-    }
+    privet(main, leaves, boundary(a, b, 0.45), ground, rand)
   }
 
   function fence(a: Point, b: Point, kind: 'mesh' | 'grille' | 'blocks') {
@@ -167,6 +136,11 @@ export function createPasaje(assets: Assets): District {
   main.addTo(lane, material, true)
   // Collision-only route checks run without a DOM or texture canvas.
   if (typeof document !== 'undefined') screens.addTo(lane, screenMaterial(), true)
+  const foliage = colorMaterial(typeof document === 'undefined' ? undefined : treeAtlas(textures))
+  foliage.alphaTest = 0.29
+  const sprays = leaves.addTo(lane, foliage)!
+  sprays.name = 'Calle 3 · aligustre'
+  const { center, radius } = sprays.geometry.boundingSphere!
   const grassMaterial = colorMaterial(textures.lawn)
   grassMaterial.polygonOffset = true
   grassMaterial.polygonOffsetFactor = grassMaterial.polygonOffsetUnits = -1
@@ -175,7 +149,8 @@ export function createPasaje(assets: Assets): District {
   return {
     root,
     solids,
-    update(x, z, _time, range) {
+    update(x, z, _time, range, _evening, detail) {
+      sprays.visible = (x - center.x) ** 2 + (z - center.z) ** 2 < (Math.min(detail, 64) + radius) ** 2
       lane.visible = (x + 470) ** 2 + (z - 1309) ** 2 < (range + 68) ** 2
       courts.visible = (x + 464) ** 2 + (z - 1198) ** 2 < (range + 42) ** 2
       root.visible = lane.visible || courts.visible
