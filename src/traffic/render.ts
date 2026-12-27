@@ -94,6 +94,7 @@ export function renderer(streets: Streets, parked: Grid<Car>) {
     cast = false,
   ) => {
     const mesh = new THREE.InstancedMesh(geometry, material, count)
+    if (!material.transparent) mesh.renderOrder = -5
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     mesh.name = name
     mesh.castShadow = cast

@@ -87,7 +87,10 @@ export class Rig {
     this.session = game
     this.root.name = 'Road contact'
     this.car.root.traverse((o) => {
-      if (o instanceof THREE.Mesh && !o.material.transparent) o.castShadow = true
+      if (o instanceof THREE.Mesh && !o.material.transparent) {
+        o.castShadow = true
+        if (o.renderOrder === 0) o.renderOrder = -5
+      }
     })
     this.car.root.add(this.pilot.root)
     this.root.add(this.car.root, shadowMap())

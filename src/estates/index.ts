@@ -49,7 +49,11 @@ export function createEstates({ streets }: Assets) {
         } else if (fine) poolDetails(streets, row, work)
         else court(streets, row, work, blue)
       }
-      trimBatch(work.addTo(group, material, true))
+      // Let the solid frontage hide the garden and ground before their
+      // shaders run. Keep the original order within each wall and gate.
+      const frontage = work.addTo(group, material, true)
+      if (frontage) frontage.renderOrder = -4
+      trimBatch(frontage)
       trimBatch(blue.addTo(group, water))
     })
   }
