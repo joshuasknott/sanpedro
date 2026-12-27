@@ -1,4 +1,4 @@
-import { random, TAU } from '../math.ts'
+import { clamp, Grid, inside, random, TAU } from '../math.ts'
 import type { Planting } from '../trees/planting.ts'
 import { parkingClearance } from './parkingSite.ts'
 
@@ -168,3 +168,96 @@ export const gardenEdges = [
   [1.35,-1218.7,1759.4,-1215.4,1762.2,-1213.3,1762,-1202.7,1773.7],
   [1.2,-1251.1,1792.6,-1249.1,1795.4,-1250.7,1798,-1243.9,1805.1],
 ]
+
+// Grass is scattered on the terrain below the separate paving mesh. Index
+// the footprints once, with room for the widest rotating clump (0.63 m).
+const plots = new Grid<(x: number, z: number, pad: number) => boolean>(6)
+
+function bed(x: number, z: number, r: number, stretch = 1) {
+  plots.add(x, z, (a, b, pad) => ((a - x) / stretch) ** 2 + (b - z) ** 2 <= (r + pad) ** 2, (r + 1) * stretch)
+}
+
+function paved(p: number[]) {
+  const xs = p.filter((_, i) => i % 2 === 0)
+  const zs = p.filter((_, i) => i % 2 === 1)
+  plots.add(
+    Math.min(...xs),
+    Math.min(...zs),
+    (x, z, pad) => {
+      if (inside(x, z, p)) return true
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+        const a = x - p[j],
+          b = z - p[j + 1],
+          dx = p[i] - p[j],
+          dz = p[i + 1] - p[j + 1]
+        const t = clamp((a * dx + b * dz) / (dx * dx + dz * dz))
+        if ((a - t * dx) ** 2 + (b - t * dz) ** 2 <= pad * pad) return true
+      }
+      return false
+    },
+    1,
+    Math.max(...xs),
+    Math.max(...zs),
+  )
+}
+
+// Mirror the mitres in grounds.walk, including the narrow gutter and
+// the access drive on the opposite side of the house walk.
+for (const line of gardenEdges) {
+  const [width, ...p] = line
+  const normal = (i: number) => {
+    const dx = p[i + 2] - p[i],
+      dz = p[i + 3] - p[i + 1],
+      length = Math.hypot(dx, dz)
+    return [-dz / length, dx / length]
+  }
+  let previous: number[] = []
+  for (let i = 0; i < p.length; i += 2) {
+    const [a, b] = normal(Math.max(0, i - 2))
+    const [c, d] = normal(Math.min(p.length - 4, i))
+    const offset = (w: number) => {
+      const k = w / (1 + a * c + b * d)
+      return [p[i] + (a + c) * k, p[i + 1] + (b + d) * k]
+    }
+    const left = offset(line === frontage ? -6.08 : -0.14),
+      right = offset(width || 0.18)
+    if (i) paved([...previous, ...right, ...left])
+    previous = [...left, ...right]
+  }
+}
+
+paved([
+  ...apron.flatMap(([x, z]) => [x, z]),
+  -1314.095,
+  1750.097,
+  -1318.14,
+  1745.74,
+  ...apron
+    .slice()
+    .reverse()
+    .flatMap(([, , x, z]) => [x, z]),
+])
+for (const [x, z, r, stretch] of lawnBeds) bed(x, z, r + 0.11, stretch)
+for (const { kind, x, z, width } of gardenPlants()) {
+  if (kind === 'hedge') bed(x, z, width)
+  else if (width < 0.75 && !lawnBeds.some(([a, b, r]) => Math.hypot(x - a, z - b) < r))
+    bed(x, z, 0.57 + 0.74 * width)
+  else bed(x, z, 0.28 * width)
+}
+
+// Centres of the 2.97 m wide stone landings in villas/lobbies, including
+// the extra step at the northern end of the long frontage.
+// prettier-ignore
+for (const [x, z] of [
+  [-1238.19,1818.30],[-1261.74,1838.54],[-1274.99,1791.14],[-1295.02,1814.24],
+  [-1160.81,1757.50],[-1182.81,1773.43],[-1257.93,1700.05],[-1268.77,1716.62],
+  [-1281.80,1733.05],[-1295.37,1742.19],[-1312.64,1752.87],[-1197.29,1712.01],
+  [-1215.63,1726.09],[-1231.72,1664.00],[-1243.78,1682.94],
+]) bed(x, z, 1.7)
+
+export function gardenClearance(x: number, z: number, r: number) {
+  if (x < -1364 || x > -1157 || z < 1642 || z > 1846) return false
+  const pad = r + 0.05
+  for (const hit of plots.at(x, z)) if (hit(x, z, pad)) return true
+  return parkingClearance(x, z, pad)
+}
