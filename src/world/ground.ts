@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { TILE } from './surface.ts'
 import { streetProfile } from './road-profile.ts'
+import { pavingShader } from './pavers.ts'
 import type { Assets, Textures } from './assets.ts'
 import type { Streets } from './town.ts'
 import { streetUniforms, streetShader } from '../urban/night.ts'
@@ -95,15 +96,16 @@ function surfaceMaterial(
     shader.uniforms.orthoBounds = { value: new THREE.Vector4(b.x, b.z, b.w, b.h) }
     for (const [name, value] of Object.entries(maps)) shader.uniforms[name] = { value }
     shader.vertexShader =
-      'attribute float kind; attribute vec2 streetUV; varying vec2 gStreet; varying vec4 gFloor;\n' +
+      'attribute float kind; attribute vec2 streetUV; varying vec2 gStreet; varying vec4 gFloor; flat varying float gFinish;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\ngFloor = vec4(position.xz,kind,position.y); gStreet=streetUV/64.;',
+        '#include <begin_vertex>\ngFinish=floor(kind/16.); gFloor = vec4(position.xz,kind-16.*gFinish,position.y); gStreet=streetUV/64.;',
       )
     shader.fragmentShader =
       streetShader +
       aerialShader +
-      'uniform vec4 orthoBounds; uniform float tideClock; uniform vec3 tideSun; varying vec2 gStreet; varying vec4 gFloor; uniform sampler2D ' +
+      pavingShader +
+      'uniform vec4 orthoBounds; uniform float tideClock; uniform vec3 tideSun; varying vec2 gStreet; varying vec4 gFloor; flat varying float gFinish; uniform sampler2D ' +
       Object.keys(maps).join(',') +
       ';\n' +
       shader.fragmentShader
@@ -151,7 +153,48 @@ function surfaceMaterial(
           float detail=1.-smoothstep(.04,.32,fwidth(gStreet.x));
           surf *= 1.-detail*(.118*rolled*(.55+3.8*repairMask)+.255*edge);
           surf += vec3(.009,.007,.005)*edge*wear;
+          if(gFinish>0.) {
+            // Sediment collects against the kerb in broken, uneven bands.
+            float silt = detail*(1.-smoothstep(.02,.13+.82*repairMask,width-crossRoad));
+            surf = mix(surf, vec3(.37,.255,.155)*cracks.r, silt*(.82-.56*wear));
+          }
           slick *= 1.-.30*detail*rolled;
+        }
+      } else if (gFinish>0.) {
+        // Use aggregate without the staggered joints baked into tPaving.
+        float grit=texture2D(tSoil,p*.46).r;
+        float patina=.55+1.93*grit+1.16*noiseA;
+        vec2 footprint=fwidth(gStreet);
+        if(k==5.) {
+          // 30 cm squares between brick runners. On Calle 16 the wider
+          // footway has a double course of reddish clay on the road side.
+          float start=gFinish==4. ? .52 : .40;
+          float end=gFinish==4. ? 2.32 : 1.60;
+          float v=gStreet.y-start;
+          bool brick=v<0. || gStreet.y>=end;
+          vec2 pitch=brick ? vec2(.20,.12) : vec2(.30);
+          vec2 uv=vec2(gStreet.x,gStreet.y>=end ? gStreet.y-end : v)/pitch;
+          if(brick) uv.x+=.5*mod(floor(uv.y),2.);
+          vec2 cell=floor(uv);
+          float batch=paverGrain(cell);
+          float joint=paverJoint(uv,pitch,footprint);
+          vec3 tile=gFinish==4. ? vec3(.435,.256,.155) :
+                    gFinish==3. ? vec3(.287,.285,.27) :
+                    gFinish==2. ? vec3(.391,.218,.176) : vec3(.451,.327,.156);
+          if(brick) tile=gFinish==3. ? vec3(.214,.212,.207) :
+                         gFinish==4. ? vec3(.319,.122,.075) : tile*vec3(.82,.73,.68);
+          // Small, contiguous repairs from a different batch of concrete.
+          float repair=step(.933,paverGrain(floor(cell*vec2(.25,.5))+17.));
+          tile=mix(tile,vec3(.35,.303,.244),repair*.52);
+          float margin=1.-smoothstep(.0,.35,min(gStreet.y-.28,end+.12-gStreet.y));
+          surf=tile*patina*(.90+.20*batch)*(1.-.61*joint)*(1.-margin*(.24-.76*grit));
+        } else {
+          // Share metre joints and the same casting shade across cap and face.
+          float joint=paverJoint(vec2(gStreet.x,.5),vec2(1.),footprint);
+          float shade=paverGrain(vec2(floor(gStreet.x),.38));
+          surf=vec3(.404,.387,.35)*patina*(.92+.16*shade)*(1.-.52*joint);
+          if(k==11.) surf*=.41+.51*smoothstep(.04,.95,gStreet.y);
+          else surf*=.89+.14*(1.-smoothstep(.01,.09,abs(gStreet.y)));
         }
       } else if (k == 2.0 || k >= 11.0) {
         bool upright=k>=11.;
