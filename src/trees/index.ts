@@ -4,6 +4,7 @@ import type { Assets } from '../world/assets.ts'
 import { treeAtlas } from './atlas.ts'
 import { species } from './crowns.ts'
 import type { Species } from './crowns.ts'
+import { trimCrowns } from './draw.ts'
 import { addFlex, geometry } from './geometry.ts'
 import type { Level } from './geometry.ts'
 import { plantings } from './planting.ts'
@@ -46,9 +47,10 @@ class Layer {
     mesh.name = g.name
     mesh.castShadow = shadows
     mesh.receiveShadow = shadows
-    // Visibility is determined by the local cell window. A cached sphere
-    // for a previous set of instances could hide trees after a teleport.
+    // The active slots change on moves and teleports. Only the two tiers
+    // with fixed geometry can use per-pass bounds. Far cards turn to face the eye.
     mesh.frustumCulled = false
+    if (shadows) trimCrowns(mesh)
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
