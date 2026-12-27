@@ -63,7 +63,11 @@ test('opposite 135B the two broadleaf groups overlap above the wall and clear th
 
   // A single separating plane per tree keeps even the triangles between
   // vertices off the 11.2 × 5 m frame, with room for wind at the tips.
-  for (const p of plants.filter((p) => distance(p, solarCanopy) < 14)) {
+  const nearShade = plants.filter((p) => distance(p, solarCanopy) < 14)
+  const orange = nearShade.filter((p) => p.kind === 'orange' && distance(p, { x: -1381.25, z: 978.75 }) < 1)
+  assert.equal(orange.length, 1)
+  assert.equal(solids.filter((s) => distance(s, orange[0]) < 1).length, 1)
+  for (const p of nearShade) {
     const points = vertices(p)
     assert.ok(
       [

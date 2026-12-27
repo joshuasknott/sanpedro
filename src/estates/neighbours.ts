@@ -172,6 +172,11 @@ export function neighbourPier(
     [a, , b] = p(1, 0, 0)
   const block = (base: number, top: number, size: number, tint: number) =>
     m.box(x, y + (top + base) / 2, z, size, top - base, size, tint, a - x, b - z)
+  // At the shared jamb the low wall cap must die inside the post.
+  // Keep its pointed finial clear of the neighbouring stucco pier.
+  const shared = kind === 'pyramids' && w === 0.386 && facingLane(kind, a - x, b - z)
+  const lip = shared ? 0.015 : 0.037
+  if (shared) w = 0.402
   const d = w / 2
   if (!fine) {
     if (stone) {
@@ -190,8 +195,8 @@ export function neighbourPier(
     const top = h + (kind === 'pyramids' ? 0.4 : 0.23)
     const corner = (i: number, r: number, level: number) => p(i === 0 || i === 3 ? -r : r, level, i < 2 ? r : -r)
     for (let i = 0; i < 4; i++) {
-      const a = corner(i, d + 0.037, spring),
-        b = corner((i + 1) % 4, d + 0.037, spring)
+      const a = corner(i, d + lip, spring),
+        b = corner((i + 1) % 4, d + lip, spring)
       if (pyramid) m.triangle(m.vertex(a, style.cap), m.vertex(b, style.cap), m.vertex(p(0, top, 0), style.cap))
       else m.quad(a, b, corner((i + 1) % 4, d * 0.64, top), corner(i, d * 0.64, top), style.cap)
     }
@@ -216,7 +221,7 @@ export function neighbourPier(
       44,
       0.4,
     )
-    m.quad(p(-r, h - 0.048, r), p(r, h - 0.048, r), p(r, h, d + 0.036), p(-r, h, d + 0.036), 0xa79079)
+    m.quad(p(-r, h - 0.048, r), p(r, h - 0.048, r), p(r, h, d + lip - 0.001), p(-r, h, d + lip - 0.001), 0xa79079)
   } else if (kind === 'fluted' && h > 1) {
     block(-0.12, 0.39, w + 0.065, style.plinth)
     block(0.39, 0.45, w + 0.094, style.cap)

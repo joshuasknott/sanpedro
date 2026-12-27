@@ -77,6 +77,9 @@ const roadsideGardens = [
   ['carob', -1408.6, 965.7, 1.01, 1.07, 5.25, 0.49],
   ['carob', -1399.7, 978.55, 1.15, 1.24, 0.21, 0.24],
   ['carob', -1395.6, 982.05, 1.2, 1.08, 3.57, 0.39],
+  // A clipped orange crown beside the pool canopy. Its full wind sweep
+  // clears the fascia independently of the scattered trees' random yaw.
+  ['orange', -1381.25, 978.75, 0.88, 0.95, 4.53, 0.41],
   ['hedge', -1402.4, 999.9, 0.92, 2.35, 1.38, 0.37],
   ['hedge', -1401.1, 1001.7, 0.98, 2.87, 2.19, 0.62],
 
