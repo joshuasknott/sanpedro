@@ -385,9 +385,11 @@ def fit_lines(town, survey, game):
                 density = int(np.clip(np.mean(greens)*10+.5, 0, 10))
                 out.append((name, [gate, depth, *typeset(line.coords)], [seed, era, density, width]))
                 counts["lines"] += 1
-                counts["metres"] += int(line.length)
+                counts["metres"] += line.length
         # The two lots on opposite sides of a division share one line.
         dividers.append((lot, p, garden, avoid, seed, era))
+    # Round the full survey once. Truncating every run loses about 180 m.
+    counts["metres"] = round(counts["metres"])
     print("Frontages", counts, "of", len(hints), "reviewed entrances")
     print("Unfitted", [list(pt.coords[0]) for i,(pt,*_) in enumerate(hints) if i not in used])
     return out, dividers
