@@ -14,6 +14,59 @@ import { walls } from './walls.ts'
 
 type Feature = Plot | Pool
 
+const identity = new THREE.Matrix4()
+const matrix = new THREE.Matrix4()
+const view = new THREE.Frustum()
+const point = new THREE.Vector3()
+
+// Like Chunks.boundBlock, bin by the first corner and enclose all three.
+// Keep visits to the same bin separate so we can skip whole runs at both
+// ends of the draw without reordering faces or rebuilding index buffers.
+function trimBatch(mesh: THREE.Mesh | undefined) {
+  if (!mesh) return
+  const geometry = mesh.geometry
+  const index = geometry.index!
+  const positions = geometry.attributes.position
+  const runs: { start: number; box: THREE.Box3 }[] = []
+  let previous = NaN
+  for (let i = 0; i < index.count; i += 3) {
+    point.fromBufferAttribute(positions, index.array[i])
+    const key = Math.floor(point.x / 24) * 65536 + Math.floor(point.z / 24)
+    if (key !== previous) {
+      runs.push({ start: i, box: new THREE.Box3() })
+      previous = key
+    }
+    const box = runs[runs.length - 1].box
+    box.expandByPoint(point)
+    box.expandByPoint(point.fromBufferAttribute(positions, index.array[i + 1]))
+    box.expandByPoint(point.fromBufferAttribute(positions, index.array[i + 2]))
+  }
+  for (const { box } of runs) box.expandByScalar(0.1)
+  mesh.intersectsFrustum = function (frustum) {
+    if (!frustum.intersectsObject(this)) return false
+    if (!this.matrixWorld.equals(identity)) return true
+    for (const { box } of runs) if (frustum.intersectsBox(box)) return true
+    return false
+  }
+  if (runs.length < 2) return
+  // Three collects the main render list before drawing shadows. Select
+  // the range at draw time using the camera for this specific pass.
+  const select = (camera: THREE.Camera) => {
+    if (!mesh.frustumCulled || !mesh.matrixWorld.equals(identity) || camera instanceof THREE.ArrayCamera) return
+    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    view.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth)
+    let first = 0,
+      last = runs.length - 1
+    while (first < last && !view.intersectsBox(runs[first].box)) first++
+    while (last > first && !view.intersectsBox(runs[last].box)) last--
+    const start = runs[first].start
+    geometry.setDrawRange(start, (runs[last + 1]?.start ?? index.count) - start)
+  }
+  mesh.onBeforeRender = (_renderer, _scene, camera) => select(camera)
+  mesh.onBeforeShadow = (_renderer, _scene, _camera, shadowCamera) => select(shadowCamera)
+  mesh.onAfterRender = mesh.onAfterShadow = () => geometry.setDrawRange(0, Infinity)
+}
+
 export function createEstates({ streets }: Assets) {
   const root = new THREE.Group()
   root.name = 'Guadalmina · jardines y entradas'
@@ -49,8 +102,8 @@ export function createEstates({ streets }: Assets) {
         } else if (fine) poolDetails(streets, row, work)
         else court(streets, row, work, blue)
       }
-      work.addTo(group, material, true)
-      blue.addTo(group, water)
+      trimBatch(work.addTo(group, material, true))
+      trimBatch(blue.addTo(group, water))
     })
   }
   const main = layer(224, false),
