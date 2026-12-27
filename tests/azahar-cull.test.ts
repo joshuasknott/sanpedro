@@ -25,15 +25,20 @@ test('rotated villa keeps crossing faces and restores all indices for other came
   trimVilla(mesh)
   const renderer = {} as THREE.WebGLRenderer
   const group = new THREE.Group()
-  function range(x: number) {
+  const player = new THREE.PerspectiveCamera()
+  player.position.set(64, 4, 0)
+  player.updateMatrixWorld()
+  function range(x: number, shadow = false) {
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 30)
     const eye = world(x, 0)
     camera.position.set(eye.x, 25, eye.z)
     camera.rotation.y = -angle
     camera.updateMatrixWorld()
-    mesh.onBeforeRender(renderer, scene, camera, geometry, material, group)
+    if (shadow) mesh.onBeforeShadow(renderer, scene, player, camera, geometry, material, group)
+    else mesh.onBeforeRender(renderer, scene, camera, geometry, material, group)
     const { start, count } = geometry.drawRange
-    mesh.onAfterRender(renderer, scene, camera, geometry, material, group)
+    if (shadow) mesh.onAfterShadow(renderer, scene, player, camera, geometry, material, group)
+    else mesh.onAfterRender(renderer, scene, camera, geometry, material, group)
     assert.deepEqual(geometry.drawRange, { start: 0, count: Infinity })
     return { start, end: start + count }
   }
@@ -43,6 +48,13 @@ test('rotated villa keeps crossing faces and restores all indices for other came
   assert.equal(range(-20).start, 0)
   assert.equal(range(20).end, indices.length)
   assert.deepEqual(range(0), middle)
-  assert.equal(mesh.onBeforeShadow, THREE.Mesh.prototype.onBeforeShadow)
+  assert.deepEqual(range(0, true), middle)
+  assert.equal(range(-20, true).start, 0)
+  assert.equal(range(20, true).end, indices.length)
+  const excluded = range(60, true)
+  assert.equal(excluded.start, excluded.end)
+  assert.deepEqual(range(0), middle)
+  mesh.frustumCulled = false
+  assert.deepEqual(range(60, true), { start: 0, end: Infinity })
   assert.deepEqual(geometry.index!.array, indices)
 })

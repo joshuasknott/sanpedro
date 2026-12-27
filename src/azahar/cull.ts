@@ -9,7 +9,11 @@ const stride = 64 * 3
 // keeping the order of overlapping faces and the original GPU buffers.
 export function trimVilla(mesh: THREE.Mesh | undefined) {
   if (!mesh) return
-  const { geometry } = mesh
+  const { geometry, material } = mesh
+  // Fill depth with nearby solid walls first. Much of the terrain, tree
+  // canopy and neighbouring houses sits behind them at walking height.
+  if (material instanceof THREE.MeshLambertMaterial && !material.transparent && !material.alphaTest)
+    mesh.renderOrder = -6
   const index = geometry.index!
   const positions = geometry.attributes.position.array
   const boxes: THREE.Box3[] = []
@@ -23,10 +27,13 @@ export function trimVilla(mesh: THREE.Mesh | undefined) {
     boxes.push(box.expandByScalar(0.05))
   }
 
-  // Derive the local frustum per view, including mirrors and reflection probes.
-  // Only trim the ends of this draw. Shadow passes retain the full caster.
-  mesh.onBeforeRender = (_renderer, _scene, camera) => {
-    if (!mesh.frustumCulled || camera instanceof THREE.ArrayCamera) return
+  // A facade behind the player can still shadow the foreground. Derive
+  // a fresh local frustum for the sun, headlamps, mirrors and each eye.
+  const select = (camera: THREE.Camera) => {
+    if (!mesh.frustumCulled || camera instanceof THREE.ArrayCamera) {
+      geometry.setDrawRange(0, Infinity)
+      return
+    }
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld)
     view.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth)
     let first = 0,
@@ -36,5 +43,7 @@ export function trimVilla(mesh: THREE.Mesh | undefined) {
     const start = Math.min(first * stride, index.count)
     geometry.setDrawRange(start, Math.min(end * stride, index.count) - start)
   }
-  mesh.onAfterRender = () => geometry.setDrawRange(0, Infinity)
+  mesh.onBeforeRender = (_renderer, _scene, camera) => select(camera)
+  mesh.onBeforeShadow = (_renderer, _scene, _camera, shadowCamera) => select(shadowCamera)
+  mesh.onAfterRender = mesh.onAfterShadow = () => geometry.setDrawRange(0, Infinity)
 }
