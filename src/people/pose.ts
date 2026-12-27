@@ -50,6 +50,21 @@ function angle(a: number, b: number, d: number) {
   return Math.acos(clamp((d * d + a * a - b * b) / (2 * a * d), -1, 1))
 }
 
+// The hip socket is in pivot. Solve to the ankle and roll the shoe at contact.
+function placeLeg(cast: Cast, b: number, y: number, z: number, pitch: number, yaw: number) {
+  const dy = pivot.y - y,
+    dz = pivot.z - z,
+    d = Math.hypot(dy, dz)
+  const axis = Math.atan2(dz, dy)
+  const thighPitch = axis + angle(thigh, shin, d),
+    shinPitch = axis - angle(shin, thigh, d)
+  const kneeY = pivot.y - thigh * Math.cos(thighPitch)
+  const kneeZ = pivot.z - thigh * Math.sin(thighPitch)
+  joint(cast, b, pivot.x, pivot.y, pivot.z, thighPitch)
+  joint(cast, b + 1, pivot.x, kneeY, kneeZ, shinPitch)
+  joint(cast, b + 2, pivot.x, y, z, pitch, yaw)
+}
+
 export function animate(
   cast: Cast,
   mode: Activity,
@@ -103,7 +118,8 @@ export function animate(
   body.copy(joint(cast, chest, x, y, z, bend + 0.012 * twice, twist, -roll))
   pivot.set(0, 0.655, -0.016).applyMatrix4(body)
   // A slower glance moves independently of the shorter step cycle.
-  const glance = Math.sin(0.71 * time + seed * 84) * (0.105 + 0.135 * Math.sin(0.33 * time + seed * 17))
+  const attention = ease((Math.sin(time * (0.7 + 0.25 * seed) + seed * 17) - 0.12) / 0.74)
+  const glance = Math.sin(0.51 * time + seed * 84) * (0.042 + (jog ? 0.13 : 0.33) * attention)
   joint(
     cast,
     head,
@@ -120,17 +136,7 @@ export function animate(
       foot = feet[i],
       b = leg + 3 * i
     pivot.set(side * (ride ? 0.116 : 0.088), 0, 0).applyMatrix4(hips)
-    const dy = pivot.y - foot.y,
-      dz = pivot.z - foot.z,
-      d = Math.hypot(dy, dz)
-    const axis = Math.atan2(dz, dy)
-    const thighPitch = axis + angle(thigh, shin, d),
-      shinPitch = axis - angle(shin, thigh, d)
-    const kneeY = pivot.y - thigh * Math.cos(thighPitch)
-    const kneeZ = pivot.z - thigh * Math.sin(thighPitch)
-    joint(cast, b, pivot.x, pivot.y, pivot.z, thighPitch)
-    joint(cast, b + 1, pivot.x, kneeY, kneeZ, shinPitch)
-    joint(cast, b + 2, pivot.x, foot.y, foot.z, foot.pitch, ride ? 0 : -side * 0.086)
+    placeLeg(cast, b, foot.y, foot.z, foot.pitch, ride ? 0 : -side * 0.086)
     pivot.set(side * (slim ? 0.167 : 0.19), 0.488, 0).applyMatrix4(body)
     const a = arm + 2 * i
     if (carrying && i === 1) {
@@ -151,7 +157,7 @@ export function animate(
       shoulder = direction - angle(upper, lower + 0.057, reach)
       elbow = direction + angle(lower + 0.057, upper, reach)
     } else {
-      const amplitude = jog ? 0.63 : style === golf ? 0.19 : 0.34 + seed * 0.064
+      const amplitude = jog ? 0.63 : style === golf ? 0.19 : 0.255 + seed * 0.145
       shoulder = (jog ? -0.745 : -0.17) + side * swing * amplitude
       elbow = shoulder + (jog ? 1.49 : 0.36) + side * sway * 0.068
     }
@@ -159,5 +165,32 @@ export function animate(
     const m = joint(cast, a, pivot.x, pivot.y, pivot.z, shoulder, 0, flare)
     pivot.set(0, -upper, 0).applyMatrix4(m)
     joint(cast, a + 1, pivot.x, pivot.y, pivot.z, elbow, 0, ride ? 0 : -flare * (jog ? 1.1 : 0.53))
+  }
+}
+
+// The bench is level but the paving falls towards the play area. Lock the
+// hips to the slats and solve each leg to its own patch of paving.
+export function sit(cast: Cast, time: number, left: number, right: number, grade: number) {
+  const seat = 0.092
+  const breath = Math.sin(time * 1.47)
+  const look = Math.sin(time * 0.47) * (0.23 + 0.17 * Math.sin(time * 0.32))
+  joint(cast, hip, 0, seat, 0)
+  body.copy(joint(cast, chest, 0, seat, 0, -0.21 + 0.012 * breath, look * 0.16))
+  pivot.set(0, 0.655, -0.016).applyMatrix4(body)
+  joint(cast, head, pivot.x, pivot.y, pivot.z, -0.05 + 0.033 * Math.sin(time * 0.76), look)
+  for (let i = 0; i < 2; i++) {
+    const side = i ? 1 : -1,
+      b = leg + i * 3,
+      x = 0.094 * side
+    const height = (i ? right : left) + 0.081
+    pivot.set(x, seat, 0)
+    placeLeg(cast, b, height, i ? -0.355 : -0.45, Math.atan(grade), -side * 0.1)
+
+    // Rest the forearms across the thighs, with the hands just past the knees.
+    const a = arm + 2 * i
+    pivot.set(side * 0.19, 0.488, 0).applyMatrix4(body)
+    const sleeve = joint(cast, a, pivot.x, pivot.y, pivot.z, 0.32, 0, side * 0.045)
+    pivot.set(0, -upper, 0).applyMatrix4(sleeve)
+    joint(cast, a + 1, pivot.x, pivot.y, pivot.z, i ? 1.046 : 1.012, side * 0.39)
   }
 }

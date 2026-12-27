@@ -21,6 +21,7 @@ export interface Traveller {
   lane: number
   speed: number
   seed: number
+  singleFile?: boolean
 }
 
 // Use the same path classes as the paving compiler. Areas (3) are outlines,
@@ -71,6 +72,31 @@ function obstacles(s: Streets) {
   }
 }
 
+function pathLength(p: number[], first: number) {
+  let length = 0
+  for (let i = first + 2; i < p.length; i += 2) length += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])
+  return length
+}
+
+function samples(p: number[], first: number, length = pathLength(p, first)) {
+  const count = Math.ceil(length / 2),
+    step = length / count
+  const centre: Point[] = []
+  let start = 0
+  for (let j = first + 2; j < p.length; j += 2) {
+    const dx = p[j] - p[j - 2],
+      dz = p[j + 1] - p[j - 1],
+      d = Math.hypot(dx, dz)
+    if (!d) continue
+    for (; centre.length <= count && centre.length * step <= start + d + 0.0001;) {
+      const t = (centre.length * step - start) / d
+      centre.push({ x: p[j - 2] + t * dx, z: p[j - 1] + t * dz })
+    }
+    start += d
+  }
+  return { centre, step }
+}
+
 export function paths(s: Streets) {
   const blocked = obstacles(s),
     results: Path[] = [],
@@ -109,8 +135,7 @@ export function paths(s: Streets) {
     // Leave the hotel construction compound and private courtyards quiet.
     if (Math.hypot(p[1] + 1284.4, p[2] - 1902.98) < 1) continue
     if (!verge && k === 0 && ((p[1] < -970 && p[2] < 1350) || (p[1] > 110 && p[2] > 120 && p[2] < 600))) continue
-    let length = 0
-    for (let i = 3; i < p.length; i += 2) length += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])
+    const length = pathLength(p, 1)
     if (length > (verge ? 60 : [95, 150, 66][k])) ways.push({ p, length, verge })
   }
 
@@ -121,22 +146,8 @@ export function paths(s: Streets) {
       avenue = p[0] === 2
     const promenade = avenue && s.shore(p[1]) - p[2] < 140 && p[2] > 0
     const pad = verge ? 0.74 : promenade ? 2.5 : bike ? 1.85 : avenue ? 1.5 : 1.08
-    const samples = Math.ceil(length / 2),
-      step = length / samples
+    const { centre, step } = samples(p, 1, length)
     const min = verge ? 48 : bike ? 135 : avenue ? 62 : 80
-    const centre: Point[] = []
-    let start = 0
-    for (let j = 3; j < p.length; j += 2) {
-      const dx = p[j] - p[j - 2],
-        dz = p[j + 1] - p[j - 1],
-        d = Math.hypot(dx, dz)
-      if (!d) continue
-      for (; centre.length <= samples && centre.length * step <= start + d + 0.0001;) {
-        const t = (centre.length * step - start) / d
-        centre.push({ x: p[j - 2] + t * dx, z: p[j - 1] + t * dz })
-      }
-      start += d
-    }
     // The OSM line through the sand precedes the post-and-rope enclosures,
     // loungers and rescue post. Walk round their ends, including the return lane.
     function dodge(x: number, z: number, r: number, dx: number, dz: number) {
@@ -306,7 +317,82 @@ export function travellers(routes: readonly Path[]) {
     { path: playa, mode: 'walk', lane: 1.82, offset: offset + 0.17, speed: 1.13, seed: 0.16 },
     { path: calle12, mode: 'walk', lane: 0.94, offset: calle12.length - 15, speed: 1.32, seed: 0.07 },
   )
+  people.push(...neighbours())
   return people
+}
+
+// Footways in Guadalmina Baja (© OpenStreetMap contributors, ODbL).
+// Use fixed phases so adding a local trip never reseeds the existing avenues.
+export function neighbours() {
+  const locals: Traveller[] = []
+  function outing(mode: 'walk' | 'jog', speed: number, seed: number, offset: number, line: number[]) {
+    const { centre, step } = samples(line, 0)
+    const path: Path = {
+      nodes: centre,
+      length: (centre.length - 1) * step,
+      step,
+      bike: false,
+      promenade: false,
+      avenue: false,
+      verge: true,
+    }
+    locals.push({ path, mode, speed, seed, offset, lane: 0.215, singleFile: true })
+  }
+
+  // East path from the chapel past the play area. Turn before the fork.
+  outing(
+    'walk',
+    1.09,
+    0.2,
+    92,
+    [
+      -1407.58, 853.21, -1404.84, 846.16, -1399.94, 840.39, -1391.05, 835.17, -1384.71, 831.93, -1379.64, 826.92,
+      -1375.06, 817.43, -1372.16, 804.88, -1372.01, 791.99, -1373.99, 777.73, -1373.21, 763.36, -1369.61, 755.32,
+      -1362.51, 742.87, -1350.86, 733.64,
+    ],
+  )
+  // Calle 16 has an unusually wide north pavement. Keep well inside the
+  // player's outer line and finish the run before the road curves away.
+  outing('walk', 1.27, 0.44, 199, [-1437.71, 934.27, -1350.22, 1052.98])
+  outing('jog', 2.58, 0.28, 72, [-1331.63, 1071.06, -1163.06, 1213.79])
+  // Calle 8 at the north entrance and again opposite the Pueblo footway.
+  outing('walk', 1.39, 0.72, 42, [-1598.43, 1048.27, -1594.02, 1149.94])
+  outing('walk', 1.18, 0.68, 22, [-1328.5, 1547.71, -1285.15, 1502.71])
+  // The long return on Calle 11 avoids both entrances. At the beach end
+  // of Calle 12 stay east of the road, well back from the boardwalk.
+  outing('jog', 2.83, 0.16, 118, [-1264.81, 1654.94, -1320.21, 1573.59])
+  outing('walk', 1.12, 0.08, 103, [-1181.72, 1666.62, -1148.44, 1722.17])
+  // Back towards Calle 13 from the east side of Calle 8.
+  outing('walk', 1.32, 0.96, 54, [-1164.78, 1399.69, -1115.94, 1349.17])
+  // Skirt the lamp columns on Calles 14, 5 and the approach to 6A.
+  outing(
+    'jog',
+    2.38,
+    0.52,
+    48,
+    [
+      -1373.35, 1142.58, -1385.66, 1121.51, -1387.4, 1117.89, -1389.43, 1114.44, -1391.73, 1111.16, -1403.16,
+      1091.66,
+    ],
+  )
+  outing(
+    'walk',
+    1.21,
+    0.36,
+    15,
+    [
+      -1151.49, 1125.78, -1168.66, 1111.24, -1171.92, 1108.89, -1174.97, 1106.3, -1177.81, 1103.47, -1195.72,
+      1088.25,
+    ],
+  )
+  outing(
+    'jog',
+    2.76,
+    0.4,
+    22,
+    [-608.08, 1287.15, -593.63, 1307.31, -591.0, 1310.34, -588.67, 1313.59, -586.64, 1317.06, -571.98, 1337.56],
+  )
+  return locals
 }
 
 // Spend more time in the semicircular returns. Use a smooth derivative
@@ -341,9 +427,13 @@ export function travel(actor: Traveller, time: number) {
     dx = u * inv,
     dz = v * inv
   const angle = Math.PI * bend
-  // Leave passing room at each end of the narrow Calle 15 pavement.
-  const narrow = path.verge && mode === 'jog' ? 0.26 * ease(near / 15) : 0
-  const side = (lane - narrow + 0.055 * Math.sin(clock * 0.27 + seed * 52)) * Math.cos(angle)
+  // Leave passing room at the ends of Calle 15. Solo trips can retrace
+  // one line past lamp columns and use the full width again for the turn.
+  const wander = 0.055 * Math.sin(clock * 0.27 + seed * 52)
+  let lateral = lane + wander
+  if (actor.singleFile) lateral *= 1 - ease(near / 7)
+  else if (path.verge && mode === 'jog') lateral = lane - 0.26 * ease(near / 15) + wander
+  const side = lateral * Math.cos(angle)
   const forward = lane * Math.sin(angle)
   return {
     x: mix(a.x, b.x, f - i) - dz * side + dx * forward,

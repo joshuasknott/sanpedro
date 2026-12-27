@@ -39,14 +39,18 @@ export const linen = 0,
   rider = 6,
   golf = 7
 export function wardrobe(a: Traveller) {
-  const r = random(Math.floor(a.seed * 1e8))
-  const choose = (...colours: number[]) => colours[Math.floor(r() * colours.length)]
   const pt = a.path.nodes[a.path.nodes.length >> 1]
   const fairway = pt.x < -1350 && pt.z > 1350 && pt.z < 2000 && !a.path.verge
+  return outfit(a.mode, a.seed, fairway)
+}
+
+export function outfit(mode: Traveller['mode'], seed: number, fairway: boolean) {
+  const r = random(Math.floor(seed * 1e8))
+  const choose = (...colours: number[]) => colours[Math.floor(r() * colours.length)]
   const style =
-    a.mode === 'ride'
+    mode === 'ride'
       ? rider
-      : a.mode === 'jog'
+      : mode === 'jog'
         ? choose(singlet, vest)
         : fairway
           ? golf
@@ -54,7 +58,7 @@ export function wardrobe(a: Traveller) {
   const slim = style === blouse || style === straw || style === vest
   const scale = (slim ? 0.913 : 0.979) + 0.092 * r()
   const girth = style === rider ? 1 : 0.92 + 0.19 * r()
-  const athletic = a.mode !== 'walk'
+  const athletic = mode !== 'walk'
   const top = athletic
     ? choose(0xb94e44, 0xf4f0e7, 0x387486, 0xe49c39, 0x393f4a, 0x698e85, 0x515a7a)
     : choose(0xe9e2d2, 0xa2bfcb, 0xd6a482, 0xede7d9, 0x49677a, 0x9c5443, 0x8c9983, 0xe4c3b4, 0xeeeade)
@@ -78,7 +82,7 @@ export function wardrobe(a: Traveller) {
       choose(0x385968, 0x973d35, 0xbb995a, 0x34343c, 0x537f78),
     ),
     // Roll after the summer wardrobe so its seeded colours stay unchanged.
-    umbrella: a.mode === 'walk' && r() >= 0.35,
+    umbrella: mode === 'walk' && r() >= 0.35,
   }
 }
 
@@ -580,6 +584,45 @@ function bicycle(m: Model) {
   }
 }
 
+// Canvas daypack on the striped shirt. Keep it in the torso batch, with
+// the pocket, shoulder webbing and zipper pull only in the close model.
+function daypack(m: Model) {
+  m.form(
+    chest,
+    paint,
+    [
+      [0.134, 0.108, 0.057, 0.161, 0.77],
+      [0.181, 0.143, 0.083, 0.17],
+      [0.412, 0.134, 0.081, 0.177],
+      [0.496, 0.104, 0.063, 0.148],
+      [0.517, 0.068, 0.044, 0.138],
+    ],
+    m.near ? 10 : 6,
+  )
+  if (!m.near) return
+  m.form(chest, trim, [
+    [0.17, 0.09, 0.026, 0.225, 0.75],
+    [0.193, 0.11, 0.041, 0.236],
+    [0.288, 0.105, 0.037, 0.235],
+    [0.296, 0.09, 0.034, 0.231],
+  ])
+  m.tube(chest, metal, [0.048, 0.288, 0.27], [0.045, 0.258, 0.279], 0.004, 0.006)
+  for (const side of [-1, 1]) {
+    const strap: V[] = [
+      [0.09, 0.443, 0.149],
+      [0.121, 0.547, 0.061],
+      [0.124, 0.542, -0.054],
+      [0.126, 0.45, -0.102],
+      [0.13, 0.374, -0.105],
+      [0.16, 0.255, -0.058],
+      [0.17, 0.203, 0.031],
+      [0.104, 0.181, 0.164],
+    ]
+    for (const point of strap) point[0] *= side
+    for (let i = 1; i < strap.length; i++) m.tube(chest, paint, strap[i - 1], strap[i], 0.016)
+  }
+}
+
 function golfBag(m: Model) {
   // A small carry bag, slung behind the shoulders along the Guadalmina paths.
   m.tube(chest, trim, [-0.205, 0.04, 0.188], [0.19, 0.642, 0.178], 0.094, 0.104, m.near ? 12 : 6)
@@ -603,6 +646,7 @@ export function figure(style: number, level: number, rain?: Rainwear) {
   portrait(m, style, rain)
   if (style === rider) bicycle(m)
   if (style === golf) golfBag(m)
+  if (style === stripe) daypack(m)
   if (rain === 'umbrella') addUmbrella(m)
   return m.finish()
 }

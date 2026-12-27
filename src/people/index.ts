@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { clamp, Grid } from '../math.ts'
+import { benches, east, south } from '../parque/sites.ts'
 import type { Assets } from '../world/assets.ts'
-import { blouse, figure, golf, linen, straw, wardrobe, type Rainwear } from './figures.ts'
+import { blouse, figure, golf, linen, outfit, straw, wardrobe, type Rainwear } from './figures.ts'
 import { gulls } from './gulls.ts'
 import { Cast } from './mesh.ts'
-import { animate } from './pose.ts'
+import { animate, sit } from './pose.ts'
 import { paths, travel, travellers } from './routes.ts'
 
 export function createPeople(assets: Assets) {
@@ -30,6 +31,17 @@ export function createPeople(assets: Assets) {
       cells.add(x, z, person, 0)
     }
   }
+  // Match the southern bench in parque/garden, facing east. Cache the
+  // two foot contacts and slope once, including the paved pocket's overlay.
+  const benchX = east - 8.64,
+    benchZ = south + benches[1]
+  const seatY = streets.surface(benchX, benchZ) + 0.019 + 0.438 + 0.0225
+  const seat = new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(benchX + 0.16, seatY, benchZ)
+  const paving = (x: number, z: number) => streets.surface(benchX + x, benchZ + z) + 0.018 - seatY
+  const left = paving(0.61, -0.094),
+    right = paving(0.515, 0.094)
+  const fall = (paving(0.74, 0) - paving(0.36, 0)) / 0.38
+  const observer = outfit('walk', 0.56, false)
   const actors = new Set<(typeof population)[number]>()
   const matrix = new THREE.Matrix4(),
     euler = new THREE.Euler(),
@@ -88,6 +100,14 @@ export function createPeople(assets: Assets) {
       }
       if (cast.start(batch, matrix, palette, carrying ? 1.04 : undefined)) {
         animate(cast, mode, style, seed, distance / scale, time, grade, turning, carrying)
+      }
+    }
+    if (!wet) {
+      const d2 = (x - benchX) ** 2 + (z - benchZ) ** 2
+      if (d2 < radius * radius) {
+        const lod = d2 < near * near ? 0 : d2 < mid * mid ? 1 : 2
+        if (cast.start(levels[observer.style][lod], seat, observer.palette, 0.21))
+          sit(cast, time, left, right, fall)
       }
     }
     flocks(x, z, time, Math.min(290, range * 0.77))
