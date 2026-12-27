@@ -8,6 +8,7 @@ import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial } from '../world/batch.ts'
 import { trimVilla } from './cull.ts'
 import { drive } from './drive.ts'
+import { forecourt } from './forecourt.ts'
 import { frontage, gateMaterial } from './frontage.ts'
 import { details } from './garden.ts'
 import { gardenBounce, groundLights, lightFoliage } from './garden-lights.ts'
@@ -32,6 +33,7 @@ export function createAzahar(
     stone = new Batch()
   house(site, y, glass)
   drive(site, y, stone, blue)
+  forecourt(site, y)
   terrace(site, y, blue)
   seating(site, y)
   details(site, y)

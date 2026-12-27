@@ -227,6 +227,10 @@ const list = [
   ['az-willow', 'walk', -1451.3, 1015.6, 0.68],
   ['az-twilight', 'walk', -1425.556, 968.228, 2.87, 'evening', false, true],
   ['az-rain', 'walk', -1423.206, 1005.542, 0.514981, 'day', false, true],
+  ['az-lantern', 'walk', -1427.671, 970.629, 2.459125, 'evening'],
+  ['az-lantern-night', 'walk', -1427.671, 970.629, 2.459125, 'night'],
+  ['az-bronze', 'walk', -1429.819, 973.583, -3.032862],
+  ['az-transom', 'walk', -1431.187, 973.275, 2.895222, 'night'],
 ]
 export const views = list.map(([id, mode, x, z, yaw, light = 'day', hud = false, rain = false]) => ({
   id,

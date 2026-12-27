@@ -73,13 +73,41 @@ export function glazing(lighting: Lighting) {
       decor=mix(decor,timber*1.21,rib*.74);
       float well=panel(back-vec2(.5,.586),vec2(.175,.323),.003);
       decor=mix(decor,vec3(.68,.62,.52)*(.79+.23*back.y),well);
-      // The narrow higher pane shows the bounced light from the entry.
       if (clerestory) {
-        decor=mix(vec3(.66,.535,.42),vec3(.94,.88,.69),.6*pool);
-        float drop=panel(nearPane-vec2(.5,.76),vec2(.004,.265),.0);
-        float ring=length((nearPane-vec2(.5,.48))*vec2(.79,1.36));
-        lamp=1.-smoothstep(.009,.018,abs(ring-.068));
-        decor*=1.-drop*.54;
+        // Three staggered perforated lanterns hang behind the transom.
+        // The pendants and their wall wash move at different depths.
+        decor=mix(vec3(.47,.436,.37),vec3(.95,.87,.715),.52+.28*pool);
+        vec2 q=pane+slope*vec2(.141,.226)-vec2(.51,.42);
+        float bay=clamp(floor(q.x/.095+.5),-1.,1.);
+        q-=vec2(bay*.095,bay*(.04+.155*bay));
+        float cable=panel(q-vec2(0.,.56),vec2(.002,.456),0.);
+        float body=panel(q,vec2(.038,.144),.036);
+        float core=clamp(1.-abs(q.x)*26.,.0,1.);
+        vec2 pitch=q*vec2(77.,25.);
+        vec2 grain=fract(pitch+vec2(.45*floor(pitch.y),0.))-.5;
+        float mesh=1.-smoothstep(.19,.33,length(grain));
+        float weave=mix(mesh,.21,smoothstep(.2,.78,fwidth(pitch.x)));
+        decor=mix(decor,vec3(.24,.142,.066)*(.4+core),max(body,cable));
+        lamp=body*(.18+core*.42+weave*1.55)+.063/(1.+dot(q,q)*38.);
+      } else {
+        // Pale floor, walnut screen, a lit passage and a pair of
+        // ceramic jardinieres behind the entrance glass.
+        vec2 innerDoor=vec2(abs(nearPane.x-.5),nearPane.y);
+        float passage=panel(back-vec2(.5,.5),vec2(.239,.34),.003);
+        float surround=panel(back-vec2(.5,.5),vec2(.269,.365),.002);
+        decor=mix(decor,timber,surround);
+        decor=mix(decor,vec3(.79,.73,.62)*(.78+.25*back.y),passage);
+        decor=mix(decor,vec3(.69,.594,.474),floorLevel*.83);
+        vec2 pot=innerDoor-vec2(.371,.122);
+        float shape=panel(pot,vec2(.063+pot.y*.19,.066),.017);
+        decor=mix(decor,vec3(.189,.209,.196)*(.95+pot.x*5.),shape);
+        float leaf=panel(pot-vec2(.0,.131),vec2(.025,.087),.024);
+        for(int i=-1;i<=1;i+=2) {
+          vec2 blade=pot-vec2(.046*float(i),.104);
+          leaf=max(leaf,panel(vec2(blade.x-float(i)*blade.y*.95,blade.y),vec2(.019,.052),.017));
+        }
+        decor=mix(decor,vec3(.122,.179,.065),leaf);
+        lamp=.25*panel(back-vec2(.5,.77),vec2(.2,.008),.003);
       }
     } else if (seed<2.5) {
       // Deep limewash reveals and a recessed sideboard with paired niches.
@@ -170,7 +198,7 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
           float led=1.-smoothstep(0.,.27,abs(side-.91));
           vec3 planks=diffuseColor.rgb;
           outgoingLight+=warm*(planks*vec3(1.,1.28,1.6)+vec3(.038,.023,.012))*
-              (glow*(.072+.41*lit+canopy*.40*lit)+lit*led*.32);
+              (glow*(.072+.41*lit+canopy*.75*lit)+lit*led*.39);
           outgoingLight+=planks*vec3(.26,.3,.34)*canopy;
         } else if(forecourt.y>3.3) {
           // Teak over the high, open-sided dining porch.
@@ -187,7 +215,7 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
         vec2 v=vec2(local.x*.5,(local.y-3.65)*.56);
         vec2 door=forecourt.xz-vec2(3.2,-5.84);
         vec2 lamps=vec2(door.x*.86,(abs(door.y)-2.)*.81);
-        float spill=.41/(1.+dot(v,v))+.32/(1.+dot(lamps,lamps));
+        float spill=.62/(1.+dot(v,v))+.32/(1.+dot(lamps,lamps));
         float shade=smoothstep(.01,.45,abs(door.x));
         // The original grey setts give way to a pale apron at Calle 16.
         // A cross-band of larger slabs meets the runner at the gate.
