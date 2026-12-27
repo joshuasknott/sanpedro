@@ -5,8 +5,55 @@ import { geometry } from '../trees/geometry.ts'
 import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial, type V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
-import { frontage, gardenEdges, gardenPlants } from './gardenSite.ts'
+import { apron, frontage, gardenEdges, gardenPlants, lawnBeds } from './gardenSite.ts'
 import { parkingClearance } from './parkingSite.ts'
+
+// Match the end of the existing frontage exactly. The first row follows
+// the rounded pavement at the dead end of Calle 10. Cross-sections then
+// turn into the shaded parking court, well clear of the gate returns.
+function entrance(streets: Streets, paving: Batch, near: V, far: V) {
+  const rows = [...apron, [near[0], near[2], far[0], far[2]]]
+  let previous: number[] = []
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i],
+      start = rows[i - 1]
+    const steps = Math.ceil(
+      Math.max(Math.hypot(row[0] - start[0], row[1] - start[1]), Math.hypot(row[2] - start[2], row[3] - start[3])) /
+        1.12,
+    )
+    for (let k = i === 1 ? 0 : 1; k <= steps; k++) {
+      const next = []
+      for (let j = 0; j <= 6; j++) {
+        const t = j / 6,
+          u = k / steps
+        const edge = (q: number[], d: number) => q[d] * (1 - t) + q[d + 2] * t
+        let x0 = edge(start, 0),
+          z0 = edge(start, 1)
+        if (i === 1) {
+          const scale = 5.03 / Math.hypot(x0 + 1334, z0 - 1742.04)
+          x0 = -1334 + (x0 + 1334) * scale
+          z0 = 1742.04 + (z0 - 1742.04) * scale
+        }
+        const x = x0 * (1 - u) + edge(row, 0) * u,
+          z = z0 * (1 - u) + edge(row, 1) * u
+        next.push(
+          paving.vertex(
+            [x, streets.surface(x, z) + 0.013, z],
+            0xafbed3,
+            x * 0.23,
+            z * 0.23,
+            j === 1 || j === 4 ? 0.87 : 1,
+          ),
+        )
+        if (j && previous.length) {
+          paving.triangle(previous[j - 1], next[j - 1], next[j])
+          paving.triangle(previous[j - 1], next[j], previous[j])
+        }
+      }
+      previous = next
+    }
+  }
+}
 
 // Bisect each change of direction so the stone courses meet at a mitre.
 // Sample both sides of every course against the rendered surface. The
@@ -30,7 +77,7 @@ function walk(streets: Streets, paving: Batch, line: number[]) {
   for (let i = 2; i < points.length; i += 2) {
     const end = corner(i)
     const length = Math.hypot(end.x - start.x, end.z - start.z)
-    const n = Math.ceil(length / 0.88)
+    const n = Math.ceil(length / 1.32)
     function section(t: number) {
       const x = start.x + (end.x - start.x) * t,
         z = start.z + (end.z - start.z) * t
@@ -90,6 +137,7 @@ function walk(streets: Streets, paving: Batch, line: number[]) {
           const near = extent(a),
             far = extent(b)
           const across = (s: typeof a, d: number, l: number) => s.at(-(0.14 + ((d - 0.14) * l) / 6), 0.013)
+          if (i === 2 && j === 1) entrance(streets, paving, across(a, near, 0), across(a, near, 6))
           for (let l = 0; l < 6; l++) {
             const light = l === 1 || l === 4 ? 0.87 : 1
             paving.quad(
@@ -117,10 +165,10 @@ function walk(streets: Streets, paving: Batch, line: number[]) {
 
 // The small round tree beds are visible in the open lawns. Sink the outer
 // lip into the turf and darken the earth where it meets the trunk.
-function basin(streets: Streets, batch: Batch, x: number, z: number, r: number) {
+function basin(streets: Streets, batch: Batch, x: number, z: number, r: number, stretch = 1) {
   function point(i: number, d: number, lift: number): V {
     const a = (TAU * i) / 12
-    const u = x + Math.cos(a) * d,
+    const u = x + Math.cos(a) * d * stretch,
       v = z + Math.sin(a) * d
     return [u, streets.surface(u, v) + lift, v]
   }
@@ -165,11 +213,13 @@ export function gardenLayout(streets: Streets, pavers: THREE.Texture, atlas: THR
       mesh.setColorAt(i, color.setRGB(0.69 + 0.46 * tone, 0.82 + 0.25 * tone, 1.04 - 0.32 * tone))
       if (kind === 'carob') {
         solids.push({ x, z, r: width * 0.28 })
-        if (width < 0.75) basin(streets, paving, x, z, 0.46 + 0.74 * width)
+        if (width < 0.75 && !lawnBeds.some(([a, b, r]) => Math.hypot(x - a, z - b) < r))
+          basin(streets, paving, x, z, 0.46 + 0.74 * width)
       }
     })
     root.add(mesh)
   }
+  for (const [x, z, r, stretch] of lawnBeds) basin(streets, paving, x, z, r, stretch)
   const stone = colorMaterial(pavers)
   stone.polygonOffset = true
   stone.polygonOffsetFactor = stone.polygonOffsetUnits = -1

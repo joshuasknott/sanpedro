@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { InstancedMesh, Matrix4, Mesh, Texture } from 'three'
-import { edges } from '../src/math.ts'
-import { gardenEdges } from '../src/playa/gardenSite.ts'
+import { clamp, edges } from '../src/math.ts'
+import { apron, gardenEdges } from '../src/playa/gardenSite.ts'
 import { gardenLayout } from '../src/playa/grounds.ts'
 import { parkingClearance } from '../src/playa/parkingSite.ts'
 import { loadStreets } from './fixture.ts'
@@ -77,4 +77,50 @@ test('three grounded batches, with only trunks solid and early paving culling', 
   assert.ok(root.visible && !root.children.at(-1)!.visible)
   update(0, 0, 0, 350, false, 77)
   assert.ok(!root.visible)
+})
+
+test('Calle 10 shade stays inside the white return, clear of the hotel and vehicle entrance', () => {
+  const trees = solids.filter((p) => p.x < -1339 && p.z < 1767)
+  assert.ok(trees.length >= 4)
+  const wall = (x: number, z: number) => (x + 1339.29) * 20.01 + (z - 1744.59) * 23.28
+  for (const { x, z, kind, width } of plants) {
+    // Keep the parallel lane from Pueblo free even at the edge of the beds.
+    const u = x + 1338.19,
+      v = z - 1729.68
+    const t = clamp((u * 78.57 - v * 69.25) / (78.57 ** 2 + 69.25 ** 2))
+    assert.ok(Math.hypot(u - t * 78.57, v + t * 69.25) > 6 + width)
+    if (x < -1339 && z < 1767) {
+      const pad = kind === 'carob' ? width * 0.28 : width
+      assert.ok(wall(x, z) > Math.hypot(20.01, 23.28) * (pad + 0.45))
+      assert.ok(z + pad < 1767 && x > -1362.57)
+    }
+  }
+  const route = apron.map(([a, b, c, d]) => [(a + c) / 2, (b + d) / 2])
+  for (const [x, z] of route) {
+    for (const trunk of [...solids, { x: -1319.2, z: 1750.4, r: 0.17 }])
+      assert.ok(Math.hypot(x - trunk.x, z - trunk.z) > 2.05 + trunk.r)
+  }
+  assert.ok(solids.some((p) => Math.hypot(p.x + 1215, p.z - 1695) < 1 && p.r > 0.42))
+})
+
+test('the short turn around the existing carob has no folded paving', () => {
+  const path = root.children.find((m) => !(m instanceof InstancedMesh))
+  assert.ok(path instanceof Mesh)
+  const {
+    index,
+    attributes: { position: p },
+  } = path.geometry
+  let area = 0
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i),
+      b = index.getX(i + 1),
+      c = index.getX(i + 2)
+    const x = p.getX(a),
+      z = p.getZ(a)
+    if (x < -1336 || x > -1315 || z < 1742 || z > 1759) continue
+    const signed = (p.getZ(b) - z) * (p.getX(c) - x) - (p.getX(b) - x) * (p.getZ(c) - z)
+    assert.ok(signed >= -0.0001)
+    area += signed * 0.5
+  }
+  assert.ok(area > 100)
 })
