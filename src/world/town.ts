@@ -1,4 +1,5 @@
 import { clamp, edges, Grid, heading, inside, mix } from '../math.ts'
+import { lawn, occupiedOutline } from '../azahar/site.ts'
 import { bank } from '../mouth/banks.ts'
 import { tableHeight } from '../roads/tables.ts'
 import { rivers } from '../trees/survey.ts'
@@ -97,7 +98,7 @@ export class Streets {
       )
     }
     for (const b of data.buildings) {
-      const p = b.slice(2)
+      const p = occupiedOutline(b)
       let high = -Infinity
       let x0 = Infinity,
         z0 = Infinity,
@@ -127,7 +128,7 @@ export class Streets {
       k = j * 641 + i,
       h = this.terrain
     const base = mix(mix(h[k], h[k + 1], u - i), mix(h[k + 641], h[k + 642], u - i), v - j) * 0.01
-    return base + tableHeight(x, z)
+    return lawn(x, z, base) + tableHeight(x, z)
   }
 
   surface = (x: number, z: number) => this.index?.sample(x, z) ?? this.height(x, z)

@@ -6,6 +6,7 @@ import type { V } from './batch.ts'
 import type { Chunks } from './chunks.ts'
 import { assembleTrim, buildingStream } from './buildingStream.ts'
 import { isSanLuis } from '../sanluis/index.ts'
+import { isAzahar } from '../azahar/site.ts'
 import { isCentro } from '../centro/index.ts'
 import { isFabrica } from '../fabrica/index.ts'
 import { replacesIngenio } from '../ingenio/index.ts'
@@ -354,7 +355,7 @@ export class Buildings {
       const { x, z } = centroid(p)
       const rand = random(++seed * 1967)
       // Keep the original collision outlines and seeds for bespoke models.
-      if (isSanLuis(b) || isCentro(b) || isFabrica(b) || replacesIngenio(x, z)) continue
+      if (isAzahar(b) || isSanLuis(b) || isCentro(b) || isFabrica(b) || replacesIngenio(x, z)) continue
       let signed = 0,
         min = Infinity,
         max = -Infinity

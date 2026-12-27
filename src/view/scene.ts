@@ -30,6 +30,9 @@ import { createCentro } from '../centro/index.ts'
 import { createFabrica } from '../fabrica/index.ts'
 import { createPueblo } from '../pueblo/index.ts'
 import { createParque } from '../parque/index.ts'
+import { createParking } from '../parque/parking.ts'
+import { createPatio } from '../patio/index.ts'
+import { createAzahar } from '../azahar/index.ts'
 import { createPasaje } from '../pasaje/index.ts'
 import { createBajada } from '../bajada/index.ts'
 import { createSanLuis } from '../sanluis/index.ts'
@@ -168,7 +171,8 @@ export class WorldView {
       () => trees,
       createPeople,
       createEstates,
-      () => createGolf(assets, this.sky.air),
+      () =>
+        createGolf(assets, this.sky.air, () => (this.rig.cockpit.root.visible ? undefined : this.camera.position)),
       createHeritage,
       createPlaces,
       createCentro,
@@ -177,6 +181,9 @@ export class WorldView {
       createSanLuis,
       createPueblo,
       createParque,
+      createParking,
+      createPatio,
+      () => createAzahar(assets, game.garden, this.buildings.wallLight),
       createPasaje,
       createBajada,
       createGroundcover,

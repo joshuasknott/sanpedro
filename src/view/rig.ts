@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { contactHeight } from '../azahar/floor.ts'
 import { clamp, damp, distance, mix, turn } from '../math.ts'
 import type { Pose } from '../math.ts'
 import type { Session } from '../game/session.ts'
@@ -44,7 +45,7 @@ function contact(streets: Streets, p: Pose) {
   const s = Math.sin(p.yaw),
     c = Math.cos(p.yaw)
   const at = (ahead: number, right: number) =>
-    streets.surface(p.x - s * ahead + c * right, p.z - c * ahead - s * right)
+    contactHeight(streets, p.x - s * ahead + c * right, p.z - c * ahead - s * right)
   const fl = at(1.3, -0.76),
     fr = at(1.3, 0.76),
     bl = at(-1.31, -0.76),
@@ -204,7 +205,7 @@ export class Rig {
     const g = this.session,
       w = g.walker,
       c = this.camera
-    const floor = g.deck ?? g.streets.surface(w.x, w.z)
+    const floor = g.deck ?? contactHeight(g.streets, w.x, w.z)
     this.eye = first || photo ? floor : damp(this.eye, floor, 18, dt)
     const angle = photo ? this.orbit.angle : w.yaw + (lookBack ? Math.PI : 0)
     const pitch = photo ? this.orbit.elevation : w.pitch
@@ -255,7 +256,7 @@ export class Rig {
       const moved = Math.hypot(w.x - this.footX, w.z - this.footZ)
       const stride =
         first || motion <= 0 ? w.speed : Math.sign(w.speed) * Math.min(Math.abs(w.speed), moved / motion)
-      update(motion, stride, turnRate, g.deck === undefined ? g.streets.surface : () => g.deck!)
+      update(motion, stride, turnRate, (x, z) => g.deck ?? contactHeight(g.streets, x, z))
     }
     if (visible) {
       const r = this.footRadius

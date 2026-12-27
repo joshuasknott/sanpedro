@@ -181,7 +181,9 @@ function panels() {
 
 // A repeating strip of umbrella pines across the street. The window shader
 // projects into this strip in metres, independently of the room atlas.
-function treeline() {
+let reflection: THREE.CanvasTexture | undefined
+export function treeline() {
+  if (reflection) return reflection
   const { ctx: c, texture } = canvasTexture(2048, 512)
   texture.wrapS = THREE.RepeatWrapping
   const rand = random(3925)
@@ -237,6 +239,7 @@ function treeline() {
     }
   }
   for (let x = 0; x < 2048; x += 35) crown(x, 359 + rand() * 10, 36, 19, false)
+  reflection = texture
   return texture
 }
 

@@ -1,0 +1,89 @@
+import { clamp, inside } from '../math.ts'
+import type { Streets } from '../world/town.ts'
+import { deck, mainPool, smallPool } from './basins.ts'
+import { level, local } from './site.ts'
+
+// A continuous court from the wide eastern portal to the narrower return.
+// Each row is an east coordinate and two garden edges, in the house frame.
+export const court = [
+  [-41.69, -9.77, -4.06],
+  [-39.38, -9.49, -4.45],
+  [-36.2, -9.33, -4.05],
+  [-32, -9.27, -4.05],
+  [-26.7, -8.85, -4.05],
+  [-22.7, -8.45, -4.05],
+  [-20, -8.49, -4.05],
+  [-17.41, -8.91, -3.82],
+  [-16.03, -9.12, -4.98],
+  [-12.58, -9.08, -4.97],
+  [-11.51, -8.93, -3.9],
+  [-9.3, -8.56, -4.88],
+  [-8.28, -8.19, -5.87],
+  [-7.7, -7.95, -5.3],
+  [-6.25, -7.48, -3.93],
+  [-5.63, -7.32, -3.23],
+  [-5.05, -7.16, -2.3],
+  [-4.36, -7.07, -1.31],
+  [-3.81, -7.09, -0.88],
+  [-3.15, -7.14, -0.69],
+  [-2.22, -7.39, -0.69],
+  [-1.42, -7.71, -0.84],
+  [-0.43, -8.27, -1.24],
+  [0.66, -8.77, -1.62],
+  [1.63, -9.04, -2.07],
+  [2.94, -9.26, -2.41],
+  [3.57, -9.26, -2.41],
+  [5.905, -9.75, -1.93],
+]
+
+// The two streets meet the portals at slightly different angles. Leave
+// the outer 30 cm of the lowered kerb visible at both ends of the setts.
+export function pavingX(u: number, v: number) {
+  if (u < -39.38) return u - 0.11 * (v + 7) * ((-39.38 - u) / 2.31)
+  if (u > 3.57) return u + 0.01 * (v + 6) * ((u - 3.57) / 2.335)
+  return u
+}
+
+function lift(u: number, v: number) {
+  const inset = Math.min(u - pavingX(-41.69, v), pavingX(5.905, v) - u)
+  return 0.008 + 0.029 * clamp(inset / 1.04)
+}
+
+const setts = [
+  ...court.flatMap(([x, z]) => [pavingX(x, z), z]),
+  ...court
+    .slice()
+    .reverse()
+    .flatMap(([x, , z]) => [pavingX(x, z), z]),
+]
+
+export function pavingPoint(u: number, v: number) {
+  const x = pavingX(u, v)
+  return { x, raise: lift(x, v) }
+}
+
+const timber = { y: level, sound: 'bridge' } as const
+const loggia = { y: level + 0.035, sound: 'asphalt' } as const
+const entry = { y: level + 0.148, sound: 'bridge' } as const
+
+// Only contact and footsteps need this overlay. Treating it as a crossing
+// in the session would allow the player to walk through garden furniture.
+export function gardenFloor(x: number, z: number, streets: Streets) {
+  if (x < -1464 || x > -1400 || z < 960 || z > 1026) return
+  const p = local(x, z)
+  if (p.z < 0) {
+    const a = p.x + 10.29,
+      b = p.z + 1.47
+    const depth = a * 0.76696 - b * 0.6417
+    if (depth >= -0.05 && depth <= 4.54 && Math.abs(a * 0.6417 + b * 0.76696) <= 0.95) return entry
+    if (inside(p.x, p.z, setts)) return { y: streets.surface(x, z) + lift(p.x, p.z), sound: 'asphalt' as const }
+    return
+  }
+  if (p.z < 9.65) return
+  if (p.z <= 13.93 && p.x >= -21.02 && p.x <= -7.68) return loggia
+  if (inside(p.x, p.z, deck) && !inside(p.x, p.z, mainPool) && !inside(p.x, p.z, smallPool)) return timber
+}
+
+export function contactHeight(streets: Streets, x: number, z: number) {
+  return gardenFloor(x, z, streets)?.y ?? streets.surface(x, z)
+}

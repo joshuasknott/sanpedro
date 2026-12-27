@@ -4,6 +4,7 @@ import type { Streets } from '../world/town.ts'
 import type { Cue } from '../sound/events.ts'
 import { createOverpass } from '../centro/overpass-walk.ts'
 import { createCrossing } from '../landmarks/walk.ts'
+import { GardenVisit } from '../azahar/visit.ts'
 import { Courier, rounds } from './courier.ts'
 import { findWalkRoute, walkInRange, localRange } from './walk-route.ts'
 import { overChopo } from './paths/chopo.ts'
@@ -67,6 +68,7 @@ export class Session {
   readonly races: Race[]
   private pace: Record<string, Pace>
   readonly physics: Collision
+  readonly garden: GardenVisit
   readonly overpass: ReturnType<typeof createOverpass>
   readonly crossing: ReturnType<typeof createCrossing>
   deck?: number
@@ -137,6 +139,7 @@ export class Session {
     this.races = createRaces(this.nav)
     this.rounds = rounds.map((r) => this.nav.via([r.start, ...r.stops])!)
     this.physics = new Collision(streets)
+    this.garden = new GardenVisit(this.physics.walls)
     this.overpass = createOverpass(streets.surface)
     this.physics.add(this.overpass.solids)
     this.crossing = createCrossing(streets.height)
@@ -893,6 +896,7 @@ export class Session {
       return
     }
     if (this.message && (this.message.life -= dt) <= 0) this.message = undefined
+    this.garden.step(dt, this.walking ? this.walker : undefined, this.car)
     if (this.walking) this.stepOnFoot(dt, input)
     else if (!this.trial || this.trial.time >= 0) {
       this.car.step(dt, input, this.options.steering)

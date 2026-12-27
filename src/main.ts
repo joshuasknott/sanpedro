@@ -4,6 +4,7 @@ import { assetURL } from './files.ts'
 import { initLanguage, tr } from './i18n.ts'
 import { loadAssets } from './world/assets.ts'
 import { GameApp } from './app.ts'
+import { startFromSearch } from './start.ts'
 import { prepareDriveAudio } from './sound/index.ts'
 
 initLanguage()
@@ -64,6 +65,7 @@ async function launch() {
           : tr('Could not restore graphics.', 'No se han podido restaurar los gráficos.'),
       )
   })
+  if (startFromSearch(game.game, location.search)) game.ui.show()
   progress.value = 0.93
   phase.textContent = tr('Preparing the first view', 'Preparando la vista inicial')
   await nextFrame()

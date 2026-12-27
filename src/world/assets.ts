@@ -14,6 +14,8 @@ const maps = [
   'asphalt',
   'worn',
   'stone',
+  'setts',
+  'azahar',
   'soil',
   'lawn',
   'palm',
@@ -71,7 +73,7 @@ export async function loadAssets(progress: (v: number) => void): Promise<Assets>
         const t = await loader.loadAsync(assetURL('art/' + name + '.webp'))
         t.colorSpace = name === 'foam' ? THREE.NoColorSpace : THREE.SRGBColorSpace
         t.wrapS = t.wrapT = THREE.RepeatWrapping
-        t.anisotropy = ['sky', 'evening', 'showers'].includes(name) ? 1 : 4
+        t.anisotropy = ['sky', 'evening', 'showers', 'azahar'].includes(name) ? 1 : 4
         if (name === 'region' || name === 'ortho') t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
         t.name = name
         textures[name] = t

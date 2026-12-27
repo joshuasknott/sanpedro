@@ -1,3 +1,4 @@
+import { gardenFloor } from '../azahar/floor.ts'
 import type { Session } from '../game/session.ts'
 import { clamp, damp, distance, ease, mix, random } from '../math.ts'
 import type { Streets } from '../world/town.ts'
@@ -44,6 +45,8 @@ function contact(frame: NonNullable<Frame>, pace: number, side: number): Contact
   const { x, z, streets } = frame
   // Crossing.step also supplies a deck height for the church steps.
   if (frame.deck !== undefined) return { surface: z < -700 ? 'asphalt' : 'bridge', pace, side }
+  const garden = gardenFloor(x, z, streets)
+  if (garden) return { surface: garden.sound, pace, side }
   // Query the actual paving triangle only on contact, even near the shore.
   const hit = { kind: 0 }
   const y = streets.index?.sample(x, z, hit)
