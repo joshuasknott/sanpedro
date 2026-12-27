@@ -411,15 +411,16 @@ export class WorldView {
     this.landmarks.visible = x > -range - 235 && x < range + 77 && z > -range - 875 && z < range - 96
     this.winter.update(x, z, now, range, this.sky.light === 'night', detail)
     for (const a of this.systems) a.update(x, z, now, range, evening, detail, this.sky.wet)
+    const parked = g.walking && !g.golf && !g.skim ? g.car : undefined
     const relocated = g.relocation !== this.previousRelocation
     if (relocated) {
       this.previousRelocation = g.relocation
-      this.traffic.reset(x, z)
+      this.traffic.reset(x, z, parked)
       this.auto.reset()
     }
     const clearance = g.walking && g.deck !== undefined ? g.deck - g.streets.surface(x, z) : 0
     const dt = clamp(motion, 0, 0.25)
-    this.traffic.update(x, z, dt, range, evening || this.sky.wet, detail, now, !!g.trial, clearance)
+    this.traffic.update(x, z, dt, range, evening || this.sky.wet, detail, now, !!g.trial, clearance, parked)
     // Three filters environment probes into a half-float render target.
     this.sky.update(
       this.camera,

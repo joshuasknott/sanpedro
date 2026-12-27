@@ -1,5 +1,5 @@
 import { clamp, mix, random } from '../math.ts'
-import type { Grid, Point } from '../math.ts'
+import type { Grid, Point, Pose } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 import { signalLens } from '../roads/signs.ts'
 import { network, radius, Route } from './routes.ts'
@@ -92,7 +92,9 @@ export class Driver {
     this.speed += clamp(this.goal - before, -dt * 5.9, dt * 1.95)
     // Gentle braking trims only ~0.2 m/s per decision. Keep the lamps
     // steady across the smaller display steps between decisions.
-    this.brakeHold = this.goal < before - 0.08 ? 0.3 : Math.max(0, this.brakeHold - dt)
+    // Don't briefly release the lamps during the final crawl to rest.
+    const slowing = this.goal < before - 0.08 || (this.brakeHold > 0 && this.goal < before)
+    this.brakeHold = slowing ? 0.3 : Math.max(0, this.brakeHold - dt)
     this.braking = this.speed < 0.35 || this.brakeHold > 0
     this.waiting = this.speed < 0.25 ? this.waiting + dt : 0
     const travel = (before + this.speed) * 0.5 * dt
@@ -160,7 +162,32 @@ function yieldPair(a: Driver, b: Driver) {
   behind.slow((aFirst ? ib : ia) * stride + (parallel < -0.3 ? -1 : 0.85), following ? ahead.speed : 0)
 }
 
-function yieldPlayer(a: Driver, x: number, z: number, vx: number, vz: number) {
+// A fixed obstacle can sit between two forecast points. Project it along
+// the approaching segment so the stop target doesn't jump 2.25 m at a time.
+function stopFor(a: Driver, i: number, x: number, z: number) {
+  const f = a.forecast[i],
+    prev = a.forecast[i - 1]
+  const along = ((x - f.x) * (f.x - prev.x) + (z - f.z) * (f.z - prev.z)) / stride
+  a.slow(i * stride + along - 1)
+}
+
+// While the player walks, their parked car still occupies the road. Project
+// onto its actual axle line so a parallel car clear of the lane can be passed.
+function yieldParked(a: Driver, car: Pose) {
+  const dx = Math.sin(car.yaw),
+    dz = Math.cos(car.yaw)
+  for (let i = 1; i < a.forecast.length; i++) {
+    const x = a.forecast[i].x - car.x,
+      z = a.forecast[i].z - car.z
+    const along = clamp(x * dx + z * dz, -1.31, 1.31)
+    if ((x - along * dx) ** 2 + (z - along * dz) ** 2 < 5.4) {
+      stopFor(a, i, car.x, car.z)
+      return
+    }
+  }
+}
+
+function yieldPlayer(a: Driver, x: number, z: number, vx: number, vz: number, walking: boolean) {
   const p = a.path
   const along = (x - p.x) * p.dx + (z - p.z) * p.dz
   // Without a reported heading, a stationary player might be broadside.
@@ -171,17 +198,22 @@ function yieldPlayer(a: Driver, x: number, z: number, vx: number, vz: number) {
   const forward = vx * p.dx + vz * p.dz
   const side = Math.abs((z - p.z) * p.dx - (x - p.x) * p.dz)
   const trailing = along < 0 && side < 2.34 && forward > 0 && forward * forward > 0.64 * speed2
-  if (along > 0 && side < (stopped ? 3.16 : 2.34) && along < 12) {
+  // A walker on the pavement beside a narrow one-way street is clear
+  // of the lane. Still check projected crossings between forecast samples.
+  if (along > 0 && side < (walking ? 1.95 : stopped ? 3.16 : 2.34) && along < 12) {
     a.slow(along - 1)
   }
   // Check the current position as well as the projected crossing. A player
   // overtaking in an adjacent lane shouldn't cause a stream of emergency stops.
+  const current2 = walking ? 2.1 ** 2 : stopped ? 11.4 : 6.6
+  const projected2 = walking ? 2.1 ** 2 : 7.6
   for (let i = 1; i < a.forecast.length; i++) {
     const f = a.forecast[i],
       distance = stride * i
     const t = Math.min(1.6, distance / Math.max(4, a.speed))
-    if (d2(f, x, z) < (stopped ? 11.4 : 6.6) || (!trailing && d2(f, x + vx * t, z + vz * t) < 7.6)) {
-      a.slow(distance - 0.5)
+    if (d2(f, x, z) < current2 || (!trailing && d2(f, x + vx * t, z + vz * t) < projected2)) {
+      if (walking && stopped) stopFor(a, i, x, z)
+      else a.slow(distance - 0.5)
       break
     }
   }
@@ -206,16 +238,16 @@ export class Flow {
     this.starts = network(streets)
   }
 
-  reset(x: number, z: number) {
+  reset(x: number, z: number, parked?: Pose) {
     this.lastX = x
     this.lastZ = z
     this.vx = this.vz = this.think = this.serial = this.clock = this.drivers.length = 0
     this.nextArrival.clear()
-    this.populate(x, z, true)
+    this.populate(x, z, true, parked)
     this.colliders(x, z)
   }
 
-  private populate(x: number, z: number, initial: boolean) {
+  private populate(x: number, z: number, initial: boolean, parked?: Pose) {
     const cars = this.drivers
     this.refill = 1.4
     for (let i = cars.length - 1; i >= 0; i--) {
@@ -230,6 +262,7 @@ export class Flow {
       if (d < 247 ** 2) desired++
       if (initial ? d < 26 ** 2 || d > 260 ** 2 : d < 184 ** 2 || d > 286 ** 2) continue
       if (!initial && seed.lane.dx * (x - seed.x) + seed.lane.dz * (z - seed.z) < 18) continue
+      if (parked && d2(seed, parked.x, parked.z) < 26 ** 2) continue
       candidates.push(seed)
     }
     const count = Math.min(capacity, Math.max(3, desired), initial ? capacity : cars.length + 3)
@@ -274,8 +307,8 @@ export class Flow {
     this.moving.length = n
   }
 
-  update(x: number, z: number, dt: number, time = this.clock + dt, clearance = 0) {
-    if ((x - this.lastX) ** 2 + (z - this.lastZ) ** 2 > 130 ** 2) this.reset(x, z)
+  update(x: number, z: number, dt: number, time = this.clock + dt, clearance = 0, parked?: Pose) {
+    if ((x - this.lastX) ** 2 + (z - this.lastZ) ** 2 > 130 ** 2) this.reset(x, z, parked)
     this.clock = time
     if (dt > 0) {
       const t = 1 - Math.exp(-7 * dt)
@@ -285,7 +318,7 @@ export class Flow {
     this.lastX = x
     this.lastZ = z
     this.refill -= dt
-    if (this.refill <= 0) this.populate(x, z, false)
+    if (this.refill <= 0) this.populate(x, z, false, parked)
     const cars = this.drivers
     // Driver decisions at 10 Hz, smooth travel at display cadence.
     while (dt > 1e-8) {
@@ -294,7 +327,8 @@ export class Flow {
         for (const a of cars) {
           a.plan(time - dt)
           // Keep yielding on low ramps until the deck clears the road below.
-          if (clearance <= 2.87 && d2(a.path, x, z) < 65 ** 2) yieldPlayer(a, x, z, this.vx, this.vz)
+          if (clearance <= 2.87 && d2(a.path, x, z) < 65 ** 2) yieldPlayer(a, x, z, this.vx, this.vz, !!parked)
+          if (parked && d2(a.path, parked.x, parked.z) < 40 ** 2) yieldParked(a, parked)
         }
         for (let i = 0; i < cars.length; i++) {
           const a = cars[i]

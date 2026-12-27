@@ -1,4 +1,4 @@
-import { clamp } from '../math.ts'
+import { clamp, type Pose } from '../math.ts'
 import type { Assets } from '../world/assets.ts'
 import { Flow } from './flow.ts'
 import { parking } from './parking.ts'
@@ -13,9 +13,9 @@ export function createTraffic({ streets }: Assets) {
     quality = 100,
     dusk = false
 
-  function reset(x: number, z: number) {
+  function reset(x: number, z: number, parked?: Pose) {
     time = 0
-    traffic.reset(x, z)
+    traffic.reset(x, z, parked)
     view.update(x, z, traffic.drivers, distance, quality, dusk, time)
   }
 
@@ -31,13 +31,14 @@ export function createTraffic({ streets }: Assets) {
     now?: number,
     closed = false,
     clearance = 0,
+    parked?: Pose,
   ) {
     const elapsed = clamp(dt, 0, 0.25)
     time = now ?? time + elapsed
     distance = range
     quality = detail
     dusk = evening
-    if (!closed) traffic.update(x, z, elapsed, time, clearance)
+    if (!closed) traffic.update(x, z, elapsed, time, clearance, parked)
     else traffic.moving.length = 0
     view.update(x, z, closed ? [] : traffic.drivers, range, detail, evening, time)
   }
