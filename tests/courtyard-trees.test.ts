@@ -29,6 +29,26 @@ function clear(path: number[], half: number) {
   )
 }
 
+test('Calle 4A keeps the carob clear of the divider and the pool wall', () => {
+  clear([-1233.33, 826.57, -1263.46, 856.92], 0.68)
+  clear([-1280.48, 827.72, -1263.55, 857.01], 0.68)
+  const carobs = plants.filter((p) => p.kind === 'carob' && distance(p, { x: -1246.3, z: 839.8 }) < 4)
+  assert.equal(carobs.length, 1)
+  assert.ok(carobs[0].width >= 1)
+})
+
+test('the divider preserves the next street tree, the canopy scatter and the hedge beyond the wall', () => {
+  for (const [x, z, kind, width] of [
+    [-1274.591, 866.643, 'gum', 1.096603],
+    [-628.75, 848.75, 'date', 0.865583],
+    [-1256.573, 855.531, 'hedge', 1.089376],
+  ] as const) {
+    const plant = plants.find((p) => distance(p, { x, z }) < 0.01)
+    assert.equal(plant?.kind, kind)
+    assert.ok(Math.abs(plant.width - width) < 0.00001)
+  }
+})
+
 test('Calle 5 keeps the arch, carriage loop and side drive open', () => {
   clear([-855.6, 1368.1, -852.345, 1374.415, -849.5, 1378.5], 3.25)
   clear([-849.5, 1378.5, -844.04, 1386.04, -845.5, 1409], 3.25)

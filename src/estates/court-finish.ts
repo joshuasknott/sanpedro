@@ -1,5 +1,28 @@
-import { finish } from './finishes.ts'
+import { finish, type Work } from './finishes.ts'
 import type { Gate, Palette } from './layout.ts'
+
+// The 4A boundary ends at the projecting facade on both sides of the door.
+// Turn the short stubs into the house instead of bridging over the windows.
+const returns = [
+  [-1231.77, 813.4, -1232.074, 813.127],
+  [-1232.81, 811.83, -1233.088, 812.126],
+  [-1241.13, 799.17, -1241.426, 798.883],
+  [-1244.84, 793.52, -1244.546, 793.8],
+]
+
+export function courtyardReturn(m: Work, x: number, y: number, z: number, style: Palette) {
+  for (const [u, v, a, b] of returns) {
+    if (x !== u || z !== v) continue
+    const length = Math.hypot(a - x, b - z),
+      dx = (a - x) / length,
+      dz = (b - z) / length
+    const xx = (x + a) / 2,
+      zz = (z + b) / 2
+    // Seat the final course inside both the plaster face and the pier.
+    m.box(xx, y + style.height / 2 - 0.06, zz, length + 0.045, style.height + 0.12, 0.216, style.wall, dx, dz)
+    m.box(xx, y + style.height + 0.032, zz, length + 0.052, 0.065, 0.25, style.cap, dx, dz)
+  }
+}
 
 // Match each run to the parcel seed, including the two returns of a
 // corner plot. Catastro exterior references inform these colours and

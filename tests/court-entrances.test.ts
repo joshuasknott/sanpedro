@@ -48,6 +48,35 @@ test('the north arch and eastern gate reach the same courtyard without blocking 
   }
 })
 
+test('the pool wall and garden divider close the 4A corner without sealing the house frontage', () => {
+  for (const [x, z, u, v] of [
+    [-1280.48, 827.72, -1263.55, 857.01],
+    [-1233.32, 826.56, -1263.46, 856.92],
+  ]) {
+    for (let step = 1; step < 200; step++) {
+      const t = step / 200
+      assert.ok(covered(x + (u - x) * t, z + (v - z) * t), 'Gap in the garden boundary')
+    }
+  }
+  // The courtyard exposes its own front door and window directly on the footway.
+  assert.ok(!covered(-1242.985, 796.345))
+  const work = new Work()
+  for (const plot of plots) if (plot.style.court === 'ochre') walls(streets, plot, work, false)
+  const mesh = work.build()
+  const p = mesh.attributes.position
+  for (const [x, z] of [
+    [-1232.074, 813.127],
+    [-1233.088, 812.126],
+    [-1241.426, 798.883],
+    [-1244.546, 793.8],
+  ]) {
+    let nearest = Infinity
+    for (let i = 0; i < p.count; i++) nearest = Math.min(nearest, Math.hypot(p.getX(i) - x, p.getZ(i) - z))
+    assert.ok(nearest < 0.14, 'The pier return must meet the house')
+  }
+  mesh.dispose()
+})
+
 test('the timber and orchard gates interrupt the render and hedge but stay solid', () => {
   for (const [key, x, z, top] of [
     ['timber', -863.65, 1162.83, 2.8],

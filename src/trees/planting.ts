@@ -224,10 +224,10 @@ function inOpenGround(x: number, z: number) {
   return x > -1450 && x < -1010 && z > 980 && z < 1210 && openGround.some((p) => inside(x, z, p))
 }
 
-// Planting removed for the arch on Calle 5 and the short frontage on 7C.
-// Keep the old spacing and growth draws for these eight sites. Dropping a
-// whole drift would also change the next section of this street.
+// Keep spacing reservations and growth draws for sites lost to new walls
+// and gates. Otherwise the rest of the street and later beds move too.
 const cleared = [
+  // Calle 5 arch and the short frontage on 7C.
   [-852.13, 1371.85],
   [-853.73, 1371.45],
   [-856.93, 1374.87],
@@ -236,9 +236,16 @@ const cleared = [
   [-853.05, 1376.51],
   [-850.51, 1377.22],
   [-1224.02, 961.28],
+  // Calle 4A divider. The second palm was already replaced by the
+  // fitted carob, but its original reservation still affects the grove.
+  [-1261.95, 854.91],
+  [-1246.25, 838.75],
+  [-1257.99, 850.21],
+  [-1256.74, 852.88],
 ]
-function removedForDrive(x: number, z: number) {
-  if (x < -1225 || x > -850 || (Math.abs(z - 1374) > 4 && Math.abs(z - 961) > 1)) return false
+function clearedSite(x: number, z: number) {
+  if (x < -1263 || x > -850 || ((z < 838 || z > 855) && Math.abs(z - 1374) > 4 && Math.abs(z - 961) > 1))
+    return false
   return cleared.some(([a, b]) => Math.abs(x - a) < 0.01 && Math.abs(z - b) < 0.01)
 }
 
@@ -306,7 +313,7 @@ function gardens(
               pz = b + nz * d + nx * along
             const width = (skirt ? 0.67 : 1.04) + rand() * 0.36
             const radius = width * 0.59
-            const removed = removedForDrive(px, pz)
+            const removed = clearedSite(px, pz)
             if (!removed && (inOpenGround(px, pz) || !sites.free(px, pz, radius, true, false, 1.4 * width)))
               continue
             const kind =
@@ -359,7 +366,7 @@ export function plantings(streets: Streets) {
     const width = scale * (0.91 + vary() * 0.2)
     const radius = spacing[kind] * width
     const shrub = !trunks[kind]
-    const removed = removedForDrive(x, z)
+    const removed = clearedSite(x, z)
     if (!removed && (inOpenGround(x, z) || !fits(x, z, radius, shrub, plaza))) return false
     const height = scale * (0.87 + vary() * (kind === 'fan' ? 0.42 : 0.29))
     const yaw = vary() * TAU,

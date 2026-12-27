@@ -5,6 +5,7 @@ import type { Streets } from '../world/town.ts'
 import { finish, Work } from './finishes.ts'
 import { bendDoor, fairway, sideScreen } from './crossing.ts'
 import { canopy } from './gates.ts'
+import { courtyardReturn } from './court-finish.ts'
 import { courtDoor } from './court-doors.ts'
 import { neighbourPier, gardenTrim } from './neighbours.ts'
 import { hinge } from './layout.ts'
@@ -90,6 +91,7 @@ function pier(m: Work, p: Section, style: Palette, height: number, size: number,
   const post = (h: number, w: number, high: number, tint: number) =>
     m.box(x, y + h, z, w, high, w, tint, nz / norm, -nx / norm)
   if (style.court) {
+    if (!fine && style.court === 'ochre') courtyardReturn(m, x, y, z, style)
     if (!fine) post(height / 2 - 0.08, size, height + 0.16, style.wall)
     else post(height + 0.016, size + 0.053, 0.052, style.cap)
     return

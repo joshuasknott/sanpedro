@@ -75,7 +75,11 @@ def compounds(town, survey, game):
     for row in survey["pools"]:
         p = polygon(row)
         if nearby.intersects(p):
-            exclusion.append(p.buffer(1.1, quad_segs=3))
+            # The pool behind the Calle 7C wall comes within 89 cm of it.
+            # Keep the wall continuous here and fit the coping to the space
+            # that's left, as in the July 2025 orthophoto.
+            gap = .62 if p.contains(Point(-1268.33, 838.35)) else 1.1
+            exclusion.append(p.buffer(gap, quad_segs=3))
     for p in town["pools"]:
         pool = Polygon(paths(p))
         if nearby.intersects(pool):
@@ -449,13 +453,32 @@ def garden_divisions(lots, front, kept):
                             (-1225, 1710.85), (-1228.16, 1711.45)]).buffer(.75))
     blocks = geo.STRtree(bars)
     neighbours = geo.STRtree([p for _,p,*_ in lots])
-    metres = 0
-    for i, (lot, p, yard, avoid, seed, era) in enumerate(lots):
+    # Two shorter plots meet the long garden edge of the 4A courtyard.
+    # Their intermediate break is a few millimetres off the long edge and
+    # one has no qualifying house. PNOA shows the line continuing through.
+    court = LineString([(-1233.317, 826.559), (-1264.488, 857.961)])
+
+    def common_edges(i, p):
+        missing = None
+        if p.boundary.dwithin(court, .02) and p.boundary.buffer(.02).covers(court):
+            # Offset 5 mm into the yard so clipping a coincident edge
+            # against the rounded street setback retains the full line.
+            missing = geo.offset_curve(court, .005)
         for j in sorted(neighbours.query(p, predicate="intersects")):
-            if j >= i:
+            if i == j:
                 continue
             _, other, _, _, _, kind = lots[j]
             shared = geo.line_merge(p.boundary.intersection(other.boundary))
+            if missing is not None and shared.length > 0:
+                missing = missing.difference(shared.buffer(.02))
+            if j < i:
+                yield shared, kind
+        if missing is not None:
+            yield missing, 1
+
+    metres = 0
+    for i, (lot, p, yard, avoid, seed, era) in enumerate(lots):
+        for shared, kind in common_edges(i, p):
             if shared.length < 4:
                 continue
             impediments = blocks.query(shared, predicate="intersects")

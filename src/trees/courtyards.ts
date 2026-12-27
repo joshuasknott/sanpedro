@@ -7,7 +7,8 @@ export const courtyardGardens = [
   ['hedge', -1241.62, 801.55, 0.41, 5.36, 1.98, 0.22],
   ['hedge', -1240.92, 802.58, 0.32, 4.36, 4.76, 0.35],
   ['date', -1260.28, 830.36, 0.7, 0.76, 4.63, 0.32],
-  ['carob', -1246.3, 839.8, 1.01, 1.09, 3.1, 0.29],
+  // Turn the narrow side of the crown towards the shared garden wall.
+  ['carob', -1244.29, 842.54, 1.01, 1.09, 0.88, 0.29],
 
   // Calle 5. A fan palm and pale eucalyptus flank the northern arch.
   // The other palm stands on the lawn outside the carriage loop.
@@ -65,7 +66,7 @@ export function inCourtyardBed(x: number, z: number) {
     return (
       (x > -1254 && x < -1240 && z < 804) ||
       (x < -1257 && z > 827 && z < 832) ||
-      (x > -1249 && x < -1244 && z > 837 && z < 841)
+      (x > -1247 && x < -1242 && z > 840 && z < 845)
     )
   if (z < 1200)
     return (x > -877 && x < -861 && z > 1149 && z < 1170) || (x > -890 && x < -877 && z > 1169 && z < 1182)
