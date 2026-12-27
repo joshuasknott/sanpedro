@@ -334,7 +334,9 @@ function panel(
 
   // The hedge is behind the parapet, inset from each post. Leave the splayed
   // entrance free for visitors. The two shoulders break up the top silhouette.
-  const leaf = style.hedge,
+  // Both roundabout returns run west. The original Calle 16 wall runs east.
+  const west = style.frontage === 'ochre' && b.x < a.x
+  const leaf = west ? 0x778e49 : style.hedge,
     cut = Math.min(0.34, w * 0.25)
   const left = first
     ? (y: number, d: number) => corner({ ...a, x: a.x + cut * a.nz, z: a.z - cut * a.nx }, y, d)
@@ -344,16 +346,25 @@ function panel(
     : B
   const p = crown(a, style),
     q = crown(b, style)
+  // The tall returns on either side of the roundabout need two courses of
+  // foliage to keep the leaf scale and break up the flat clipped face.
+  const roundabout = west && a.z < 911
+  const foot = sill - 0.26
+  const l = roundabout ? left(p * 0.49, -0.225) : left(foot, -0.21)
+  const r = roundabout ? right(q * 0.49, -0.225) : right(foot, -0.21)
+  if (roundabout) {
+    m.face(left(foot, -0.21), right(foot, -0.21), r, l, leaf, finish.privet, w / 2.8, offset / 2.8, 0.5, 0.87)
+  }
   m.face(
-    left(sill - 0.26, -0.21),
-    right(sill - 0.26, -0.21),
+    l,
+    r,
     right(q - 0.12, -0.24),
     left(p - 0.12, -0.24),
     leaf,
     finish.privet,
     w / 2.8,
     offset / 2.8,
-    0.52,
+    roundabout ? 0.87 : 0.52,
     0.97,
   )
   m.face(

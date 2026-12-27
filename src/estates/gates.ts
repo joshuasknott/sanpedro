@@ -15,9 +15,40 @@ function floor(s: Streets, x: number, z: number) {
   return s.index ? s.surface(x, z) : s.height(x, z) + 0.135
 }
 
+// At the Calles 4/5 roundabout the footway turns in front of the ochre
+// gate. Follow the back of its two tile runs, including the short bevels
+// at the corner. The 2 cm overlap hides the join without covering the path.
+function cornerCourt(m: Work, streets: Streets, g: Gate, row: V[], tint: number) {
+  const tile = (x: number, z: number): V => [x, floor(streets, x, z) + 0.007, z]
+  const perimeter = [
+    tile(-1415.46, 902.65),
+    tile(-1415.55, 901.51),
+    tile(-1419, 899.98),
+    tile(-1419.2, 899.88),
+    tile(-1419.35, 899.98),
+    tile(-1420, 900.48),
+    tile(-1423.04, 902.67),
+    tile(-1422.99, 903.26),
+    ...row.slice().reverse(),
+  ]
+  // Project one continuous bond across the fan, aligned to the gate.
+  // Stay within the 6..122 texel inset of the paver strip in the atlas.
+  const vertex = (p: V) => {
+    const dx = p[0] - g.x,
+      dz = p[2] - g.z
+    const u = dx * g.ux + dz * g.uz
+    const d = dz * g.ux - dx * g.uz
+    return m.vertex(p, tint, 0.5 + u / (2 * (g.span - 0.27)), (finish.pavers + (122 - d * 37) / 128) / 11, 0.94)
+  }
+  const center = vertex(tile(-1419.35, 901.85))
+  const rim = perimeter.map(vertex)
+  for (let i = 0; i < rim.length; i++) m.triangle(center, rim[i], rim[(i + 1) % rim.length])
+}
+
 function drive(m: Work, streets: Streets, g: Gate, style: Palette) {
   // The face of each entrance meets the back of the pavement, never its kerb.
-  let lip = 1.04
+  const corner = style.frontage === 'ochre'
+  let lip = corner ? 0 : 1.04
   for (const u of [0, g.span, -g.span]) {
     const [x, , z] = at(g, u, 0, 0)
     lip = Math.min(lip, (streets.nearest(x, z)?.edge ?? 2.5) - 1.76)
@@ -43,8 +74,11 @@ function drive(m: Work, streets: Streets, g: Gate, style: Palette) {
   for (const p of last) p[1] += 0.007 + 1.5 * rise
   const end = (a: V): V => [a[0], a[1] - 0.126, a[2]]
   const edge = (a: V, b: V) => m.quad(end(a), end(b), b, a, 0xb5a693)
-  edge(last[0], last[2])
-  edge(last[2], last[4])
+  if (corner) cornerCourt(m, streets, g, last, style.drive)
+  else {
+    edge(last[0], last[2])
+    edge(last[2], last[4])
+  }
   function lay(d: number, w: number) {
     const next = course(d, w, 0.044)
     edge(next[0], last[0])

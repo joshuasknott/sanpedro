@@ -65,6 +65,7 @@ test('the corner drive opens onto the roundabout clear of the raised Calle 16 ze
 
 test('the neighbouring walls and recessed gates fit behind the footway at both detail levels', () => {
   const streets = loadStreets()
+  const rim: number[][] = []
   let triangles = 0,
     paired = 0
   for (const [index, plot] of surveyed.entries()) {
@@ -89,10 +90,30 @@ test('the neighbouring walls and recessed gates fit behind the footway at both d
           h = p.getY(i) - streets.height(x, z)
         assert.ok(h > -0.3 && h < 3.8, plot.style.frontage)
         const road = streets.nearest(x, z)
-        assert.ok(road && road.edge >= 1.75, plot.style.frontage)
+        if (!fine && standard[index][0] === 50415 && plot.gate && road && road.edge < 1.75) {
+          // Only the flush edge of the corner apron may meet the footway.
+          rim.push([x, p.getY(i), z])
+        } else assert.ok(road && road.edge >= 1.75, plot.style.frontage)
       }
       assert.ok(geometry.getAttribute('uv').array.every(Number.isFinite))
       geometry.dispose()
+    }
+  }
+  // Both branches of the pavement should meet the apron all the way
+  // around the bend, with no strip of turf or paving over the road.
+  rim.sort((a, b) => a[0] - b[0])
+  assert.ok(rim.length >= 3 && rim[0][0] < -1422.4 && rim.at(-1)![0] > -1416.12)
+  for (let i = 1; i < rim.length; i++) {
+    const a = rim[i - 1],
+      b = rim[i]
+    for (let j = 0; j <= 64; j++) {
+      const [x, y, z] = a.map((v, k) => v + ((b[k] - v) * j) / 64)
+      const hit = { kind: 0 }
+      const lift = y - streets.index!.sample(x, z, hit)
+      assert.equal(hit.kind, 5)
+      assert.ok(lift > 0.002 && lift < 0.01 && streets.nearest(x, z)!.edge >= 1.6)
+      streets.index!.sample(x, z + 0.05, hit)
+      assert.equal(hit.kind, 0)
     }
   }
   assert.ok(paired > 0 && paired <= 1578) // Keep the existing budget on the two-drive frontage.

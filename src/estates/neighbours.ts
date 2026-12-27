@@ -67,7 +67,7 @@ const elevations = new Map<number, Elevation>([
       height: 0.39,
       hedge: 0x334521,
       leaf: 0x24362c,
-      drive: 0x797264,
+      drive: 0xab9d83,
       profile: finish.timber,
       gate: 2.08,
     },
@@ -526,6 +526,21 @@ export function gardenTrim(
   const lane = facingLane(style.frontage, (xx - x) / width, (zz - z) / width)
   if (lane && style.frontage === 'courtyard') limeBay(m, style, at, width)
   if (width < 2.6) return
+  // The roundabout returns face away from Calle 16. Bring a few shoots
+  // through the clipped face here too, keeping them behind the coping.
+  if (style.frontage === 'ochre' && !lane && z < 911) {
+    const phase = Math.sin(x * 0.9 + z)
+    const u = width * (0.46 + phase * 0.16)
+    const y = 2.27 + phase * 0.22
+    m.spray(
+      at(u - 0.65, y, -0.33),
+      at(u + 0.53, y, -0.32),
+      at(u + 0.84, y + 0.92, -0.09),
+      at(u - 0.44, y + 0.87, -0.04),
+      0x889d51,
+      1,
+    )
+  }
   if (
     lane &&
     (style.frontage === 'ochre' ||
