@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { strand } from '../mouth/drift.ts'
 import type { Air } from '../world/region.ts'
 import { terrainTiles, type TerrainTile } from './terrain.ts'
 import type { Assets, Textures } from '../world/assets.ts'
@@ -69,6 +70,10 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
         vec3 dry = texture2D(golfSand, p * .22).rgb;
         float fleck = texture2D(golfSoil, p * 1.61).r;
         albedo = dry * vec3(1.21, 1.25, 1.34) * (.61 + 2.2 * fleck + .18 * d);
+        if(p.x > -1576. && p.x < -1480. && p.y > 2080. && p.y < 2206.) {
+          ${strand('golfSand', 'texture2D(golfSoil,p*.023).r')}
+          albedo = mix(albedo,strand,smoothstep(2080.,2096.,p.y)*(1.-smoothstep(2194.,2206.,p.y)));
+        }
       } else if (k >= 8.0) {
         // Two off-axis flows, a stony shallows colour, and cool reflected
         // skylight at grazing angles. No extra transparent water pass.
@@ -85,13 +90,50 @@ function surface(textures: Textures, time: THREE.Uniform<number>, air?: Air) {
         float depth = smoothstep(.016,.36,d+.10*(r-.2)+.24*(mottling-.16));
         float light = (.045+.955*(1.-night));
         vec3 reflected = atmosphere*mix(vec3(.49,.78,.91),vec3(1.,.82,.67),lowSun);
-        glint = light*depth*(reflected*(.9*fresnel + .105*wind.x)+
-          mix(vec3(.99,.93,.87),vec3(1.,.65,.37),lowSun)*(.45*pow(sparkle,48.)+4.9*pow(sparkle,625.)));
         vec3 deep = k == 8.0 ? vec3(.037,.105,.104) : vec3(.029,.076,.08);
         vec3 shelf = mix(vec3(.125,.15,.113), deep, smoothstep(0.0,.85,d));
         vec3 dampBed = texture2D(golfSand,p*.225).rgb*vec3(.77,.71,.62);
+        float scatter = .2;
+        if(k == 8.0 && p.x > -1580. && p.x < -1490. && p.y > 2020. && p.y < 2202.) {
+          // The baked distance d saturates inside the first metre. Fit
+          // both banks of the widening pool, then follow the narrow spit.
+          vec2 banks = vec2(-1573.,-1555.6)
+            +vec2(8.1,5.6)*clamp((p.y-2020.)/24.,0.,1.)
+            +vec2(.9,6.2)*clamp((p.y-2044.)/14.,0.,1.)
+            +vec2(3.3,5.)*clamp((p.y-2058.)/14.,0.,1.)
+            +vec2(5.8,9.4)*clamp((p.y-2072.)/12.,0.,1.)
+            +vec2(1.2,5.6)*clamp((p.y-2084.)/8.,0.,1.)
+            +vec2(1.,1.)*clamp((p.y-2092.)/16.,0.,1.)
+            +vec2(7.7,7.)*clamp((p.y-2108.)/12.,0.,1.)
+            +vec2(18.2,-2.)*clamp((p.y-2120.)/32.,0.,1.)
+            +vec2(3.,-1.)*clamp((p.y-2152.)/26.,0.,1.)
+            +vec2(6.,7.6)*clamp((p.y-2179.)/9.,0.,1.)
+            +vec2(10.8,10.6)*clamp((p.y-2188.)/10.,0.,1.);
+          float pool = smoothstep(2020.,2042.,p.y)*(1.-smoothstep(2177.,2202.,p.y));
+          float margin = min(p.x-banks.x,banks.y-p.x);
+          float silt = clamp(3.5*(mottling-.16)+1.6*(dampBed.r-.2),-.68,.68);
+          float eddy = .31*wind.x+.47*capillary.y+.56*(n-r);
+          float channel = smoothstep(.12,4.6,margin+1.8*silt+eddy);
+          float shoal = smoothstep(-.24,1.48,margin+.35*d+silt+eddy);
+          depth = mix(depth,.26*depth+.74*shoal,pool);
+          // Warm sediment on the submerged ledge gives way to green
+          // water and then a cooler, darker centre. Let direct sun through.
+          vec3 mud = dampBed * vec3(.82,.88,.52);
+          vec3 olive = mix(vec3(.092,.112,.042),vec3(.043,.089,.052),shoal);
+          vec3 centre = mix(vec3(.016,.048,.039),vec3(.049,.079,.042),.51+.64*silt);
+          shelf = mix(shelf,mix(olive,centre,channel),pool);
+          dampBed = mix(dampBed,mud,pool);
+          scatter *= 1.-.78*pool;
+          // A low canopy reflected in the ripples. Open up the sky along
+          // the centre of the pool and again as it reaches the sea.
+          float horizon = eye.y+1.75*dot(eye.xz,slope);
+          float sky = smoothstep(.03,.34,horizon+.21*channel+.19*silt+.27*eddy);
+          reflected *= mix(vec3(1.),mix(vec3(.10,.14,.052),vec3(.53,.45,.27),sky),pool);
+        }
+        glint = light*depth*(reflected*(.9*fresnel + .105*wind.x)+
+          mix(vec3(.99,.93,.87),vec3(1.,.65,.37),lowSun)*(.45*pow(sparkle,48.)+4.9*pow(sparkle,625.)));
         albedo=mix(dampBed,shelf*(.50+n+1.09*r)*(1.-.73*fresnel),depth);
-        albedo+=.2*vec3(.50,.52,.46)*smoothstep(.38,.58,r+n)*depth;
+        albedo+=scatter*vec3(.50,.52,.46)*smoothstep(.38,.58,r+n)*depth;
       } else {
         float fibre = texture2D(golfLawn, p * .245).r;
         float fine = texture2D(golfLawn, p.yx * vec2(.71,-.94)).g;
@@ -133,22 +175,55 @@ function geometry({ position, site, indices }: TerrainTile) {
   return geo
 }
 
+// A 320 m survey tile may only have turf in its far corner. Group by
+// one vertex, but bound the entire triangle, including long river faces.
+function turfBounds({ indices, position }: TerrainTile) {
+  const boxes = new Map<number, THREE.Box3>()
+  const p = new THREE.Vector3()
+  for (let i = 0; i < indices.length; i += 3) {
+    p.fromArray(position, indices[i] * 3)
+    const key = Math.floor(p.x / 40) * 65536 + Math.floor(p.z / 40)
+    let box = boxes.get(key)
+    if (!box) {
+      box = new THREE.Box3()
+      boxes.set(key, box)
+    }
+    box.expandByPoint(p)
+    box.expandByPoint(p.fromArray(position, indices[i + 1] * 3))
+    box.expandByPoint(p.fromArray(position, indices[i + 2] * 3))
+  }
+  return Array.from(boxes.values(), (box) => box.expandByScalar(0.1))
+}
+
 export function createTurf({ textures, fairways }: Assets, air?: Air) {
   const root = new THREE.Group()
   const time = new THREE.Uniform(0)
   const material = surface(textures, time, air)
+  const identity = new THREE.Matrix4()
+  const reach = new THREE.Sphere()
   // Under 4 MiB of vertex/index buffers for all courses. Decode during
   // scene construction so entering a new fairway never blocks a drive.
   const tiles = terrainTiles(fairways).map((row) => {
     const mesh = new THREE.Mesh(geometry(row), material)
+    const bounds = turfBounds(row)
+    mesh.intersectsFrustum = function (frustum) {
+      if (!frustum.intersectsObject(this)) return false
+      if (reach.isEmpty() || !this.matrixWorld.equals(identity)) return true
+      for (const box of bounds) if (box.intersectsSphere(reach) && frustum.intersectsBox(box)) return true
+      return false
+    }
     mesh.receiveShadow = true
     mesh.renderOrder = -2
     mesh.visible = false
     root.add(mesh)
     return { x: row.x + 160, z: row.z + 160, mesh }
   })
-  function update(x: number, z: number, seconds: number, range: number) {
+  function update(x: number, z: number, seconds: number, range: number, eye?: THREE.Vector3) {
     time.value = seconds
+    // region.ts discards all fragments beyond the radial fog range. Only
+    // tighten the original tile test when one eye covers the entire frame.
+    if (eye) reach.set(eye, range)
+    else reach.makeEmpty()
     for (const t of tiles) {
       const dx = Math.max(0, Math.abs(t.x - x) - 160)
       const dz = Math.max(0, Math.abs(t.z - z) - 160)

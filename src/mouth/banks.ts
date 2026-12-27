@@ -62,26 +62,27 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
   // and roll the landward edge back under the surveyed ground, with the
   // crest no higher than a shoe. The sand UVs are in absolute metres.
   function ridge(side: number, start: number, end: number, span: number) {
-    const n = Math.ceil((end - start) / 0.45)
+    const n = Math.ceil((end - start) / 0.62)
     let previous: V[] = []
     for (let i = 0; i <= n; i++) {
       const row: V[] = []
       const z = mix(start, end, i / n),
         edge = bank(z, side)
       const taper = ease(Math.min(i, n - i) / 4)
-      const width = span * (0.58 + 0.19 * Math.sin(z * 1.17) + 0.31 * rng()) * (0.45 + taper * 0.55)
-      const toe = -0.08 - (0.1 + 0.14 * rng() + 0.09 * Math.sin(z * 1.53)) * taper
+      const width = span * (0.75 + 0.18 * Math.sin(z * 0.48) + 0.27 * rng()) * (0.45 + taper * 0.55)
+      const toe = -0.17 - (0.26 + 0.31 * rng() + 0.2 * Math.sin(z * 1.53)) * taper
       for (let k = 0; k < 5; k++) {
-        const u = [toe, toe + 0.13, 0.12 + width * 0.18, 0.22 + width * 0.7, 0.28 + width][k]
+        const u = [toe, toe + 0.24, 0.12 + width * 0.1, 0.22 + width * 0.64, 0.28 + width][k]
         const x = edge + side * u
-        const y = floor(x, z) + [-0.055, 0.05, 0.09 + 0.047 * rng(), 0.044, -0.054][k] - 0.18 * (1 - taper)
+        const y =
+          floor(x, z) + [-0.055, 0.05, 0.085 + 0.076 * rng(), 0.063 + 0.032 * rng(), -0.054][k] - 0.18 * (1 - taper)
         row.push([x, y, z])
         const j = bed.vertex(
           row[k],
-          [0x968166, 0xc3a98b, 0xe2cdb4, 0xf8e7cf, 0xfff6ec][k],
+          [0x827f6b, 0xb7b098, 0xe9dccc, 0xfff7f0, 0xfff9f3][k],
           x * 0.42,
           z * 0.42,
-          [0.25, 0.39, 0.83, 1.05, 1.33][k] * (0.87 + 0.3 * rng()),
+          [0.29, 0.51, 0.96, 1.37, 1.43][k] * (1 + (rng() - 0.5) * (k < 3 ? 0.53 : 0.15)),
         )
         if (i && k) {
           bed.triangle(j - 6, j - 1, j)
@@ -91,7 +92,7 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
       // Scatter in pockets on either side of the crest. Interpolate on
       // the same diagonal as the mesh, well above the bare terrain here.
       if (taper === 1) {
-        const count = Math.floor(10 * scatter() ** 2)
+        const count = Math.floor(7 * scatter() ** 2)
         for (let j = 0; j < count; j++) {
           const k = scatter() < 0.64 ? 2 : 3
           const u = scatter(),
@@ -107,11 +108,17 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
       previous = row
     }
   }
-  ridge(-1, 2156, 2171, 1.3)
-  ridge(-1, 2170.5, 2197, 2.1)
-  ridge(1, 2146, 2164, 2.4)
-  ridge(1, 2163.5, 2179, 1.25)
-  ridge(1, 2179.5, 2193, 1.9)
+  // Protected west bank and the broad shingle fan opposite it. The latter
+  // spreads across the open beach before pinching in at the last bend.
+  ridge(-1, 2087, 2110, 2.2)
+  ridge(-1, 2111, 2144, 3.1)
+  ridge(1, 2089, 2115, 2.7)
+  ridge(1, 2114, 2136, 4.5)
+  ridge(-1, 2156, 2171, 3.5)
+  ridge(-1, 2170.5, 2197, 3.9)
+  ridge(1, 2146, 2164, 8.8)
+  ridge(1, 2163.5, 2179, 6.2)
+  ridge(1, 2179.5, 2193, 3.2)
 
   // Flattened cobbles with an off-axis crown. Follow the local slope on
   // every vertex, even at a crease between adjacent terrain triangles.
@@ -122,10 +129,10 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
       reserved.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < (1.9 + r) ** 2)
     )
       return
-    // Even the largest pair spans less than a metre. Check just
-    // neighbouring rows before settling another stone against the bank.
+    // Check the nearby rows for the larger pairs before
+    // settling another stone against the bank.
     const row = Math.floor(z)
-    for (let j = row - 1; j <= row + 1; j++) {
+    for (let j = row - 2; j <= row + 2; j++) {
       if (rows.get(j)?.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < (r + p.r) ** 2)) return
     }
     if (!rows.has(row)) rows.set(row, [])
@@ -135,10 +142,19 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
       c = Math.cos(a),
       s = Math.sin(a),
       ratio = 0.49 + 0.44 * rng()
-    const h = r * (0.32 + 0.42 * rng()),
+    const chip = r < 0.13
+    const h = r * (0.32 + 0.42 * rng()) * (chip ? 0.56 : 1),
       tint = (wet ? 0.64 : 0.97) * (0.86 + 0.32 * rng())
+    // A single ring suffices for the small chips. Keep the second
+    // shoulder and a flatter, chipped crown on the larger riprap.
     const sides = r > 0.24 ? 7 : 5
-    const center = b.vertex([x + r * c * 0.13, floor(x, z) + lift + h + 0.014, z + r * s * 0.13], base, 0, 0, tint)
+    const center = b.vertex(
+      [x + r * c * 0.13, floor(x, z) + lift + h + (chip ? 0.006 : 0.014), z + r * s * 0.13],
+      base,
+      0,
+      0,
+      tint,
+    )
     for (let i = 0; i < sides; i++) {
       const angle = ((i + rng() * 0.28) * TAU) / sides,
         radius = r * (0.78 + 0.22 * rng())
@@ -147,15 +163,21 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
       const dx = c * u - s * v,
         dz = s * u + c * v,
         t = 0.52 + rng() * 0.28
+      if (chip) {
+        b.vertex([x + dx, floor(x + dx, z + dz) + lift - 0.018, z + dz], base, 0, 0, tint * 0.34)
+        b.triangle(center + 1 + i, center, center + 1 + ((i + 1) % sides))
+        continue
+      }
       b.vertex([x + dx, floor(x + dx, z + dz) - 0.024, z + dz], base, 0, 0, tint * 0.23)
       b.vertex(
-        [x + dx * t, floor(x + dx * t, z + dz * t) + lift + h * (0.57 + rng() * 0.35) + 0.009, z + dz * t],
+        [x + dx * t, floor(x + dx * t, z + dz * t) + lift + h * (0.58 + rng() * 0.42) + 0.009, z + dz * t],
         base,
         0,
         0,
         tint * 0.79,
       )
     }
+    if (chip) return
     for (let i = 0; i < sides; i++) {
       const j = center + 1 + 2 * i,
         k = center + 1 + 2 * ((i + 1) % sides)
@@ -169,11 +191,11 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
   // wall across the open bar. Keep the much finer tail of each fan close.
   for (const [side, start, end, scale] of [
     [-1, 2059, 2089, 0.44],
-    [-1, 2108, 2139, 0.49],
+    [-1, 2092, 2142, 0.61],
     [1, 2093, 2112, 0.27],
-    [1, 2121, 2134, 0.31],
+    [1, 2116, 2135, 0.42],
     [-1, 2156, 2196, 0.26],
-    [1, 2148, 2191, 0.25],
+    [1, 2146, 2191, 0.32],
   ]) {
     for (let mid = start + 1; mid < end - 1; mid += 1.2 + rng() * 4) {
       const spread = 0.63 + rng() * 1.15,
@@ -182,12 +204,118 @@ export function deposits(streets: Streets, bed: Batch, stones: Batch, grit: Batc
         const z = mid + (rng() - rng()) * spread
         const d = offset + (rng() - rng()) * 1.38 + 0.27
         const x = bank(z, side) + side * d
-        const large = i < 12
+        const large = i < 9
         if (!large && z >= 2146 && d > -0.2 && d < 1.3) continue
         const r = large ? scale * (0.43 + 0.57 * rng()) : 0.035 + 0.086 * rng() ** 2
         rock(large ? stones : grit, x, z, r, d < 0.45)
       }
     }
   }
+  // Half-buried clusters of larger wet stones just beyond the toe.
+  // They break the shadow line without continuing across the channel.
+  const washout = random(214013)
+  for (const [side, z0] of [
+    [1, 2118],
+    [1, 2133],
+    [-1, 2137],
+    [1, 2148],
+    [1, 2156],
+    [-1, 2162],
+    [-1, 2173],
+    [1, 2176],
+  ]) {
+    for (let j = 0; j < 9; j++) {
+      const z = z0 + (washout() - 0.5) * 3.6
+      const x = bank(z, side) - side * (0.16 + 0.58 * washout())
+      rock(stones, x, z, 0.135 + 0.17 * washout() ** 2, true)
+    }
+  }
   for (const { x, y, z, r, wet } of bar) rock(grit, x, z, r, wet, y - floor(x, z))
+}
+
+// Fine sand over the edges of the existing 2.2 m trail. The municipal
+// Casasola project doesn't establish a footbridge across this channel.
+// Keep the low alignment and the worn centre clear through both bends.
+export function wash(streets: Streets, bed: Batch, grit: Batch) {
+  const rng = random(214565)
+  const atPool = (p: number[]) =>
+    p.findIndex(
+      (x, i) =>
+        i % 2 === 1 &&
+        i >= 5 &&
+        i + 7 < p.length &&
+        Math.abs(x + 1523.84) < 0.5 &&
+        Math.abs(p[i + 1] - 2145.65) < 0.5,
+    )
+  const trail = streets.data.paths.find((p) => p[0] === 0 && atPool(p) >= 0)
+  if (!trail) return
+  const bend = atPool(trail)
+  const normal = (i: number) => {
+    const dx = trail[i + 2] - trail[i],
+      dz = trail[i + 3] - trail[i + 1]
+    const length = Math.hypot(dx, dz)
+    return [-dz / length, dx / length, length]
+  }
+  const joint = (i: number) => {
+    const [a, b] = normal(i - 2),
+      [c, d] = normal(i)
+    const scale = 1 / (1 + a * c + b * d)
+    return [(a + c) * scale, (b + d) * scale]
+  }
+  for (const side of [-1, 1]) {
+    let first = true
+    for (let i = bend - 2; i <= bend + 2; i += 2) {
+      const a = joint(i),
+        b = joint(i + 2)
+      const count = Math.ceil(normal(i)[2] / 0.46)
+      for (let j = i === bend - 2 ? 0 : 1; j <= count; j++) {
+        const t = j / count
+        const x = mix(trail[i], trail[i + 2], t),
+          z = mix(trail[i + 1], trail[i + 3], t)
+        const wet = ease(Math.min(x - bank(z, -1), bank(z, 1) - x) / 2 + 0.5)
+        const end = i === bend - 2 ? j : i === bend + 2 ? count - j : count
+        const fade = 1 - ease(end / 6)
+        const width = (1.64 + 0.57 * Math.sin(z * 1.21 + side) + 0.76 * rng()) * (1 - 0.76 * wet)
+        const row: V[] = []
+        // Let the outside of the shoulder slump below the water surface.
+        for (const [u, h, light] of [
+          [0.66 + 0.17 * rng(), -0.024, 1.31],
+          [0.92 + 0.13 * rng(), 0.023, 1.45 - 0.5 * wet],
+          [1.12 + 0.17 * rng(), 0.054 + 0.045 * rng(), 1.19 - 0.56 * wet],
+          [1.24 + 0.53 * width, 0.044, 1.4 - 1.08 * wet],
+          [1.3 + width, -0.05, 1.28 - 1.05 * wet],
+        ]) {
+          const px = x + side * u * mix(a[0], b[0], t),
+            pz = z + side * u * mix(a[1], b[1], t)
+          const p: V = [px, streets.surface(px, pz) + h - 0.13 * fade, pz]
+          row.push(p)
+          const k = bed.vertex(p, 0xefe3d2, px * 0.42, pz * 0.42, light * (0.88 + 0.22 * rng()))
+          if (!first && row.length > 1) {
+            bed.triangle(k - 6, k - 1, k)
+            bed.triangle(k - 6, k, k - 5)
+          }
+        }
+        // Flat shale washed into small pockets along the outside seam.
+        if (!fade && rng() < 0.59 + 0.24 * Math.sin(x * 2.3)) {
+          const radius = 0.049 + 0.12 * rng() ** 2
+          const across = rng() ** 2
+          const [px, py, pz] = row[2].map((v, i) => mix(v, row[3][i], across))
+          const color = greys[Math.floor(rng() * greys.length)]
+          const top = grit.vertex([px, py + radius * 0.31, pz], color, 0, 0, 1 - 0.48 * wet)
+          for (let k = 0; k < 5; k++) {
+            const angle = (k * TAU) / 5 + 0.27 * rng()
+            grit.vertex(
+              [px + radius * Math.cos(angle), py - 0.025, pz + 0.81 * radius * Math.sin(angle)],
+              color,
+              0,
+              0,
+              0.31,
+            )
+            grit.triangle(top + 1 + k, top, top + 1 + ((k + 1) % 5))
+          }
+        }
+        first = false
+      }
+    }
+  }
 }

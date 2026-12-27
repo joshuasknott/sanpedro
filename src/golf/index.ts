@@ -37,7 +37,7 @@ function models(size: number, material: THREE.Material, cast: boolean) {
   return { root, add, finish, update }
 }
 
-export function createGolf(assets: Assets, air?: Air) {
+export function createGolf(assets: Assets, air?: Air, eye?: () => THREE.Vector3 | undefined) {
   const root = new THREE.Group()
   root.name = 'Guadalmina y Atalaya'
   const solids: { x: number; z: number; r: number }[] = []
@@ -62,7 +62,7 @@ export function createGolf(assets: Assets, air?: Air) {
 
   function update(x: number, z: number, timeSeconds: number, range: number, _evening?: boolean, detail = 125) {
     wind.value = timeSeconds
-    turf.update(x, z, timeSeconds, range)
+    turf.update(x, z, timeSeconds, range, eye?.())
     main.update(x, z, Math.min(range, 335))
     bed.update(x, z, Math.min(range, 335))
     close.update(x, z, detail)

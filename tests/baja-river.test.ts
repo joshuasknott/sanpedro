@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { clamp, edges } from '../src/math.ts'
-import { deposits } from '../src/mouth/banks.ts'
+import type { Mesh } from 'three'
+import type { Assets } from '../src/world/assets.ts'
+import { createMouth } from '../src/mouth/index.ts'
+import { bank, deposits, wash } from '../src/mouth/banks.ts'
 import { reeds } from '../src/mouth/plants.ts'
 import { Batch } from '../src/world/batch.ts'
 import { loadStreets } from './fixture.ts'
@@ -43,4 +46,56 @@ test('Guadalmina gravel and canes keep the mapped shore paths open at walking he
     }
     assert.ok(nearest > 2.5 ** 2)
   }
+})
+
+test('washed shoulders reach both water edges without filling the walking line', () => {
+  const streets = loadStreets()
+  const bed = new Batch(),
+    grit = new Batch()
+  wash(streets, bed, grit)
+  const path = streets.data.paths.find((p) => p.includes(-1523.84))!
+  const contacts = new Set<string>()
+  for (const batch of [bed, grit]) {
+    const p = batch.build().attributes.position
+    assert.ok(p.count)
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        z = p.getZ(i),
+        lift = p.getY(i) - streets.surface(x, z)
+      assert.ok(lift >= -0.19 && lift < 0.18)
+      let lateral = Infinity
+      edges(
+        path.slice(1),
+        (a, b, c, d) => {
+          const dx = c - a,
+            dz = d - b
+          const u = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1))
+          const distance = Math.hypot(x - a - u * dx, z - b - u * dz)
+          if (distance < Math.abs(lateral)) lateral = distance * Math.sign(dx * (z - b) - dz * (x - a))
+        },
+        false,
+      )
+      assert.ok(Math.abs(lateral) > 0.64)
+      if (batch === bed && x > bank(z, -1) + 1 && x < bank(z, 1) - 1) {
+        contacts.add(Math.sign(lateral) + '/' + (lift > 0.012 ? 'above' : 'below'))
+      }
+    }
+  }
+  assert.equal(contacts.size, 4)
+})
+
+test('Guadalmina detail fits the original seven batches and geometry budget', () => {
+  const { root } = createMouth({ streets: loadStreets(), textures: {} } as Assets)
+  let triangles = 0,
+    bytes = 0
+  for (const child of root.children) {
+    const g = (child as Mesh).geometry
+    triangles += g.index!.count / 3
+    bytes += g.index!.array.byteLength
+    for (const a of Object.values(g.attributes)) bytes += a.array.byteLength
+    assert.ok(Number.isFinite(g.boundingSphere!.radius))
+  }
+  assert.equal(root.children.length, 7)
+  assert.ok(triangles <= 41714)
+  assert.ok(bytes <= 1584366)
 })

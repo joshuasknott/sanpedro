@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial } from '../world/batch.ts'
-import { deposits } from './banks.ts'
+import { deposits, wash } from './banks.ts'
 import { gardens, reeds } from './plants.ts'
 
 // The OSM river is a centreline. The bank sections follow golf.py's
@@ -25,6 +25,7 @@ export function createMouth({ streets, textures }: Assets) {
     wood = new Batch(),
     leaves = new Batch()
   deposits(streets, bed, stones, grit)
+  wash(streets, bed, grit)
   reeds(streets, canes, blades)
   const solids = gardens(streets, wood, leaves)
 

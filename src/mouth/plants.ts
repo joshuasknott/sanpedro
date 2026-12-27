@@ -6,16 +6,15 @@ import { bank } from './banks.ts'
 // Triangular tapered culms and woody branches. The second ring is offset
 // laterally so leaves attach to the actual leaning axis at every node.
 function stem(b: Batch, a: V, end: V, r: number, tip: number, color: number, sides = 3) {
-  for (let i = 0; i <= sides; i++) {
+  for (let i = 0; i < sides; i++) {
     const t = (i * TAU) / sides,
       x = Math.cos(t),
       z = Math.sin(t)
     const j = b.vertex([a[0] + r * x, a[1], a[2] + r * z], color, 0, 0, 0.42)
     b.vertex([end[0] + tip * x, end[1], end[2] + tip * z], color)
-    if (i) {
-      b.triangle(j - 2, j - 1, j)
-      b.triangle(j, j - 1, j + 1)
-    }
+    const next = i + 1 === sides ? j - i * 2 : j + 2
+    b.triangle(j, j + 1, next)
+    b.triangle(next, j + 1, next + 1)
   }
 }
 
@@ -61,7 +60,7 @@ export function reeds(streets: Streets, canes: Batch, blades: Batch) {
         const node = (t: number): V => [px + t * dx, y + t * tall, pz + t * dz]
         stem(canes, node(0), node(1), 0.021, 0.011, rng() < 0.44 ? 0xa1974a : 0xb7a366)
         // Alternate sides, broad at the elbow and tapering to a drooping tip.
-        const leaves = 8 + Math.floor(rng() * 3)
+        const leaves = 7 + Math.floor(rng() * 3)
         for (let k = 0; k < leaves; k++) {
           const t = 0.14 + (0.78 * (k + rng() * 0.42)) / leaves,
             origin = node(t),
@@ -69,7 +68,7 @@ export function reeds(streets: Streets, canes: Batch, blades: Batch) {
           const c = Math.cos(bearing),
             s = Math.sin(bearing)
           const len = (0.41 + 0.41 * rng()) * Math.min(1, tall * 0.71),
-            w = (0.042 + rng() * 0.036) * len
+            w = (0.058 + rng() * 0.046) * len
           const dry = t < 0.47 - 0.21 * vigour + rng() * 0.1
           const color = (dry ? straw : greens)[Math.floor(rng() * 4)]
           const arch = dry ? 0.035 : 0.13 + t * 0.27
@@ -80,6 +79,16 @@ export function reeds(streets: Streets, canes: Batch, blades: Batch) {
             origin[2] + len * r * s + w * side * c,
           ]
           const batch = k % 3 === 0 ? blades : canes
+          // The shorter leaves meet the culm in a point.
+          if (batch === blades) {
+            const id = batch.vertex(origin, color, 0, 0, 0.47)
+            batch.vertex(point(0.44, arch, 1), color)
+            batch.vertex(point(0.44, arch + 0.04, -1), color)
+            batch.vertex(point(dry ? 0.66 : 0.9, tip, 0), color, 0, 0, 1.06)
+            batch.triangle(id, id + 1, id + 2)
+            batch.triangle(id + 2, id + 1, id + 3)
+            continue
+          }
           const id = batch.vertex(point(0, 0, -0.43), color, 0, 0, t * 0.45 + 0.31)
           batch.vertex(point(0, 0, 0.43), color, 0, 0, t * 0.45 + 0.31)
           batch.vertex(point(0.48, arch + 0.045, 1), color, 0, 0, 1.11)
@@ -110,6 +119,80 @@ export function reeds(streets: Streets, canes: Batch, blades: Batch) {
             canes.triangle(base + 2, base + 1, base + 3)
           }
         }
+      }
+    }
+  }
+
+  // Low, wind-combed rushes break up the bare strip between the tall
+  // canes and the tide line. The drier strand carries broken cane too.
+  const fringe = random(46639873)
+  for (const [cx, cz, reach, height] of [
+    [-1514.2, 2115, 2.2, 0.71],
+    [-1514, 2121, 1.4, 0.82],
+    [-1510, 2130, 2, 0.58],
+    [-1508, 2131, 1.3, 0.43],
+    [-1503, 2128, 1.2, 0.37],
+    [-1541, 2135, 1.7, 0.76],
+    [-1537, 2142, 1.8, 0.52],
+    [-1536, 2152, 1.1, 0.41],
+    [-1531, 2165, 1.4, 0.55],
+    [-1504, 2140, 1.5, 0.28],
+    [-1509, 2144, 1.7, 0.35],
+    [-1511, 2148, 1.2, 0.42],
+    [-1510, 2158, 1.7, 0.3],
+    [-1514, 2165, 1.4, 0.44],
+  ]) {
+    for (let i = 0; i < 7; i++) {
+      const theta = i * 2.4,
+        r = reach * fringe()
+      const x = cx + r * Math.cos(theta),
+        z = cz + r * Math.sin(theta)
+      const y = streets.surface(x, z)
+      const h = height * (1.17 - (r * 0.48) / reach)
+      if (i % 2 === 0) {
+        const dx = 0.42 * Math.cos(theta),
+          dz = 0.42 * Math.sin(theta)
+        const u = 0.04 * dz,
+          v = 0.04 * dx
+        const tip = streets.surface(x + dx, z + dz)
+        blades.quad(
+          [x + u, y - 0.008, z - v],
+          [x + dx + u, tip + 0.01, z + dz - v],
+          [x + dx - u, tip + 0.039, z + dz + v],
+          [x - u, y + 0.024, z + v],
+          0xb28c55,
+          1,
+          1,
+          0,
+          0,
+          0.38,
+          1,
+        )
+      }
+      for (let j = 0; j < 5; j++) {
+        const a = j * 2.4 + theta
+        const c = Math.cos(a),
+          s = Math.sin(a)
+        const dry = j < 2,
+          w = 0.015 + fringe() * 0.019
+        const color = (dry ? straw : greens)[Math.floor(fringe() * 4)]
+        const len = h * (dry ? 0.83 : 0.42) * (0.68 + 0.6 * fringe())
+        // Bent blades, with the outer straw folding over the low gravel.
+        const tip = h * (dry ? 0.22 : 0.63 + 0.44 * fringe())
+        const arch = Math.max(h * 0.45, tip * 0.72)
+        const point = (t: number, up: number, side: number): V => [
+          x + t * (c * len - 0.09) - w * s * side,
+          y + up,
+          z + t * s * len + w * c * side,
+        ]
+        const base = blades.vertex(point(0, -0.035, 1), color, 0, 0, 0.28)
+        blades.vertex(point(0, -0.035, -1), color, 0, 0, 0.24)
+        blades.vertex(point(0.43, arch, 0.84), color, 0, 0, 0.86)
+        blades.vertex(point(0.43, arch, -0.84), color, 0, 0, 0.8)
+        blades.vertex(point(1, tip, 0), color, 0, 0, 1.19)
+        blades.triangle(base, base + 1, base + 2)
+        blades.triangle(base + 2, base + 1, base + 3)
+        blades.triangle(base + 2, base + 3, base + 4)
       }
     }
   }
@@ -218,6 +301,25 @@ export function gardens(streets: Streets, wood: Batch, leaves: Batch) {
       ]
       stem(wood, tall ? base : [x, y - 0.12, z], top, tall ? 0.115 : 0.05, 0.016, tall ? 0x685135 : 0x80644c, 5)
       spray(leaves, rng, top, h * (0.49 + 0.21 * rng()), h * (tile ? 0.34 : 0.54), tile, tall ? 0xf0efdc : 0xc3e7ea)
+    }
+  }
+  // A ragged, low scrub layer under the taller canes. Leave the south
+  // face of the east-bank spit exposed as it is in the PNOA orthophoto.
+  const scrub = random(20262128)
+  for (const [side, start, end, inset, height] of [
+    [1, 2057, 2081, 3.2, 1.6],
+    [1, 2085, 2096, 2.8, 1.3],
+    [1, 2109, 2128, 3.4, 1.9],
+    [1, 2123, 2134, 4.8, 1.3],
+    [-1, 2095, 2116, 2.6, 1.35],
+    [-1, 2119, 2144, 3.6, 1.6],
+    [-1, 2161, 2173, 3.8, 0.93],
+  ]) {
+    for (let z = start; z < end; z += 0.64 + 0.76 * scrub()) {
+      const x = bank(z, side) + side * (inset + 2.4 * scrub() - 1.2)
+      const h = height * (0.51 + 0.54 * scrub()) * (0.48 + 0.54 * Math.sin((Math.PI * (z - start)) / (end - start)))
+      const y = streets.surface(x, z)
+      spray(leaves, scrub, [x, y + h * 0.42, z], 1.67 * h + 0.56, 1.29 * h, 2, scrub() < 0.37 ? 0xe9d99d : 0xa9c992)
     }
   }
   return solids
