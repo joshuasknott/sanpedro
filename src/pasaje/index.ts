@@ -61,7 +61,7 @@ export function createPasaje({ streets, textures }: Assets): District {
       }
       const reach = 0.08 + rand() * 0.15
       const tip = (p: V): V => [p[0], p[1] + reach, p[2]]
-      main.spray(prev[2], next[2], tip(next[2]), tip(prev[2]), i % 2)
+      main.spray(prev[2], next[2], tip(next[2]), tip(prev[2]), 0x779746, i % 2)
       for (const end of [prev, next]) {
         if ((end === prev && i === 1) || (end === next && i === n)) {
           main.face(end[0], end[4], end[3], end[1], 0x698847, finish.privet, 0.35, 0, 0.4)

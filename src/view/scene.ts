@@ -31,6 +31,7 @@ import { createFabrica } from '../fabrica/index.ts'
 import { createPueblo } from '../pueblo/index.ts'
 import { createParque } from '../parque/index.ts'
 import { createPasaje } from '../pasaje/index.ts'
+import { createBajada } from '../bajada/index.ts'
 import { createSanLuis } from '../sanluis/index.ts'
 import { createIngenio } from '../ingenio/index.ts'
 import { createGroundcover } from '../groundcover/index.ts'
@@ -177,6 +178,7 @@ export class WorldView {
       createPueblo,
       createParque,
       createPasaje,
+      createBajada,
       createGroundcover,
       () => beachfront,
       () => litoral,
