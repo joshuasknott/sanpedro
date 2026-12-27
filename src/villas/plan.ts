@@ -1,4 +1,5 @@
 import { isCalle10 } from './calle10.ts'
+import { courtFinish } from './court-wings.ts'
 import { clamp, edges, inside, random } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 import type { V } from '../world/batch.ts'
@@ -499,6 +500,8 @@ export function plan(h: Lot, streets: Streets): Villa {
     const [profile, , lime, stone, timber, shutter, clay] = fork
     return { ...villa, fork: profile, lime, stone, timber, shutter, clay }
   }
+  const patio = record && courtFinish(key)
+  if (patio) return { ...villa, ...patio }
   if (!finish) return villa
   const [neighbour, plaster, trim, timber, shutter, tile] = finish
   return { ...villa, neighbour, lime: plaster, stone: trim, timber, shutter, clay: tile }

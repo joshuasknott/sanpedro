@@ -8,6 +8,7 @@ import { treeRows } from './survey.ts'
 import canopies from './canopies.json' with { type: 'json' }
 import { openGround } from '../estates/fronts.ts'
 import { solarCanopy } from '../estates/solar.ts'
+import { companionWing } from '../villas/court-wings.ts'
 import { gardenPlot, world } from '../azahar/site.ts'
 import { laneClearance } from '../playa/lane.ts'
 import { garden } from '../azahar/garden.ts'
@@ -328,7 +329,7 @@ export function plantings(streets: Streets) {
   }
   const plants: Planting[] = []
   const solids: { x: number; z: number; r: number }[] = []
-  const vary = random(16871)
+  let vary = random(16871)
   function plant(x: number, z: number, kind: Species, scale = 1, plaza = false) {
     const width = scale * (0.91 + vary() * 0.2)
     const radius = spacing[kind] * width
@@ -566,22 +567,26 @@ export function plantings(streets: Streets) {
       tail = b
       retiredBed(4, 'orange')
     } else if (tail && b[2] === -1504.8 && b[3] === 1922.35) retiredBed(2, 'grove')
-    else wallBed(b)
+    else if (!companionWing(b[2], b[3])) wallBed(b)
   }
   if (tail) wallBed(tail)
   // Wooded outskirts and vacant parcels. Keep the old town, beach, and
   // surveyed villa district open wherever the source had no tree cover.
+  // Start both woodland streams at their original states. A new bed or
+  // a blocked tree in town must not move every pine along the horizon.
+  const woodland = random(1188042672)
+  vary = random(3156221328)
   const pitch = 16.5
   for (let x = limits.west; x < limits.east; x += pitch) {
     const end = Math.min(limits.south, streets.shore(x) - 82)
     for (let z = limits.north; z < end; z += pitch) {
       if ((x > -765 && z + x * 0.6 < -256) || baja(x, z)) continue
       const patch = Math.sin(x * 0.043) * Math.cos(z * 0.036) + Math.sin((x - z) * 0.019)
-      if (rand() > 0.38 + patch * 0.24) continue
-      const px = x + rand() * pitch,
-        pz = z + rand() * pitch
-      const kind = grove(rand()),
-        scale = 0.8 + rand() * 0.48
+      if (woodland() > 0.38 + patch * 0.24) continue
+      const px = x + woodland() * pitch,
+        pz = z + woodland() * pitch
+      const kind = grove(woodland()),
+        scale = 0.8 + woodland() * 0.48
       if (pz <= streets.shore(px) - 85) plant(px, pz, kind, scale)
     }
   }
