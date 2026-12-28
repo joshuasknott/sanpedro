@@ -1,4 +1,5 @@
-import { gardenFloor } from '../azahar/floor.ts'
+import { gardenFloor, pavedDrive } from '../azahar/floor.ts'
+import { local } from '../azahar/site.ts'
 import { overChopo } from '../game/paths/chopo.ts'
 import type { Session } from '../game/session.ts'
 import { clamp, damp, distance, ease, mix, random } from '../math.ts'
@@ -6,6 +7,22 @@ import type { Streets } from '../world/town.ts'
 import { seaHeight, surroundings } from './ambient.ts'
 import { boardwalk, sandPacking } from './beach.ts'
 import type { events } from './events.ts'
+
+// The granite setts come in uneven courses. Sample groups of joints at
+// each axle so the texture follows the same ground in either direction.
+function axle(x: number, z: number) {
+  if (!pavedDrive(x, z)) return 0
+  const p = local(x, z)
+  return 0.3 + 0.12 * Math.sin(p.x * 12.2 + p.z * 4.7) + 0.08 * Math.sin(p.x * 7.3 - p.z * 8.1)
+}
+
+function settRoll(g: Readonly<Session>) {
+  const { x, z, yaw, speed, offroad } = g.car
+  if (g.walking || g.options.muted || offroad || !speed) return 0
+  const dx = 1.31 * Math.sin(yaw),
+    dz = 1.31 * Math.cos(yaw)
+  return axle(x - dx, z - dz) + axle(x + dx, z + dz)
+}
 
 // Keep the beach listener while aiming and throwing. Only free movement
 // on the drive screen advances the footfall phase.
@@ -17,6 +34,7 @@ export function footSound(g: Readonly<Session>): Frame {
     z,
     speed,
     time: g.time,
+    setts: settRoll(g),
     walking: g.active && g.walking,
     relocation: g.relocation,
     deck: g.deck,
@@ -31,6 +49,7 @@ type Frame =
       z: number
       speed: number
       time: number
+      setts?: number
       walking: boolean
       relocation: number
       deck: number | undefined
@@ -38,7 +57,7 @@ type Frame =
       listener?: ReturnType<typeof surroundings>
     }
   | undefined
-type Surface = 'ground' | 'asphalt' | 'sand' | 'bridge'
+type Surface = 'ground' | 'asphalt' | 'setts' | 'sand' | 'bridge'
 type Contact = { surface: Surface; pace: number; side: number; depth?: number; packing?: number }
 type Hit = Contact | 'enter' | 'exit'
 const dampRange = 0.1
@@ -47,6 +66,7 @@ function contact(frame: NonNullable<Frame>, pace: number, side: number): Contact
   const { x, z, streets } = frame
   // Crossing.step also supplies a deck height for the church steps.
   if (frame.deck !== undefined) return { surface: z < -700 ? 'asphalt' : 'bridge', pace, side }
+  if (pavedDrive(x, z)) return { surface: 'setts', pace, side }
   const garden = gardenFloor(x, z, streets)
   if (garden) return { surface: garden.sound, pace, side }
   if (boardwalk(x, z) || overChopo(x, z)) return { surface: 'bridge', pace, side }
@@ -139,6 +159,14 @@ export function foley() {
     const pressure = 0.9 + rand() * 0.16 + side * 0.035 + 0.35 * ease((pace - 2.3) / 3.3)
     const weight = Math.sqrt(clamp(pace / 2.3)) * pressure
     const roll = t + mix(0.046, 0.019, clamp(pace / 5.6)) + rand() * 0.009
+    if (surface === 'setts') {
+      // Short stone click and an uneven toe scrape across the joints.
+      // Reuse the three contacts of a hard step without adding a gravel bed.
+      fx.burst(t, 0.103, weight * 0.32, 344 * pitch, 108)
+      fx.burst(t + 0.003, 0.043, weight * 0.15, 2840 * pitch, 820, 1.06, 0.002)
+      fx.burst(roll, 0.096, weight * 0.115, (1250 + rand() * 720) * pitch, 514)
+      return
+    }
     const sand = surface === 'sand',
       hard = surface === 'asphalt'
     // Heel, then the sole rolling forward. Sand trades the impact for a

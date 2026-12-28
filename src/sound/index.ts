@@ -447,11 +447,14 @@ export class DriveAudio {
     g.turbo(t, boost ? 0.31 : 0, 1380 + rev * 1170, 0.12)
 
     const dirt = input.offroad
+    // A little more body over the villa setts, using the same two tyre
+    // bands. Normal road, unpaved tracks and offline mixes stay unchanged.
+    const setts = g.outside && !walk && !dirt ? (input.foot?.setts ?? 0) : 0
     const roll = Math.sqrt(clamp(v / 36))
     const chatter = 0.81 + 0.14 * Math.sin(t * 24.7) + 0.05 * Math.sin(t * 41)
     g.road.playbackRate.setTargetAtTime(0.55 + fast * 0.72, t, 0.11)
-    g.rolling(t, roll * (dirt ? 0.56 * chatter : 0.215), dirt ? 120 : 145 + 95 * fast)
-    g.tread(t, roll * (dirt ? 0.32 * chatter : 0.13), dirt ? 940 : 670 + fast * 480)
+    g.rolling(t, roll * (dirt ? 0.56 * chatter : 0.215 + 0.095 * setts), dirt ? 120 : 145 + 95 * fast - 30 * setts)
+    g.tread(t, roll * (dirt ? 0.32 * chatter : 0.13 + 0.032 * setts), dirt ? 940 : 670 + fast * 480 + 196 * setts)
     const skid = moving * Math.max(slip, brake ? 0.31 : 0) * (dirt ? 0.27 : 1)
     const rubber = 675 + 285 * fast + 158 * slip + 62 * wander + 110 * chatter
     g.scrub(t, skid * 0.8, rubber, 0.034)
