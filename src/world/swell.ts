@@ -139,10 +139,16 @@ export const seaFS = `
       // Convert depth into distance from the moving contact line on the
       // 4.7% beach slope. Let narrow fingers overtake the thinning film.
       float line=(water.y-.135)/.047+shore;
-      float fingers=large.b*.89+wind.b*.93+fine.b*.36+(lace-.18)*.57;
-      float tip=line-.63+fingers+.22*sin(p.x*1.25+clock*1.31);
-      float wash=1.-smoothstep(.02,1.65+spilling,tip+.64*fingers);
-      float fringe=1.-smoothstep(.035,.36,abs(tip-.11));
+      // The minimum wash argument is line - .63 - .22 - 1.64 * 1.193.
+      // Above 5.5 m even a fully spilling wave is clear of the fringe.
+      bool shallow=shore<7. || line<5.5;
+      float tip=0.,wash=0.,fringe=0.;
+      if(shallow){
+        float fingers=large.b*.89+wind.b*.93+fine.b*.36+(lace-.18)*.57;
+        tip=line-.63+fingers+.22*sin(p.x*1.25+clock*1.31);
+        wash=1.-smoothstep(.02,1.65+spilling,tip+.64*fingers);
+        fringe=1.-smoothstep(.035,.36,abs(tip-.11));
+      }
       float flecks=smoothstep(.065,.53,grit*.61+lace*.57+large.b*.41+wind.b*.14);
       // Thin, clear troughs separate the collapsing lip from the next wave.
       float white=clamp(wash*(.055+flecks*.81)+fringe*(.24+lace*1.17)+shell*(.16+1.37*flecks)+
@@ -152,24 +158,30 @@ export const seaFS = `
       if(p.x > -1430. && p.x < -1032. && shore > 0. && d < 160.){
         vec4 site=groyne(p.x);
         vec2 delta=p-site.xy;
-        vec2 axis=normalize(vec2(site.z,1.));
-        float along=clamp(dot(delta,axis),0.,site.w);
-        float radius=1.41+.79*along/site.w;
-        float gap=length(delta-axis*along)-radius;
-        float contact=1.-smoothstep(-.22,1.04,gap+wind.b*.84+fine.b*.58);
-        float surge=smoothstep(-.65,1.,peak*.69+(water.y-.14)*3.4);
-        float spindrift=smoothstep(.10,.44,grit*.66+lace*.54+fine.b*.24);
-        white+=(.94-white)*contact*spindrift*(.13+.51*surge)
-          *smoothstep(0.,3.,shore)*(1.-smoothstep(75.,160.,d));
+        // The widest tip plus foam and ripple displacement reaches 3.95 m.
+        // No groyne axis extends farther east than .625 times its length.
+        if(delta.x > -4. && delta.x < .625*site.w+4. && delta.y > -4. && delta.y < site.w+4.){
+          vec2 axis=normalize(vec2(site.z,1.));
+          float along=clamp(dot(delta,axis),0.,site.w);
+          float radius=1.41+.79*along/site.w;
+          float gap=length(delta-axis*along)-radius;
+          float contact=1.-smoothstep(-.22,1.04,gap+wind.b*.84+fine.b*.58);
+          float surge=smoothstep(-.65,1.,peak*.69+(water.y-.14)*3.4);
+          float spindrift=smoothstep(.10,.44,grit*.66+lace*.54+fine.b*.24);
+          white+=(.94-white)*contact*spindrift*(.13+.51*surge)
+            *smoothstep(0.,3.,shore)*(1.-smoothstep(75.,160.,d));
+        }
       }
-      float lip=smoothstep(-.26,.23,tip)*smoothstep(-.1,.53,line);
-      // At ankle depth the lit seabed and the walker's shoes still show
-      // through the wave. Refract the view angle into water (n ~ 1.33)
-      // before attenuating the transmitted light. Keep foam opaque.
-      float thickness=max(line,0.)*.047*inversesqrt(.44+.56*facing*facing);
-      float through=(1.-fresnel)*.83*exp2(-5.5*thickness);
-      float veil=1.-through*(1.-white)*(1.-smoothstep(3.,7.,shore));
-      cover=mix(lip*veil,1.,smoothstep(62.,148.,d));
+      if(shallow){
+        float lip=smoothstep(-.26,.23,tip)*smoothstep(-.1,.53,line);
+        // At ankle depth the lit seabed and the walker's shoes still show
+        // through the wave. Refract the view angle into water (n ~ 1.33)
+        // before attenuating the transmitted light. Keep foam opaque.
+        float thickness=max(line,0.)*.047*inversesqrt(.44+.56*facing*facing);
+        float through=(1.-fresnel)*.83*exp2(-5.5*thickness);
+        float veil=1.-through*(1.-white)*(1.-smoothstep(3.,7.,shore));
+        cover=mix(lip*veil,1.,smoothstep(62.,148.,d));
+      }
       col=mix(col,mix(vec3(.88,.965,.986),vec3(.87,.775,.698),evening),white);
     }
     if(night>.5){

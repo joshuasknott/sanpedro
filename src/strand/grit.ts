@@ -78,12 +78,19 @@ export function createGrit({ ground: p, streets }: Assets) {
       if (east < west || east > 1280 || inland < -12 || inland > 36) continue
       const cell = Math.floor((east - west) / width)
       const row = (rows[cell] ??= [])
+      const base = row.length
       for (let k = j; k < j + 3; k++) {
         const v = start + p[k] * 3,
           u = x + p[v] * 0.05,
           w = z + p[v + 1] * 0.05
         row.push(u, streets.height(u, w) + 0.135, w)
       }
+      // Height interpolates within the three vertex heights. Discard whole
+      // faces beyond the shader's wet band, with 5 mm for rounding.
+      const h0 = row[base + 1],
+        h1 = row[base + 4],
+        h2 = row[base + 7]
+      if (Math.min(h0, h1, h2) > 1.145 || Math.max(h0, h1, h2) < -0.005) row.length = base
     }
   }
   const positions: number[] = [],

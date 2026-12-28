@@ -18,6 +18,14 @@ test('Guadalmina shingle sits on the beach clear of the timber access and the sk
   assert.equal(grit.material.transparent, false)
   assert.equal(grit.material.blending, CustomBlending)
   assert.equal(grit.material.depthWrite, false)
+  const positions = grit.geometry.getAttribute('position')
+  assert.ok(positions.count > 0)
+  for (let i = 0; i < positions.count; i += 3) {
+    const a = positions.getY(i),
+      b = positions.getY(i + 1),
+      c = positions.getY(i + 2)
+    assert.ok(Math.min(a, b, c) <= 1.146 && Math.max(a, b, c) >= -0.006)
+  }
   const transform = new Matrix4()
   const hit = { kind: 0 }
   const bays = new Set<number>()

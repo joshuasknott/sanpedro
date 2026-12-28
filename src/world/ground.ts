@@ -254,13 +254,19 @@ function surfaceMaterial(
         surf = texture2D(tBeach, p * 0.095).rgb * vec3(1.68,1.65,1.4);
         // The band left by a retreating wave stays dark and glints in low light.
         float coquina = texture2D(tBeach, mat2(.81,-.59,.59,.81)*p*.43).r;
-        float backwash = .042*sin(p.x*.176+tideClock*1.11+sin(.71*p.x));
-        float damp = 1.-smoothstep(.22,.44,gFloor.w + backwash + .043*noiseA - .079*coquina);
         surf *= mix(.59,1.02,smoothstep(.01,1.35,gFloor.w-.07));
-        surf *= (.85+.39*coquina+.53*noiseA)*(1.-.38*damp);
-        vec3 eye = normalize(cameraPosition-vec3(p.x,gFloor.w,p.y));
-        float shine = pow(max(0.,dot(eye,reflect(-tideSun,normalize(vec3(.02,1.,.04))))),13.);
-        surf+=damp*(.029+.16*shine)*vec3(1.,.94,.87)*(.43+1.85*coquina);
+        float grains = .85+.39*coquina+.53*noiseA;
+        // Beyond .44 + .042 + .079 m the wetness term is always zero.
+        if (gFloor.w < .562) {
+          float backwash = .042*sin(p.x*.176+tideClock*1.11+sin(.71*p.x));
+          float damp = 1.-smoothstep(.22,.44,gFloor.w + backwash + .043*noiseA - .079*coquina);
+          surf *= grains*(1.-.38*damp);
+          vec3 eye = normalize(cameraPosition-vec3(p.x,gFloor.w,p.y));
+          float shine = pow(max(0.,dot(eye,reflect(-tideSun,normalize(vec3(.02,1.,.04))))),13.);
+          surf+=damp*(.029+.16*shine)*vec3(1.,.94,.87)*(.43+1.85*coquina);
+        } else {
+          surf *= grains;
+        }
         if(k==5.) {
           // Signed distance interpolates across both edges of the strip.
           // Let the darker tread wander inside the loose, undisturbed sand.
