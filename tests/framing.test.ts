@@ -3,6 +3,7 @@ import test from 'node:test'
 import { Box3, Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three'
 import { createCar } from '../src/car/index.ts'
 import { Rig } from '../src/view/rig.ts'
+import { createWalker } from '../src/walker/index.ts'
 import { straight, town } from './fixture.ts'
 
 function photo(buildings: number[][] = []) {
@@ -10,6 +11,15 @@ function photo(buildings: number[][] = []) {
   const root = new Group(),
     car = createCar()
   root.add(car.root)
+  const session = {
+    screen: 'photo',
+    streets: town([], buildings),
+    car: straight().car,
+    walking: false,
+    active: false,
+    time: 0,
+    relocation: 0,
+  }
   const rig: Rig = Object.assign(Object.create(Rig.prototype), {
     root,
     car,
@@ -18,7 +28,8 @@ function photo(buildings: number[][] = []) {
     camera: new PerspectiveCamera(55, 16 / 9, 0.075, 24500),
     cockpit: { root: new Group() },
     pilot: { root: new Group(), update() {} },
-    session: { screen: 'photo', streets: town([], buildings), car: straight().car, options: { paint: 0 } },
+    walker: createWalker(session),
+    session: Object.assign(session, { options: { paint: 0 } }),
     systemTime: 0,
     pitch: 0,
     roll: 0,

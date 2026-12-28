@@ -7,6 +7,7 @@ import { Session } from '../src/game/session.ts'
 import { Site, type Solid } from '../src/heritage/site.ts'
 import { heading } from '../src/math.ts'
 import { Rig } from '../src/view/rig.ts'
+import { createWalker } from '../src/walker/index.ts'
 import { loadStreets } from './fixture.ts'
 
 // Run the chase rig without the canvas cockpit or shadow, as in framing.test.
@@ -16,6 +17,7 @@ function chase(session: Session, aspect: number): Rig {
     root: new Group(),
     car: { root: new Group(), update() {}, setPaint() {} },
     cockpit: { root: new Group() },
+    walker: createWalker(session),
     pilot: { root: new Group(), update() {} },
     camera: new PerspectiveCamera(55, aspect, 0.075, 24500),
     target: new Vector3(),
@@ -69,6 +71,7 @@ for (const camera of [0, 1]) {
           for (const [j, g] of garden.gates.entries()) doors[j].position.set(g.dx * g.offset, 0, g.dz * g.offset)
           site.root.updateMatrixWorld()
           rig.update(dt, dt, false)
+          assert.ok(!rig.walker.root.visible && !rig.walker.tracks.visible)
           const eye = rig.camera.position
           if (i) assert.ok(previous.distanceTo(eye) < 0.2, 'camera jumped as the gate closed')
           previous.copy(eye)
