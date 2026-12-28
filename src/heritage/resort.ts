@@ -4,6 +4,7 @@ import { arch, bar, frame, tri } from './site.ts'
 import type { Frame, P, Site } from './site.ts'
 import { threshold } from './threshold.ts'
 import { northernWorks } from './northern.ts'
+import { workCabin } from './workCabin.ts'
 
 const chalk = 0xeee3d2,
   sand = 0xd5bca0,
@@ -591,4 +592,5 @@ export function hotel(site: Site) {
   crane(site)
   stores(site)
   northernWorks(site)
+  workCabin(site)
 }

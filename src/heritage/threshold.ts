@@ -1,12 +1,13 @@
 import { random } from '../math.ts'
 import { Batch, canvasTexture, colorMaterial } from '../world/batch.ts'
 import type { Frame, Site } from './site.ts'
+import { paintTrack, workTrack } from './workTrack.ts'
 
 // A single close-range sheet for the gate apron and the temporary works board.
 // The scope follows Urbanplan's project description. The board and elevation
 // are illustrative, with no copied artwork, permit number or contact details.
 function finishes() {
-  const { ctx, texture } = canvasTexture(512, 768)
+  const { ctx, texture } = canvasTexture(512, 1024)
   texture.name = 'Guadalmina · acceso de obra'
   texture.anisotropy = 4
   const rand = random(553105)
@@ -77,6 +78,7 @@ function finishes() {
     ctx.lineTo(x + 18, 723)
     ctx.stroke()
   }
+  paintTrack(ctx)
   return colorMaterial(texture)
 }
 
@@ -101,9 +103,9 @@ export function threshold(site: Site, gate: Frame, board: Frame, length: number,
     board(u - 1.09, y + 1.84, 0.17),
     0xffffff,
     0.99,
-    250 / 768,
+    250 / 1024,
     0.005,
-    3 / 768,
+    259 / 1024,
   )
 
   // Calle 9 bends across the approach. Follow both pavement tangents on
@@ -112,7 +114,7 @@ export function threshold(site: Site, gate: Frame, board: Frame, length: number,
   const vertex = (x: number, d: number) => {
     const p = gate(x, 0, d)
     p[1] = site.ground(p[0], p[2]) + 0.014
-    return batch.vertex(p, 0xffffff, 0.5 + x / 7.8, 1 - (d + 0.84) / 12.9, d < 0 ? 0.56 : 1)
+    return batch.vertex(p, 0xffffff, 0.5 + x / 7.8, 1 - (d + 0.84) / 17.2, d < 0 ? 0.56 : 1)
   }
   const rows = 10,
     stride = rows + 1
@@ -128,5 +130,7 @@ export function threshold(site: Site, gate: Frame, board: Frame, length: number,
       prev = next
     }
   }
-  batch.addTo(site.near, finishes())
+  const paint = finishes()
+  batch.addTo(site.near, paint)
+  site.near.add(workTrack(site, paint.map!))
 }

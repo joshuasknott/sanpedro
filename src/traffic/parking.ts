@@ -70,7 +70,9 @@ export function parking(streets: Streets) {
   // Follow the principal edge of each surveyed car park. Narrow strips are
   // parallel bays, large lots have opposing rows and a clear manoeuvring aisle.
   streets.data.parking.forEach((p, lot) => {
-    if (playaLot(p)) return
+    // The old hotel car park (OSM 1070057716) is now the northern works.
+    // Sample the interior so that a different vertex order makes no difference.
+    if (playaLot(p) || inside(-1380, 1735, p)) return
     let longest = 0,
       u = 0,
       v = 0

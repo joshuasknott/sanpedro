@@ -1,10 +1,12 @@
 import type { Batch, V } from '../world/batch.ts'
+import { northFrames } from './frames.ts'
 import { bar, frame, tri, type P, type Site } from './site.ts'
 
 // OSM 1070057716. Keep the old gate and the full service approach in use.
 // v follows the drive from (-1400.86, 1700.71) to (-1374.7, 1761.9).
 const angle = Math.atan2(-26.16, 61.19)
 const at = frame(-40.86, -159.29, angle)
+export { at as serviceAxis }
 function plan(u: number, v: number): P {
   const [x, , z] = at(u, 0, v)
   return [x, z]
@@ -13,7 +15,7 @@ function block(b: Batch, u: number, y: number, v: number, w: number, h: number, 
   b.box(...at(u, y, v), w, h, d, tint, Math.cos(angle), Math.sin(angle))
 }
 
-// Temporary panels step back from the parking strip. Use solid zinc by the
+// Temporary panels step back from the pavement. Use solid zinc by the
 // gate, then mesh with a low dust skirt to keep the works visible from Calle 10.
 function fence(site: Site, from: P, to: P, sheets = 0, last = false) {
   const { main, fine } = site
@@ -229,6 +231,8 @@ export function northernWorks(site: Site) {
     [36, -20.8, -5, soil],
     [40, -22, -5, gravel],
     [58, -28.7, -5, 0xb4afa3],
+    [61, -29.6, -6.34, gravel],
+    [68.5, -31.8, -11.56, 0xada391],
   ])
   base(site, [
     [13, 5, 8.3, 0],
@@ -239,13 +243,11 @@ export function northernWorks(site: Site) {
     [49, 5, 33.55, soil],
     [55.2, 5, 34.7, gravel],
   ])
-  footing(site, 12.2, 41.5, 8.6, 2.22)
-  footing(site, 24.6, 39, 8.6, 2.33)
-  footing(site, 24.6, 47, 8.6, 1.92)
-  footing(site, -12.9, 31.8, 6.4, 2.09)
-  footing(site, -16.4, 47.1, 9.7, 1.85)
-  spoil(site, -14.8, 34.3, 5.1)
-  spoil(site, 13.8, 44.2, 6.2)
+  northFrames(site, at)
+  footing(site, 11.6, 27.1, 8.5, 2.22)
+  footing(site, -13.95, 37.59, 9.7, 1.85)
+  spoil(site, -23.55, 47.5, 4.7)
+  spoil(site, 12.4, 53.2, 6.2)
   spoil(site, 30.2, 50.3, 5.9)
   skip(site, 30, 43.65)
   pack(site, 31.8, 46.65, 2.12, 1.28, 0xb59470)
@@ -255,6 +257,13 @@ export function northernWorks(site: Site) {
     pack(site, -20.8, 51.1 + 1.43 * i, 4.52, 1.12 - i * 0.16, 0xbda685)
     pack(site, 16.9 + 1.78 * i, 30.3, 1.4, 1.23 - 0.19 * i, i === 1 ? 0xb27855 : 0xd3c9b6)
   }
+  // Deliveries land at the far end of the haul road, clear of the
+  // approach to the gatehouse. One opened bundle sits on its bearers.
+  for (let i = 0; i < 3; i++) {
+    pack(site, -16.55, 61.6 + i * 1.51, 4.8, i === 2 ? 0.41 : 0.93, 0xccaa7f)
+  }
+  skip(site, -22.8, 62.1)
+  spoil(site, -25.84, 66.7, 4.3)
   pack(site, -9.7, 14, 2.9, 1.08, 0xc8c7b8)
   pack(site, -9.7, 15.45, 2.9, 0.8, 0xa8b6ab)
 }
