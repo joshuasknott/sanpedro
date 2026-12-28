@@ -6,7 +6,7 @@
 
 Sales de la calle 8 al volante de un Riviera del 92. Sigue las curvas de Guadalmina Baja, aparca junto al Campo Sur y recorre a pie el sendero que baja a la playa. Si prefieres ir al centro, pulsa **T** hasta seleccionar **Noche** y pasea bajo los arcos de luz de Marqués del Duero.
 
-[**Empezar a pie en la calle 16**](https://joshuasknott.github.io/sanpedro/?lang=es&start=calle16). Acércate al portón para cruzar el patio, rodea la villa hasta la piscina o vuelve al Riviera para bajar a la playa. El acceso al jardín es una licencia del juego.
+[**Empezar a pie en la calle 16**](https://joshuasknott.github.io/sanpedro/?lang=es&start=calle16). Mantén pulsada la **W** mientras se abre el portón para llegar al puente de madera. Sigue el camino lateral hasta la piscina o pulsa **E** al inicio para bajar a la playa en el Riviera. El acceso al jardín es una licencia del juego.
 
 Juega en el navegador con teclado, mando o pantalla táctil. Solo necesitas WebGL 2. El juego es para un jugador, sin registro ni instalación. Tus marcas, postales, colores y ajustes se guardan en el navegador.
 

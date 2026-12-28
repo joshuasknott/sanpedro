@@ -6,7 +6,7 @@
 
 Start on Calle 8 in a 1992 Riviera. Take the bends through Guadalmina Baja, park by the South Course and follow the path to the Mediterranean. Or head into San Pedro after dark and walk beneath the lights on Marqués del Duero.
 
-[**Start on foot on Calle 16**](https://joshuasknott.github.io/sanpedro/?start=calle16). Walk up to the sliding gate, cross the courtyard and follow the path round to the pool. The Riviera is parked nearby for the drive to the beach. The garden visit is fictional.
+[**Start on foot on Calle 16**](https://joshuasknott.github.io/sanpedro/?start=calle16). Hold **W** as the gate opens to walk straight to the timber bridge. Follow the side path round to the pool, or press **E** at the start to drive the Riviera to the beach. The garden visit is fictional.
 
 A single-player WebGL 2 game for keyboard, gamepad and touch. No account or installation required. Records, discoveries, car colours and settings stay in the current browser. On first launch, the game defaults to Spanish for Spanish-language browsers and English otherwise. Use **ES** or **EN** on the title screen, or change language in Settings at any time.
 

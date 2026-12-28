@@ -44,10 +44,10 @@ test('Calle 16 starts on foot facing the entrance with clear pavement and no rou
   assert.ok(street.edge >= 0 && street.edge < 1)
   assert.ok(!gardenPlot(start.x, start.z))
   assert.ok(!game.physics.test(start.x, start.z, 0.35))
-  const gate = world(3.28, -5.9)
+  const bridge = world(-8.55, -2.93)
   for (let i = 0; i < 2 / fixedDt; i++) game.step(fixedDt, forward)
-  assert.ok(distance(game.walker, gate) < distance(start, gate) - 4.3)
-  assert.ok(!gardenPlot(game.walker.x, game.walker.z))
+  assert.ok(distance(game.walker, bridge) < distance(start, bridge) - 4.3)
+  assert.ok(gardenPlot(game.walker.x, game.walker.z))
 })
 
 test('the car is within reach on Calle 16 and can be driven away immediately', () => {

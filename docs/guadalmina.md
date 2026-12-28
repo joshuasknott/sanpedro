@@ -8,7 +8,7 @@ Local coordinates below are metres east and south of 36.480° N, 4.988° W. We c
 
 ## From Calle 16 to the beach
 
-[Start on Calle 16](https://joshuasknott.github.io/sanpedro/?start=calle16) with the Riviera parked nearby. Walk towards the sliding gate to enter the courtyard, follow the garden path past the house or take the car down to the coast. Both gates respond to the player in free roam. This visit is a game feature. The property is private.
+[Start on Calle 16](https://joshuasknott.github.io/sanpedro/?start=calle16) with the Riviera parked nearby. The sliding gate opens as you arrive. Walk straight across the courtyard to the timber bridge, follow the garden path past the house or take the car down to the coast. Both gates respond to the player in free roam. This visit is a game feature. The property is private.
 
 ### How the streets fit together
 

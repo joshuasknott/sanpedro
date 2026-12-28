@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Texture } from 'three'
 import { deck } from '../src/azahar/basins.ts'
+import { gardenFloor } from '../src/azahar/floor.ts'
 import { createAzahar } from '../src/azahar/index.ts'
 import { local, world } from '../src/azahar/site.ts'
 import type { Gate } from '../src/azahar/visit.ts'
@@ -53,11 +54,32 @@ function walk(game: Session, u: number, v: number) {
   assert.fail(`Could not walk to (${u}, ${v})`)
 }
 
+test('holding forward from the street clears the moving gate and reaches the timber bridge', () => {
+  for (const boost of [false, true]) {
+    const game = visit()
+    const { walker } = game
+    const start = { ...walker }
+    const target = world(-8.55, -2.93)
+    const input = { ...neutral(), gas: 1, boost }
+    checkGate(game, game.garden.east, false)
+    const length = distance(start, target)
+    for (let i = 0; i < (boost ? 2.7 : 6.48) / fixedDt; i++) {
+      game.step(fixedDt, input)
+      // A glancing collision can slide the player along the gate without stopping them.
+      const cross = (walker.x - start.x) * (target.z - start.z) - (walker.z - start.z) * (target.x - start.x)
+      assert.ok(Math.abs(cross) / length < 0.03)
+    }
+    assert.ok(distance(walker, target) < 0.3)
+    assert.equal(gardenFloor(walker.x, walker.z, streets)?.sound, 'bridge')
+  }
+})
+
 test('walk from Calle 16 to the pool deck, out the west gate and back to the car', () => {
   const game = visit()
   const { east, west } = game.garden
-  wait(game)
   checkGate(game, east, false)
+  wait(game)
+  checkGate(game, east, true)
   checkGate(game, west, false)
 
   walk(game, 4.5, -6.4)
