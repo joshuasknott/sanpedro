@@ -201,9 +201,15 @@ export function gardenLayout(streets: Streets, pavers: THREE.Texture, atlas: THR
   const matrix = new THREE.Matrix4(),
     scale = new THREE.Vector3(),
     color = new THREE.Color()
+  const foliage: { mesh: THREE.InstancedMesh; near: THREE.BufferGeometry; far: THREE.BufferGeometry }[] = []
   for (const kind of ['carob', 'hedge'] as const) {
     const trees = plants.filter((p) => p.kind === kind)
-    const mesh = new THREE.InstancedMesh(geometry(kind, 0), leaves, trees.length)
+    const near = geometry(kind, 0),
+      far = geometry(kind, 1)
+    const mesh = new THREE.InstancedMesh(near, leaves, trees.length)
+    foliage.push({ mesh, near, far })
+    // Graphics reset traverses only the attached geometry.
+    mesh.addEventListener('dispose', () => (mesh.geometry === near ? far : near).dispose())
     mesh.name = kind
     mesh.castShadow = mesh.receiveShadow = true
     trees.forEach(({ x, z, width, height, yaw, tone }, i) => {
@@ -224,10 +230,21 @@ export function gardenLayout(streets: Streets, pavers: THREE.Texture, atlas: THR
   stone.polygonOffset = true
   stone.polygonOffsetFactor = stone.polygonOffsetUnits = -1
   const paths = paving.addTo(root, stone)!
+  const radius = 112
+  let distant = false
   function update(x: number, z: number, _time: number, range: number, _evening: boolean, detail: number) {
     const distance = Math.hypot(x + 1253, z - 1738)
-    root.visible = distance < Math.min(range, 310) + 112
+    root.visible = distance < Math.min(range, 310) + radius
     paths.visible = distance < detail + 137
+    // Measure from the garden edge. Even the longest photo boom (58 m)
+    // leaves the nearest plants beyond Ultra detail. Avoid toggling on small moves.
+    const useFar = distance - radius > (distant ? 240 : 256)
+    if (useFar === distant) return
+    distant = useFar
+    for (const { mesh, near, far } of foliage) {
+      mesh.geometry = distant ? far : near
+      mesh.boundingSphere = mesh.boundingBox = null
+    }
   }
   return { root, plants, solids, update }
 }
