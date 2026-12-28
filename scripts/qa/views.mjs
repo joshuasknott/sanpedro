@@ -357,7 +357,15 @@ const list = [
   ['az-step-night', 'walk', -1430.798, 971.808, 2.892303, 'night'],
   ['az-lanterns', 'walk', -1429.367, 973.483, 2.573307, 'evening'],
   ['az-sconce', 'walk', -1428.781, 970.27, 3.068074, 'night'],
+  ['az-porch-day', 'walk', -1424.761, 969.073, 2.4418],
+  ['az-afterglow', 'walk', -1424.761, 969.073, 2.4418, 'evening'],
+  ['az-light', 'walk', -1424.761, 969.073, 2.4418, 'night'],
+  ['az-glass', 'walk', -1427.891, 970.307, 2.9848, 'evening'],
+  ['az-border', 'walk', -1432.198, 971.686, 2.2248, 'night'],
+  ['az-flowers', 'walk', -1428.103, 969.448, 1.1548, 'evening'],
 ]
+if (new Set(list.map(([id]) => id)).size !== list.length) throw new Error('Duplicate survey camera name')
+
 export const views = list.map(([id, mode, x, z, yaw, light = 'day', hud = false, rain = false]) => ({
   id,
   mode,

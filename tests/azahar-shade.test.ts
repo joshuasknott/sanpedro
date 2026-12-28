@@ -124,6 +124,24 @@ test('the sconces light both entry pots but stop at the wall and the drive', () 
   mesh.material.dispose()
 })
 
+test('the picture window lights its border without reaching the road, the drive or the room', () => {
+  const g = new BufferGeometry()
+  const samples = [
+    [-4.22, 1.15, -0.67],
+    [-4.22, 1.15, -1.88],
+    [-4.22, 1.15, -3.15],
+    [-4.22, 1.15, 0.4],
+    [5.1, 1.15, -1],
+  ]
+  g.setAttribute('position', new Float32BufferAttribute(samples.flat(), 3))
+  const mesh = gardenBounce(new Mesh(g), 0)
+  const gain = g.attributes.gardenLight
+  assert.ok(gain.getX(0) > 0.6 && gain.getX(0) > gain.getX(1) && gain.getX(1) > 0)
+  for (const i of [2, 3, 4]) assert.equal(gain.getX(i), 0)
+  g.dispose()
+  mesh.material.dispose()
+})
+
 test('the concealed uplight fades up the palm trunks, with one normalised byte per vertex', () => {
   const g = new BufferGeometry()
   g.setAttribute(

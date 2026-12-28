@@ -23,7 +23,9 @@ export const lights: Light[] = [
   [1.93, 18.64, 0.5, 0.19],
   [1.86, 11.78, 0.45, -0.53],
   [2.1, 4.93, 0.42, 0.35],
+  [-2.13, -8.04, -0.32, -0.43],
   [-4.73, -8.63, 0.04, -0.72],
+  [-10.16, -9.23, -0.88, -0.32],
   [-14.58, -9.57, -0.46, -0.3],
   [-23.43, -9.22, -0.4, -0.38],
   [-30.15, -9.69, -0.51, -0.43],
@@ -77,6 +79,13 @@ export function gardenBounce(mesh: THREE.Mesh, baseY: number) {
         glow += edge * (1.16 / (1 + 0.58 * wall) + 0.54 / (1 + pond * 2.56 + h * 0.9))
       }
     }
+    // Spill through the entry bay onto the little palms and border.
+    // The window sits behind x = -2.61 .. -5.92, facing negative z.
+    if (x > -8 && x < 1.7 && z < 0 && z > -2.6 && h < 4.3) {
+      const gap = Math.max(0, Math.abs(x + 4.265) - 1.42)
+      const fade = Math.min(1, 2.6 + z, 4.3 - h, x + 8, 1.7 - x)
+      glow += (fade * 1.56) / (1 + gap * gap * 0.53 + ((h - 1.46) ** 2 + z * z) * 0.37)
+    }
     if (h < 4.2) {
       const run = Math.min(1.32, h * 0.94)
       for (let j = 0; j < lights.length; j++) {
@@ -87,7 +96,9 @@ export function gardenBounce(mesh: THREE.Mesh, baseY: number) {
         if (Math.abs(dz) > 3.6) continue
         const d = (dx - lamp[2] * run) ** 2 + (dz - lamp[3] * run) ** 2
         const cone = 1 + (d * 4.5) / (0.41 + h * h)
-        glow += ((1 - h / 4.2) * 1.68) / (cone * cone + 0.4 * h * h)
+        // The two taller shrubs opposite the bridge have broader uplights.
+        const border = lamp[0] > -16 && lamp[1] < -8 && lamp[1] > -10
+        glow += ((1 - h / 4.2) * (border ? 3.2 : 1.68)) / (cone * cone + 0.4 * h * h)
       }
     }
     amount[i] = Math.round(255 * Math.min(1, glow * 0.66))

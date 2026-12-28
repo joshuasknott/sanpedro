@@ -39,6 +39,8 @@ export function glazing(lighting: Lighting) {
     bool clerestory=high && abs(azNormal.x)>.72 && abs(azNormal.x)<.81 && azPoint.z<0.;
     bool entrance = kind>2.5 || clerestory;
     bool frosted = kind>1.5 && !entrance;
+    // Ground-level picture window beside the east arm of the drive.
+    bool picture = !high && azPoint.z<.2 && azPoint.z>0. && azPoint.x>-6. && azPoint.x<-2.5;
     bool garden = azPoint.z>6. && azNormal.z>-.3;
     vec3 street=surroundings(reflect(ray,azNormal),garden);
     vec2 linen=pane+slope*vec2(.039,.064);
@@ -134,6 +136,12 @@ export function glazing(lighting: Lighting) {
     vec3 lightColour = mix(vec3(1.74,.93,.41),vec3(1.56,1.181,.724),seed2);
     if(entrance) lightColour=vec3(2.28,1.395,.705);
     float spill = .47+.78*pool;
+    if(picture) {
+      // A low, warm source behind linen. Keep the daylight reflections.
+      float rail=1.-smoothstep(.015,.18,abs(back.y-.41));
+      lightColour=vec3(2.19,1.31,.602);
+      spill+=.59+.61*rail;
+    }
     vec3 illumination=mix(vec3(.221,.25,.279),lightColour*lit*spill+vec3(.01,.016,.034),ambient);
     inner *= illumination;
     if (entrance) inner=mix(inner,decor*(.60+.64*ambient)*mix(vec3(.42,.46,.51),lightColour,ambient),clerestory?.31:.91);
@@ -265,6 +273,11 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
         vec2 door=forecourt.xz-vec2(3.2,-5.84);
         vec2 lamps=vec2(door.x*.86,(abs(door.y)-2.)*.81);
         float spill=1.07/(1.+dot(v,v))+.32/(1.+dot(lamps,lamps));
+        // Soft penumbra cast by the 3.31 m picture window, clipped to
+        // its own side of the wall. Only the stone batch sees this.
+        vec2 windowGap=vec2(max(0.,abs(forecourt.x+4.265)-1.31)*.86,forecourt.z*.46);
+        float through=smoothstep(.04,.87,-forecourt.z);
+        spill+=through*.87/(1.+dot(windowGap,windowGap));
         float shade=smoothstep(.01,.45,abs(door.x));
         // The original grey setts give way to a pale apron at Calle 16.
         // A cross-band of larger slabs meets the runner at the gate.
@@ -282,7 +295,7 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
         outgoingLight+=(mix(limestone,band,strip)*dry*(1.-.48*seam)-diffuseColor.rgb)*
           (reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(vec3(.022),diffuseColor.rgb)*apron;
         outgoingLight*=.88+.12*shade;
-        outgoingLight+=(diffuseColor.rgb*1.69+vec3(.031))*warm*lit*spill;
+        outgoingLight+=(diffuseColor.rgb*1.87+vec3(.032))*warm*lit*spill;
         // A broad reflection of the entrance light runs across the uneven
         // setts as the eye moves. It tightens on the rain-polished faces.
         if (lit>0. && dot(approach,approach)<105.) {

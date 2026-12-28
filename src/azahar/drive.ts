@@ -3,6 +3,7 @@ import { bar, tri, type Site } from '../heritage/site.ts'
 import { mix, random, TAU } from '../math.ts'
 import { Batch, type V } from '../world/batch.ts'
 import { trimVilla } from './cull.ts'
+import { leafCluster, leafSwatch } from './entry-beds.ts'
 import { court, pavingPoint } from './floor.ts'
 import { gardenBounce, lightFoliage } from './garden-lights.ts'
 import { porcelain, porchSwatches } from './porch-pots.ts'
@@ -60,12 +61,15 @@ function paving(site: Site, stone: Batch) {
   let last = row(court[0][0], court[0][1], court[0][2])
   const vertex = ([x, y, z]: V, edge: boolean, fade: number) => {
     const wash = 0.92 + 0.052 * Math.sin(x * 1.32 + z * 0.4) + 0.054 * Math.sin(x * 0.73 - z * 1.7)
+    // Smaller granite setts turn in shallow arcs under the portico. Carry
+    // the curve into the apron so there is no seam at either gate.
+    const fan = (1 - Math.cos(z * 2.84)) * 0.071
     return stone.vertex(
       [x, y, z],
-      edge ? 0xf3ddc5 : 0xd4d2d0,
-      (x + 0.067 * Math.sin(z * 1.47)) / 2.25,
-      (z + 0.12 * Math.sin(x * 0.67)) / 2.25,
-      (edge ? 2.4 : 1.41) * wash * fade,
+      edge ? 0xf3ddc5 : 0xd5d2d1,
+      (x + fan + 0.036 * Math.sin(z * 1.47)) / 2.056,
+      (z + 0.116 * Math.sin(x * 0.67)) / 2.12,
+      (edge ? 2.09 : 1.46) * wash * fade,
     )
   }
   for (let i = 1; i < court.length; i++) {
@@ -160,8 +164,7 @@ function fronds(site: Site, sprays: Batch, origin: V, scale: number, turn: numbe
   }
 }
 
-// Bend each cutout over the centre rib. Palms have long, separated
-// leaflets, the umbrella-shaped lower branches carry broad glossy leaves.
+// Bend the long, separated palm leaflets over the centre rib.
 function spray(
   batch: Batch,
   origin: V,
@@ -170,24 +173,20 @@ function spray(
   lift: number,
   curl: number,
   width: number,
-  feather: boolean,
   light: number,
   folded = false,
 ) {
   const [x, y, z] = origin
   const c = Math.cos(angle),
     s = Math.sin(angle)
-  const n = feather ? 3 : 2
+  const n = 3
   const edge = (t: number, w: number): V => {
     const side = width * w
     const d = reach * t
     let dz = s * d + c * side
     // Fold inward at the glazing and along the narrow roadside border.
-    if (z < -9) {
-      if (feather) dz *= 0.45
-      else if (dz < 0) dz *= 0.23
-    } else if (dz > 0) dz *= Math.min(1, (-z * 0.91) / (reach + width))
-    else if (!feather) dz *= 0.72
+    if (z < -9) dz *= 0.45
+    else if (dz > 0) dz *= Math.min(1, (-z * 0.91) / (reach + width))
     // The house palms bend along the rib, then fall on either side of
     // it. Keep the two halves on the same texture seam as the stem.
     const roll = side * t * Math.sin(angle * 1.7) * 0.46
@@ -207,9 +206,9 @@ function spray(
         edge(b, hi),
         edge(b, lo),
         0xffffff,
-        (feather ? 0.5 : 0.25) / strips,
+        0.5 / strips,
         0.5 / n,
-        (feather ? 0 : 0.5) + (j * 0.5) / strips,
+        (j * 0.5) / strips,
         0.5 + a * 0.5,
         light * (0.48 + a * 0.61),
         light * (0.48 + b * 0.61),
@@ -233,7 +232,6 @@ function feathers(batch: Batch, origin: V, r: number, rand: Rand, rooted = false
       lift + arch,
       r * (0.11 + 1.05 * age) + arch,
       r * (0.17 + 0.13 * age),
-      true,
       folded ? 0.76 + rand() * 0.31 : 0.81 + rand() * 0.52,
       folded,
     )
@@ -253,22 +251,8 @@ function branches(site: Site, sprays: Batch, x: number, z: number, rand: Rand) {
     const end: V = [x + dx, h + 0.75 + rand() * 0.37, z + dz]
     bar(site.fine, [x, h, z], fork, 0.072, 0x68543b)
     bar(site.fine, fork, end, 0.044, 0x826a48)
-    for (const centre of [fork, end]) {
-      for (let j = 0; j < 6; j++) {
-        const size = 0.42 + rand() * 0.3
-        spray(
-          sprays,
-          centre,
-          a + j * 2.4,
-          size,
-          0.3 + rand() * 0.55,
-          0.39 + 0.088 * j,
-          size * 0.65,
-          false,
-          0.75 + rand() * 0.65,
-        )
-      }
-    }
+    leafCluster(sprays, fork, a, rand)
+    leafCluster(sprays, end, a + 0.91, rand)
   }
 }
 
@@ -449,7 +433,7 @@ const wine = 1,
 function flowerMaterial() {
   const pixels = new Uint8ClampedArray(256 * 256 * 4)
   const rand = random(62169)
-  const colors = [0, 0xc72343, 0xf6889c, 0xffefd9, 0, 0]
+  const colors = [0, 0xe42a41, 0xf6889c, 0xffefd9, 0, 0]
   for (const [tile, color] of colors.entries()) {
     const step = tile === 4 ? 1 : 2
     const ox = tile < 4 ? tile * 64 : (tile - 4) * 128,
@@ -502,15 +486,7 @@ function flowerMaterial() {
       continue
     }
     if (tile === 5) {
-      dab(64, 21, Math.PI / 2, 20, 1.5, 0x927536, 1)
-      for (const j of [-3, 3, -2, 2, -1, 1, 0]) {
-        const angle = Math.PI / 2 + j * 0.47 + (rand() - 0.5) * 0.11
-        const d = 44 - Math.abs(j) * 4 - rand() * 4
-        const x = 64 + Math.cos(angle) * d,
-          y = 35 + Math.sin(angle) * d
-        dab(x, y, angle, d, 10 + rand() * 3, j % 2 ? 0x426335 : 0x38542e, 0.9 + 0.28 * rand())
-        dab(x, y, angle, d * 0.96, 0.65, 0x93a958, 0.8)
-      }
+      leafSwatch(pixels, rand)
       continue
     }
     for (let i = 0; i < 32; i++) {
@@ -538,6 +514,7 @@ function flowerMaterial() {
     for (let j = 0; j < 6; j++) {
       const x = 21 + j * 17 + rand() * 6,
         y = 70 + rand() * 27 - Math.abs(64 - x) * 0.23
+      const petal = tile === wine ? [0xc31936, color, 0xf7354b, 0xcc1a38, color, 0xfa483e][j] : color
       dab(x, y - 14, Math.PI / 2, 15, 1.4, 0x699141, 0.88)
       for (let i = 0; i < 6; i++) {
         const a = i * 2.4 + j,
@@ -546,7 +523,7 @@ function flowerMaterial() {
           cy = y + r * Math.sin(a)
         for (let p = 0; p < 5; p++) {
           const t = a + (p * TAU) / 5
-          dab(cx + 2.7 * Math.cos(t), cy + 2.7 * Math.sin(t), t, 3.3, 2.25, color, 0.78 + rand() * 0.48)
+          dab(cx + 2.7 * Math.cos(t), cy + 2.7 * Math.sin(t), t, 3.3, 2.25, petal, 0.78 + rand() * 0.48)
         }
         dab(cx, cy, 0, 1.3, 1.3, 0xe8a548, 1.1)
       }
@@ -562,7 +539,16 @@ function flowerMaterial() {
   return new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.37 })
 }
 
-function tuft(sprays: Batch, x: number, y: number, z: number, r: number, bloom: number, rand: Rand) {
+function tuft(
+  sprays: Batch,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  bloom: number,
+  rand: Rand,
+  border = false,
+) {
   const spin = rand() * TAU
   const h = r * (1.16 + rand() * 0.54)
   for (let i = 0; i < 5; i++) {
@@ -571,13 +557,21 @@ function tuft(sprays: Batch, x: number, y: number, z: number, r: number, bloom: 
       s = Math.sin(a)
     const lean = 0.19 + 0.15 * i
     const width = r * (0.59 + 0.37 * rand())
-    const height = h * (1.04 - lean * 0.49 + rand() * 0.27)
-    const tile = i < 2 || (i === 3 && rand() < 0.32) ? bloom : 0
+    const rise = h * (1.04 - lean * 0.49 + rand() * 0.27)
+    const flowering = i < 2 || (i === 3 && rand() < 0.32)
+    const tile = flowering || (border && i === 2) ? bloom : 0
+    // Let the heads rise just above the leafy skirt in the entrance beds.
+    const height = border && tile ? rise + (i < 2 ? 0.09 : 0.055) + (tile === cream ? 0.029 : 0) : rise
     const point = (u: number, t: number): V => {
       const d = (0.12 + t * lean) * r
       return [x + c * d - s * width * u, y - 0.014 + t * height, z + s * d + c * width * u]
     }
     const light = 1.09 + 0.28 * rand()
+    // Adjacent clumps overlap here. Reuse their back leaf for the low
+    // shoots behind the flowers without changing any later random draws.
+    if (border && bloom && i === 4) continue
+    const tint = border && tile ? 0xffffff : i % 2 ? 0xfffdf2 : 0xe8f6e2
+    const mirror = border && tile && i === 1
     const parts = Math.hypot(1.69 * width, height, lean * r) > 1.2 ? 2 : 1
     for (let k = 0; k < parts; k++) {
       const t = k / parts,
@@ -589,10 +583,10 @@ function tuft(sprays: Batch, x: number, y: number, z: number, r: number, bloom: 
         point(root, t),
         point(tip, end),
         point(-tip, end),
-        i % 2 ? 0xfffdf2 : 0xe8f6e2,
-        0.25,
+        tint,
+        mirror ? -0.25 : 0.25,
         0.5 / parts,
-        tile * 0.25,
+        (tile + (mirror ? 1 : 0)) * 0.25,
         0.5 * t,
         mix(0.43, light, t),
         mix(0.43, light, end),
@@ -672,13 +666,22 @@ function bedding(site: Site, water: number, dusk: THREE.IUniform<number>) {
       const slope = (b[side] - a[side]) / (b[0] - a[0])
       const z =
         edge + (house ? 1 : -1) * (size * 1.17 * Math.hypot(1, slope) + 0.035 + rand() * r * (house ? 0.31 : 0.9))
-      tuft(sprays, x, site.ground(x, z), z, house ? Math.min(size, -z * 0.79) : size, i % 5 === 4 ? 0 : bloom, rand)
+      tuft(
+        sprays,
+        x,
+        site.ground(x, z),
+        z,
+        house ? Math.min(size, -z * 0.79) : size,
+        i % 5 === 4 ? 0 : bloom,
+        rand,
+        x > -6.5,
+      )
     }
   }
   drift(-5.35, -3.84, 11, 0.35, wine, true)
   drift(-3.83, -2.9, 8, 0.278, cream, true)
   drift(-2.87, -1.73, 9, 0.268, wine, true)
-  drift(-1.72, -0.49, 8, 0.32, blush, true)
+  drift(-1.72, -0.49, 8, 0.32, 0, true)
   drift(-35.5, -33.3, 5, 0.29, 0)
   drift(-28.6, -26.3, 6, 0.27, wine)
   drift(-22.9, -21.28, 5, 0.336, 0)
@@ -688,23 +691,26 @@ function bedding(site: Site, water: number, dusk: THREE.IUniform<number>) {
   drift(-9.71, -8.4, 6, 0.287, cream)
   drift(-7.25, -6.12, 5, 0.32, 0)
   drift(-5.8, -4.11, 9, 0.285, wine)
-  drift(-3.96, -2.76, 6, 0.262, blush)
+  drift(-3.96, -2.76, 6, 0.262, wine)
   drift(-2.41, -0.94, 6, 0.31, wine)
 
   drift(-6.43, -4.05, 6, 0.216, cream)
   drift(-3.74, -1.72, 6, 0.217, wine)
-  for (const [x, z, r] of [
+  const shoots = random(54182)
+  for (const [x, z, r, height] of [
     [-9.22, -9.69, 0.42],
     [-7.95, -9.24, 0.44],
     [-6.17, -8.42, 0.38],
-    [-5.36, -8.98, 0.53],
-    [-4.69, -8.25, 0.57],
+    [-5.36, -8.98, 0.53, 1.14],
+    [-4.69, -8.25, 0.57, 0.93],
     [-4.08, -8.71, 0.46],
-    [-3.51, -8.78, 0.45],
-    [-2.52, -8.35, 0.42],
+    [-3.51, -8.78, 0.45, 1.04],
+    [-2.52, -8.35, 0.42, 0.89],
     [-1.27, -9.04, 0.51],
   ]) {
-    tuft(sprays, x, site.ground(x, z), z, r, 0, rand)
+    const y = site.ground(x, z)
+    tuft(sprays, x, y, z, r, 0, rand)
+    if (height) leafCluster(sprays, [x, y, z], x, shoots, height)
   }
 
   foliage(site, -11.58, -9.61, 1.16, 2.78, 0x4c774f, rand)

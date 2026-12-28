@@ -24,9 +24,17 @@ export function trailing(site: Site, p: Frame, span: number, y: number, face: nu
 
   for (let i = 0; i < 8; i++) {
     const root = (span * (i + 0.17 + r() * 0.08)) / 7.45
-    const fall = street ? 0.62 + r() * 0.19 : 0.081 + r() * 0.083
-    const lean = (r() - 0.5) * 0.12
+    const fall = street ? 0.467 + r() * 0.432 : 0.081 + r() * 0.083
+    const lean = (r() - 0.5) * 0.214
     const hand = r() < 0.5 ? -1 : 1
+
+    if (street) {
+      // Sky occlusion follows each root down the render, even when the
+      // lintel faces away from the sun. Stop short of the opening.
+      const drop = Math.min(0.684, fall)
+      const at = (side: number, t: number) => point(root + side * (0.306 - 0.095 * t) + t * lean, -t * drop, -0.017)
+      site.veil.quad(at(-1, 0), at(1, 0), at(1, 1), at(-1, 1), 0xffffff, 1, 0.472, 2, -0.236)
+    }
 
     // A pair of long pendants, arched side shoots and short, airy tips.
     for (let j = 0; j < (street ? 8 : 5); j++) {
@@ -35,7 +43,7 @@ export function trailing(site: Site, p: Frame, span: number, y: number, face: nu
       if (j === 1) length *= 0.8 + r() * 0.18
       else if (j >= 5) length *= 0.23 + r() * 0.26
       else if (j >= 2) length *= 0.55 + r() * 0.34
-      const spread = side * (j < 2 ? 0.025 + r() * 0.045 : 0.043 + r() * 0.077)
+      const spread = side * (j < 2 ? 0.025 + r() * 0.054 : 0.048 + r() * 0.114)
       const start = root + side * r() * 0.047
       const bow = 0.046 + r() * 0.09
       const phase = r() * TAU
@@ -66,7 +74,7 @@ export function trailing(site: Site, p: Frame, span: number, y: number, face: nu
           const dz = Math.max(0.008 - d, size * (r() * 0.85 - 0.22))
           const drop = size * (0.31 + 0.44 * r() + t * 0.37)
           const width = size * (0.075 + r() * 0.053)
-          const light = 0.85 + r() * 0.32
+          const light = (0.79 + r() * 0.34) * (0.93 + t * 0.29)
           const leaf = (u: number, v: number, depth: number, value: number) =>
             m.vertex(point(x + u, h - v, d + depth), color, 0, 0, value * light)
           const base = leaf(0, 0, 0, 0.57)

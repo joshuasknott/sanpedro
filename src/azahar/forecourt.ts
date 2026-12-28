@@ -74,5 +74,8 @@ export function forecourt(site: Site, y: number) {
   }
   // Reflect warm light up the white wall in the planting recess.
   const wall = (x: number, h: number): [number, number, number] => [x, y + h, -0.012]
-  emitSpill(site, wall(-9.02, 0.05), wall(-6.02, 0.05), wall(-6.02, 3.92), wall(-9.02, 3.92), 0xffc57d, 0.23)
+  emitSpill(site, wall(-9.02, 0.05), wall(-6.02, 0.05), wall(-6.02, 3.92), wall(-9.02, 3.92), 0xffc57d, 0.28)
+  // The lamp behind the small tree catches the return. Keep the wash
+  // between the corner and window so no light floats across the glass.
+  emitSpill(site, wall(-2.58, 0.16), wall(-0.04, 0.16), wall(-0.04, 3.73), wall(-2.58, 3.73), 0xffcb87, 0.24)
 }
