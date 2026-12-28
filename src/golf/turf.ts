@@ -68,6 +68,54 @@ function surface(textures: Textures, time: THREE.Uniform<number>, fairways: Arra
         float s = abs(fract(p) - .5) - .25;
         return (smoothstep(-f, f, s) - .5) * (1.0 - smoothstep(.15, .5, f));
       }
+      // The short grass rolls into a darker collar at the Calle 9 crossing.
+      // Fit the two rounded ends to the fairway survey. The dry shoulders
+      // in the PNOA aerial follow the pavement and cart path separately.
+      vec3 coastalCut(vec2 p, vec3 base, float soil, vec2 fibre, float fine) {
+        vec2 road = p - vec2(-1463.26,1867.99);
+        float radius2 = dot(road,road);
+        float edge, shoulder, weight;
+        if (radius2 < 2916.) {
+          weight = 1.-smoothstep(1024.,2916.,radius2);
+          float side = dot(road,vec2(.939,.342));
+          shoulder = abs(side)-5.25;
+          if (side < 0.) {
+            vec2 q = p - vec2(-1483.5,1865.);
+            float bend = max(0.,dot(q,vec2(.49,.872))-.91);
+            edge = length(vec2(dot(q,vec2(.888,-.462))-.26+.122*bend,.884*bend))-14.84;
+            float z = p.y-1842.74;
+            float path = p.x+1466.74-.08*z-.45*min(z,0.);
+            shoulder = min(shoulder,abs(path)-1.08+max(0.,z-18.5));
+          } else {
+            vec2 q = p - vec2(-1457.,1895.);
+            float bend = max(0.,2.2-dot(q,vec2(.675,.738)));
+            edge = length(vec2(dot(q,vec2(.745,-.667))+2.37-.291*bend,.771*bend))-10.12;
+            float path = dot(road,vec2(.782,-.623));
+            shoulder = min(shoulder,abs(path)-1.08+max(0.,road.y-28.));
+          }
+        } else {
+          // Along Calle 9A the path stays straight while the cut bows
+          // towards it, leaving a strip of sun-bleached rough in between.
+          vec2 q = p - vec2(-1478.87,2007.03);
+          if (dot(q,q)>1764.) return base;
+          float u = dot(q,vec2(.831,-.557));
+          float v = dot(q,vec2(.557,.831));
+          weight = 1.-smoothstep(.68,1.,max(abs(u-5.)/30.,abs(v-5.)/17.));
+          edge = 14.5-3.94*smoothstep(-10.,6.,u)+.6*smoothstep(18.,30.,u)-v;
+          shoulder = abs(v)-1.1;
+        }
+        // Use the existing blade colour and soil grain to break up both
+        // edges. The last mower pass fades before the worn path margin.
+        float straw = fibre.r-fibre.g-.083;
+        float tuft = clamp(5.*(soil-.157)+1.25*straw+.65*(fine-.234),-.48,.48);
+        float dry = smoothstep(-.18,.29,tuft);
+        float collar = 1.-smoothstep(.24,2.35,abs(edge+.84*tuft));
+        float wear = 1.-smoothstep(.04,1.65,shoulder+.95*tuft);
+        vec3 blades = base*mix(vec3(.79,.89,.94),vec3(1.11,.98,.92),dry);
+        blades = mix(blades,mix(vec3(.056,.136,.043),vec3(.126,.178,.052),dry),.85*collar);
+        blades = mix(blades,vec3(.224,.174,.083),wear*(.36+.54*dry));
+        return mix(base,blades,weight);
+      }
     ` +
       shader.fragmentShader
         .replace(
@@ -174,9 +222,9 @@ function surface(textures: Textures, time: THREE.Uniform<number>, fairways: Arra
           }
         }
       } else {
-        float fibre = texture2D(golfLawn, p * .245).r;
+        vec2 fibre = texture2D(golfLawn, p * .245).rg;
         float fine = texture2D(golfLawn, p.yx * vec2(.71,-.94)).g;
-        float turf = .46 + .97*fibre + .70*fine + .69*mottling;
+        float turf = .46 + .97*fibre.r + .70*fine + .69*mottling;
         // The rough keeps the olive/oat variation of the surrounding valley.
         albedo = mix(vec3(.069,.13,.044), vec3(.168,.177,.067), smoothstep(.07,.25,mottling));
         if (k == 1.0) {
@@ -194,6 +242,7 @@ function surface(textures: Textures, time: THREE.Uniform<number>, fairways: Arra
         } else if (k == 6.0) {
           albedo = mix(vec3(.045,.071,.023), vec3(.111,.177,.053), smoothstep(.03,.7,d));
         }
+        if (k <= 1.) albedo = coastalCut(p,albedo,mottling,fibre,fine);
         albedo *= turf;
       }
       diffuseColor.rgb *= albedo;
