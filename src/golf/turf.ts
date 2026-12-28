@@ -71,10 +71,10 @@ function surface(textures: Textures, time: THREE.Uniform<number>, fairways: Arra
       // The short grass rolls into a darker collar at the Calle 9 crossing.
       // Fit the two rounded ends to the fairway survey. The dry shoulders
       // in the PNOA aerial follow the pavement and cart path separately.
-      vec3 coastalCut(vec2 p, vec3 base, float soil, vec2 fibre, float fine) {
+      void coastalCut(vec2 p, inout vec3 base, float soil, vec2 fibre, float fine) {
         vec2 road = p - vec2(-1463.26,1867.99);
         float radius2 = dot(road,road);
-        float edge, shoulder, weight;
+        float edge = 0., shoulder = 0., weight = 0.;
         if (radius2 < 2916.) {
           weight = 1.-smoothstep(1024.,2916.,radius2);
           float side = dot(road,vec2(.939,.342));
@@ -97,7 +97,7 @@ function surface(textures: Textures, time: THREE.Uniform<number>, fairways: Arra
           // Along Calle 9A the path stays straight while the cut bows
           // towards it, leaving a strip of sun-bleached rough in between.
           vec2 q = p - vec2(-1478.87,2007.03);
-          if (dot(q,q)>1764.) return base;
+          if (dot(q,q)>1764.) return;
           float u = dot(q,vec2(.831,-.557));
           float v = dot(q,vec2(.557,.831));
           weight = 1.-smoothstep(.68,1.,max(abs(u-5.)/30.,abs(v-5.)/17.));
@@ -114,7 +114,7 @@ function surface(textures: Textures, time: THREE.Uniform<number>, fairways: Arra
         vec3 blades = base*mix(vec3(.79,.89,.94),vec3(1.11,.98,.92),dry);
         blades = mix(blades,mix(vec3(.056,.136,.043),vec3(.126,.178,.052),dry),.85*collar);
         blades = mix(blades,vec3(.224,.174,.083),wear*(.36+.54*dry));
-        return mix(base,blades,weight);
+        base = mix(base,blades,weight);
       }
     ` +
       shader.fragmentShader
@@ -242,7 +242,7 @@ function surface(textures: Textures, time: THREE.Uniform<number>, fairways: Arra
         } else if (k == 6.0) {
           albedo = mix(vec3(.045,.071,.023), vec3(.111,.177,.053), smoothstep(.03,.7,d));
         }
-        if (k <= 1.) albedo = coastalCut(p,albedo,mottling,fibre,fine);
+        if (k <= 1.) coastalCut(p,albedo,mottling,fibre,fine);
         albedo *= turf;
       }
       diffuseColor.rgb *= albedo;
