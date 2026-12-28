@@ -40,6 +40,7 @@ function fixture() {
 test('sun scissor contains biased, filtered receivers across camera and lighting changes', () => {
   const { sky, camera, shadow, allocate, draw } = fixture()
   const point = new THREE.Vector3()
+  const samples = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]
   for (const size of [1024, 1536, 2048, 3072]) {
     const map = allocate(size)
     for (const mode of ['day', 'evening', 'night'] as const) {
@@ -56,15 +57,23 @@ test('sun scissor contains biased, filtered receivers across camera and lighting
           assert.deepEqual(map.viewport.toArray(), [0, 0, size, size])
           if (mode === 'day' && !i) assert.ok(map.scissorTest && w * h < 0.55 * size * size)
           const margin = 1 + shadow.radius + (shadow.normalBias * size) / 86
-          for (const depth of [camera.near, 0.5, 5, 25, 80, camera.far]) {
+          for (const depth of [camera.near, 0.5, 5, 12, 25, 35, 40, 47, 65, 80, 100, 180, camera.far]) {
             const half = depth * Math.tan((camera.fov * Math.PI) / 360)
-            for (const u of [-1, 0, 1]) {
-              for (const v of [-1, 0, 1]) {
+            for (const u of samples) {
+              for (const v of samples) {
                 point
                   .set(u * half * camera.aspect, v * half, -depth)
                   .applyMatrix4(camera.matrixWorld)
                   .applyMatrix4(shadow.matrix)
                   .multiplyScalar(size)
+                // A filter footprint entirely beyond either map axis cannot sample a texel.
+                if (
+                  point.x + margin < 0 ||
+                  point.y + margin < 0 ||
+                  point.x - margin > size ||
+                  point.y - margin > size
+                )
+                  continue
                 assert.ok(!x || point.x - margin >= x)
                 assert.ok(!y || point.y - margin >= y)
                 assert.ok(x + w === size || point.x + margin <= x + w)
@@ -75,6 +84,20 @@ test('sun scissor contains biased, filtered receivers across camera and lighting
         }
       }
     }
+  }
+})
+
+test('diagonal beach views exclude far corners that project beyond the shadow map', () => {
+  const { sky, camera, allocate, draw } = fixture()
+  const size = 2048
+  const map = allocate(size)
+  sky.setLight('day', false)
+  camera.rotation.set(-0.055, -1.17, 0, 'YXZ')
+  for (let i = 0; i <= 46; i += 2) {
+    camera.position.set(-1469 + i * Math.sin(1.17), 1.7, 2127 - i * Math.cos(1.17))
+    sky.update(camera, 0, 594, false)
+    draw()
+    assert.ok(map.scissorTest && map.scissor.z * map.scissor.w < 0.55 * size * size)
   }
 })
 
