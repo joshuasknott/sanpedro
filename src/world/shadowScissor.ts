@@ -1,11 +1,19 @@
 import * as THREE from 'three'
 
-/** Restrict depth writes, never the light projection or the set of casters. */
+// The GPU still uses the full light projection. CPU culling and the
+// per-batch draw ranges can skip casters outside the writable rectangle.
+const crops = new WeakMap<THREE.Camera, THREE.Matrix4>()
+
+export function batchProjection(camera: THREE.Camera) {
+  return crops.get(camera) ?? camera.projectionMatrix
+}
 export class SunScissor {
   view?: THREE.Camera
 
   constructor(shadow: THREE.DirectionalLight['shadow']) {
     const clipToUV = new THREE.Matrix4()
+    const crop = new THREE.Matrix4()
+    const worldToCrop = new THREE.Matrix4()
     const corner = new THREE.Vector3()
     const update = shadow.updateMatrices.bind(shadow)
     // WebGLShadowMap in Three r188 passes the rendering camera here after
@@ -13,6 +21,7 @@ export class SunScissor {
     // If no camera is supplied (the narrower TS signature), draw the full map.
     shadow.updateMatrices = (light, camera?: THREE.Camera) => {
       update(light)
+      crops.set(shadow.camera, shadow.camera.projectionMatrix)
       const map = shadow.map
       if (!map) return
       const { width, height } = map
@@ -59,6 +68,19 @@ export class SunScissor {
       if (w > 0 && h > 0 && w * h < 0.9 * width * height) {
         map.scissor.set(x, y, w, h)
         map.scissorTest = true
+
+        // Transform the scissor to a culling frustum in light space. Allow
+        // half a metre outside the edge for wind and conservative bounds.
+        // Keep the full depth range, including casters behind the viewer.
+        const guard = Math.ceil(scale * 0.5)
+        const cw = w + 2 * guard,
+          ch = h + 2 * guard
+        crop.makeScale(width / cw, height / ch, 1)
+        crop.setPosition((width - 2 * x - w) / cw, (height - 2 * y - h) / ch, 0)
+        crop.multiply(c.projectionMatrix)
+        crops.set(c, crop)
+        worldToCrop.multiplyMatrices(crop, c.matrixWorldInverse)
+        shadow.getFrustum().setFromProjectionMatrix(worldToCrop, c.coordinateSystem, c.reversedDepth)
       }
     }
   }

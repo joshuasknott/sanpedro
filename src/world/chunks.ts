@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { batchProjection } from './shadowScissor.ts'
 import type { Point } from '../math.ts'
 import { TILE } from './surface.ts'
 
@@ -88,7 +89,7 @@ export function trimBatch(mesh: THREE.Mesh | undefined, minTriangles = 0, option
       reach.center.setFromMatrixPosition(camera.matrixWorld)
       reach.radius = limit
     }
-    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    matrix.multiplyMatrices(batchProjection(camera), camera.matrixWorldInverse)
     view.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth)
     let first = 0,
       last = runs.length - 1

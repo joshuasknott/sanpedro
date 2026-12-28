@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { batchProjection } from './shadowScissor.ts'
 
 const matrix = new THREE.Matrix4()
 const view = new THREE.Frustum()
@@ -65,7 +66,7 @@ export function trimLocalBatch(mesh: THREE.Mesh, options?: { compact: boolean })
       geometry.setDrawRange(0, Infinity)
       return
     }
-    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld)
+    matrix.multiplyMatrices(batchProjection(camera), camera.matrixWorldInverse).multiply(mesh.matrixWorld)
     view.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth)
     if (colour && compact) return compact()
     let first = 0,

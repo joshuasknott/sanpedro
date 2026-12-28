@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { createMirrors } from '../src/cockpit/mirrors.ts'
 import type { Assets } from '../src/world/assets.ts'
 import { Horizon } from '../src/world/horizon.ts'
+import { batchProjection } from '../src/world/shadowScissor.ts'
 import { town } from './fixture.ts'
 
 function fixture() {
@@ -75,6 +76,58 @@ test('sun scissor contains biased, filtered receivers across camera and lighting
       }
     }
   }
+})
+
+test('sun culling covers every writable texel at every depth and resets for mirrors', () => {
+  const { sky, camera, shadow, allocate, draw } = fixture()
+  const sun = shadow.camera
+  const projection = sun.projectionMatrix.clone()
+  const point = new THREE.Vector3()
+  const full = new THREE.Frustum()
+  const batch = new THREE.Frustum()
+  const world = new THREE.Matrix4()
+  let trimmed = 0
+  for (const size of [1024, 2048, 3072]) {
+    const map = allocate(size)
+    for (const mode of ['day', 'evening', 'night'] as const) {
+      sky.setLight(mode, false)
+      for (let i = 0; i < 12; i++) {
+        camera.rotation.set(-0.055, -2.506494 + (i * Math.PI) / 6, 0, 'YXZ')
+        sky.update(camera, 0, 594, false)
+        draw()
+        assert.deepEqual(sun.projectionMatrix, projection)
+        assert.equal(batchProjection(camera), camera.projectionMatrix)
+        const { x, y, z: w, w: h } = map.scissor
+        const inverse = shadow.matrix.clone().invert()
+        full.setFromProjectionMatrix(world.multiplyMatrices(projection, sun.matrixWorldInverse))
+        batch.setFromProjectionMatrix(world.multiplyMatrices(batchProjection(sun), sun.matrixWorldInverse))
+        const casters = shadow.getFrustum()
+        // Sample the centres of the outermost writable texels, avoiding
+        // round-off at the exact boundary of an uncropped map.
+        for (const u of [x + 0.5, x + w - 0.5]) {
+          for (const v of [y + 0.5, y + h - 0.5]) {
+            for (const depth of [0.001, 0.5, 0.999]) {
+              point.set(u / size, v / size, depth).applyMatrix4(inverse)
+              assert.ok(casters.containsPoint(point) && batch.containsPoint(point))
+            }
+          }
+        }
+        for (const u of [0.01, 0.99]) {
+          for (const v of [0.01, 0.99]) {
+            point.set(u, v, 0.5).applyMatrix4(inverse)
+            assert.ok(full.containsPoint(point))
+            assert.equal(batch.containsPoint(point), casters.containsPoint(point))
+            if (!casters.containsPoint(point)) trimmed++
+          }
+        }
+        sky.update(camera, 0, 594, false, true)
+        draw()
+        assert.equal(batchProjection(sun), sun.projectionMatrix)
+        assert.deepEqual(shadow.getFrustum(), full)
+      }
+    }
+  }
+  assert.ok(trimmed > 0)
 })
 
 test('secondary views and unsupported projections get a full shadow target', () => {

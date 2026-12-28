@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { batchProjection } from '../world/shadowScissor.ts'
 
 const point = new THREE.Vector3()
 const delta = new THREE.Vector3()
@@ -32,7 +33,7 @@ export function trimCrowns(mesh: THREE.InstancedMesh) {
   function select(camera: THREE.Camera) {
     count = mesh.count
     if (camera instanceof THREE.ArrayCamera || !mesh.matrixWorld.equals(identity)) return
-    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    matrix.multiplyMatrices(batchProjection(camera), camera.matrixWorldInverse)
     view.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth)
     const a = mesh.instanceMatrix.array
     while (mesh.count) {
