@@ -33,7 +33,7 @@ export function createAzahar(
     glass = new Batch(),
     stone = new Batch()
   house(site, y, glass)
-  drive(site, y, stone, blue)
+  drive(site, y, stone, blue, night)
   forecourt(site, y)
   terrace(site, y, blue)
   seating(site, y)

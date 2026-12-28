@@ -4,7 +4,10 @@ import { mix, random, TAU } from '../math.ts'
 import { Batch, type V } from '../world/batch.ts'
 import { trimVilla } from './cull.ts'
 import { court, pavingPoint } from './floor.ts'
+import { gardenBounce, lightFoliage } from './garden-lights.ts'
+import { porcelain, porchSwatches } from './porch-pots.ts'
 import { porch } from './roofs.ts'
+import { emitSpill } from './shade.ts'
 
 // The survey leaves a narrow verge between the back of the clay footway
 // and the garden walls. A flush run of weathered setts closes the gap on
@@ -96,9 +99,9 @@ type Rand = () => number
 
 // Slender petioles carry small folded fans. The blades separate early,
 // with a few torn ends hanging below the older, more horizontal fans.
-function fronds(site: Site, origin: V, scale: number, turn: number, rand: Rand) {
+function fronds(site: Site, sprays: Batch, origin: V, scale: number, turn: number, rand: Rand) {
   const [x, y, z] = origin
-  const n = 26
+  const n = 20
   for (let i = 0; i < n; i++) {
     const age = (i + rand() * 0.7) / n
     const a = turn + i * 2.4 + rand() * 0.23
@@ -107,10 +110,10 @@ function fronds(site: Site, origin: V, scale: number, turn: number, rand: Rand) 
     const reach = scale * (0.37 + 0.56 * Math.sin(age * 2.17) + rand() * 0.15)
     const lift = scale * (0.71 - age * 0.47 + rand() * 0.2)
     const curl = scale * (0.14 + age * 0.32)
-    const spread = (0.235 + rand() * 0.126) * scale
+    const spread = (0.282 + rand() * 0.129) * scale
     const twist = Math.sin(3 * a) * 0.11
     const sweep = (rand() - 0.5) * 0.34 * scale
-    const tint = age < 0.21 ? 0x8e9345 : age > 0.89 ? 0x746538 : i % 2 ? 0x56672c : 0x717a36
+    const tint = age < 0.21 ? 0xfff4bb : age > 0.89 ? 0xd59b69 : i % 2 ? 0xc5d8a9 : 0xe4daa7
     const towardWall = z > -1 ? Math.max(0, s) : 0
     const leaf = (t: number, w: number): V => {
       const open = Math.max(0, (t - 0.46) / 0.54)
@@ -130,21 +133,28 @@ function fronds(site: Site, origin: V, scale: number, turn: number, rand: Rand) 
     }
     site.main.quad(rib(0, -0.012), rib(0, 0.012), rib(0.23, 0.01), rib(0.23, -0.01), 0x81733b)
     site.main.quad(rib(0.23, -0.01), rib(0.23, 0.01), rib(0.46, 0.008), rib(0.46, -0.008), 0x81733b)
-    const hub = site.main.vertex(leaf(0.46, 0), tint, 0, 0, 0.46)
-    for (let k = 0; k < 8; k++) {
-      const w = k / 4 - 1
-      const light = (k % 2 ? 0.81 : 1.07) * (0.85 + 0.25 * rand())
-      const t = 0.89 + 0.173 * rand()
-      const root = leaf(0.67, w)
-      const start = site.main.vertex(root, tint, 0, 0, light)
-      const end = site.main.vertex(leaf(0.67, w + 0.21), tint, 0, 0, light)
-      site.main.triangle(hub, start, end)
-      const tip = leaf(t, w + 0.105)
-      site.main.triangle(end, start, site.main.vertex(tip, tint, 0, 0, light * 1.09))
-      if ((k + i) % 2 === 0) {
-        const thread = leaf(t + 0.047, w - 0.005)
-        thread[1] -= (0.036 + 0.084 * age) * scale
-        tri(site.fine, root, tip, thread, k % 2 ? 0x707332 : tint)
+    // A folded fan opens around a short solid rib. Individual strips
+    // narrow and split again in the cutout, including at the tips.
+    for (let k = 0; k < 3; k++) {
+      const l = (2 * k) / 3 - 1,
+        r = (2 * (k + 1)) / 3 - 1
+      const light = (0.84 + rand() * 0.35) * (k === 1 ? 1.15 : 0.91)
+      for (let j = 0; j < 2; j++) {
+        const lo = 0.47 + j * 0.277,
+          hi = lo + 0.277
+        sprays.quad(
+          leaf(lo, l),
+          leaf(lo, r),
+          leaf(hi, r),
+          leaf(hi, l),
+          tint,
+          20 / 256,
+          38 / 256,
+          (194 + k * 20) / 256,
+          (130 + j * 38) / 256,
+          light * (0.63 + 0.22 * j),
+          light * (0.85 + 0.22 * j),
+        )
       }
     }
   }
@@ -197,7 +207,7 @@ function spray(
         edge(b, hi),
         edge(b, lo),
         0xffffff,
-        0.5 / strips,
+        (feather ? 0.5 : 0.25) / strips,
         0.5 / n,
         (feather ? 0 : 0.5) + (j * 0.5) / strips,
         0.5 + a * 0.5,
@@ -315,15 +325,15 @@ function palm(
   // Cut leaf bases overlap in a loose spiral. Newer ones stand proud.
   for (let i = 0; i < scars; i++) {
     const t = 0.065 + (i * 0.89) / scars,
-      a = i * 2.4 + rotation + 0.18 * Math.sin(i * 3.8)
+      a = i * 2.4 + rotation + 0.43 * Math.sin(i * 3.8)
     const step = t * (radii.length - 1)
     const r = mix(radii[Math.floor(step)], radii[Math.ceil(step)], step % 1)
     fine.quad(
-      bark(t - 0.044, a, r * 0.89),
-      bark(t, a - 0.57, r * 1.04),
-      bark(t + 0.035 + 0.024 * Math.sin(a * 1.11), a, r + 0.028 + 0.06 * t * t),
-      bark(t, a + 0.57, r * 1.04),
-      i % 3 ? 0x957452 : 0xb18e63,
+      bark(t - 0.023, a + 0.21, r * 0.92),
+      bark(t, a - 0.49, r * 1.04),
+      bark(t + 0.024 + 0.014 * Math.sin(a * 1.11), a - 0.17, r + 0.012 + 0.016 * t * t),
+      bark(t + 0.012 * Math.cos(i), a + 0.58, r * 1.02),
+      [0x715647, 0x896239, 0x604335, 0x81674c, 0xa0805b][i % 5],
       1,
       1,
       0,
@@ -332,7 +342,7 @@ function palm(
       1.21,
     )
   }
-  if (fan) fronds(site, bark(1, 0, 0), scale, rotation, rand)
+  if (fan) fronds(site, sprays, bark(1, 0, 0), scale, rotation, rand)
   else feathers(sprays, bark(1, 0, 0), scale * 1.33, rand)
 }
 
@@ -369,7 +379,7 @@ function flowerMaterial() {
   const rand = random(62169)
   const colors = [0, 0xc72343, 0xf6889c, 0xffefd9, 0, 0]
   for (const [tile, color] of colors.entries()) {
-    const step = tile < 4 ? 2 : 1
+    const step = tile === 4 ? 1 : 2
     const ox = tile < 4 ? tile * 64 : (tile - 4) * 128,
       oy = tile < 4 ? 0 : 128
     function dab(x: number, y: number, a: number, r: number, w: number, tint: number, light: number) {
@@ -390,7 +400,7 @@ function flowerMaterial() {
       }
     }
     // Reserve the upper half for arched palm fronds and glossy leaflets.
-    // The same shader, depth cut and mip chain serve all six shapes.
+    // Keep the last 64 pixels free for the porch fans and ceramics.
     if (tile === 4) {
       dab(64, 64, Math.PI / 2, 62, 1.17, 0x96813e, 1)
       // Two tapering strokes leave gaps between the narrow leaflets.
@@ -470,6 +480,7 @@ function flowerMaterial() {
       }
     }
   }
+  porchSwatches(pixels)
   const map = new THREE.DataTexture(new Uint8Array(pixels.buffer), 256, 256)
   map.colorSpace = THREE.SRGBColorSpace
   map.magFilter = THREE.LinearFilter
@@ -494,19 +505,27 @@ function tuft(sprays: Batch, x: number, y: number, z: number, r: number, bloom: 
       const d = (0.12 + t * lean) * r
       return [x + c * d - s * width * u, y - 0.014 + t * height, z + s * d + c * width * u]
     }
-    sprays.quad(
-      point(-0.69, 0),
-      point(0.69, 0),
-      point(1, 1),
-      point(-1, 1),
-      i % 2 ? 0xfffdf2 : 0xe8f6e2,
-      0.25,
-      0.5,
-      tile * 0.25,
-      0,
-      0.43,
-      1.09 + 0.28 * rand(),
-    )
+    const light = 1.09 + 0.28 * rand()
+    const parts = Math.hypot(1.69 * width, height, lean * r) > 1.2 ? 2 : 1
+    for (let k = 0; k < parts; k++) {
+      const t = k / parts,
+        end = (k + 1) / parts
+      const root = 0.69 + 0.31 * t,
+        tip = 0.69 + 0.31 * end
+      sprays.quad(
+        point(-root, t),
+        point(root, t),
+        point(tip, end),
+        point(-tip, end),
+        i % 2 ? 0xfffdf2 : 0xe8f6e2,
+        0.25,
+        0.5 / parts,
+        tile * 0.25,
+        0.5 * t,
+        mix(0.43, light, t),
+        mix(0.43, light, end),
+      )
+    }
   }
 }
 
@@ -558,7 +577,7 @@ function foliage(site: Site, x: number, z: number, r: number, h: number, tint: n
   }
 }
 
-function bedding(site: Site, water: number) {
+function bedding(site: Site, water: number, dusk: THREE.IUniform<number>) {
   const rand = random(89626)
   const sprays = new Batch()
   for (const u of [-2.47, 2.47]) {
@@ -657,10 +676,34 @@ function bedding(site: Site, water: number) {
     feathers(sprays, [x, site.ground(x, z), z], r, rand, true)
   branches(site, sprays, -0.89, -0.74, rand)
   branches(site, sprays, -4.5, -9.66, rand)
-  trimVilla(sprays.addTo(site.near, flowerMaterial()))
+  for (const side of [-1, 1]) {
+    const top = porcelain(site, sprays, water + 0.074, side)
+    // The stem starts below the alpha cutout at the foot of each frond.
+    for (let i = 0; i < 7; i++) {
+      const a = 2.4 * i
+      const dx = Math.cos(a),
+        dz = Math.sin(a)
+      const stalk = (s: number, t: number): V => [
+        top[0] + dx * t - dz * s,
+        top[1] - 0.024 + t * 2.76,
+        top[2] + dz * t + dx * s,
+      ]
+      site.fine.quad(stalk(-0.009, 0.002), stalk(0.009, 0.002), stalk(0.006, 0.089), stalk(-0.006, 0.089), 0x72843e)
+    }
+    feathers(sprays, top, side === 1 ? 0.562 : 0.54, rand, true)
+  }
+  const flowers = flowerMaterial()
+  lightFoliage(flowers, dusk)
+  trimVilla(gardenBounce(sprays.addTo(site.near, flowers)!, water - 0.068))
 }
 
-export function drive(site: Site, y: number, stone: Batch, water: Batch) {
+export function drive(
+  site: Site,
+  y: number,
+  stone: Batch,
+  water: Batch,
+  dusk: THREE.IUniform<number> = { value: 0 },
+) {
   paving(site, stone)
   // The entry walk floats over a pair of shallow reflecting basins.
   const p = porch
@@ -703,7 +746,12 @@ export function drive(site: Site, y: number, stone: Batch, water: Batch) {
   const h = y + 0.148
   for (const side of [-0.889, 0.889]) {
     bar(site.main, p(side, h - 0.06, -0.02), p(side, h - 0.06, 4.51), 0.121, 0x855332)
-    bar(site.fine, p(side, h - 0.113, 0.21), p(side, h - 0.113, 4.27), 0.025, 0xffc070)
+    // Keep the warm strip above the water, immediately below the boards.
+    const lip = Math.sign(side) * 0.952
+    const strip = (s: number, d: number) => p(lip, h - 0.057 + s, d)
+    bar(site.fine, strip(0, 1.2), strip(0, 4.39), 0.014, 0xe8aa66)
+    const edge = (s: number, d: number) => p(lip * 1.009, h - 0.057 + s, d)
+    emitSpill(site, edge(-0.029, 1.09), edge(-0.029, 4.54), edge(0.029, 4.54), edge(0.029, 1.09), 0xff9b43, 1.94)
   }
   site.stone.quad(
     p(-0.95, h, 4.54),
@@ -714,6 +762,18 @@ export function drive(site: Site, y: number, stone: Batch, water: Batch) {
     1.9 / 6.14,
     4.59 / 2.88,
   )
-  site.main.quad(p(-0.95, h - 0.143, 4.54), p(0.95, h - 0.143, 4.54), p(0.95, h, 4.54), p(-0.95, h, 4.54), 0x62412a)
-  bedding(site, waterY)
+  // A shadow reveal below the nosing anchors the last board to the setts.
+  site.main.quad(p(-0.95, h - 0.146, 4.54), p(0.95, h - 0.146, 4.54), p(0.95, h, 4.54), p(-0.95, h, 4.54), 0x62412a)
+  site.main.quad(
+    p(-0.93, h - 0.26, 4.517),
+    p(0.93, h - 0.26, 4.517),
+    p(0.93, h - 0.119, 4.517),
+    p(-0.93, h - 0.119, 4.517),
+    0x332920,
+  )
+  for (const u of [-0.946, 0.946]) {
+    const [a, b] = u > 0 ? [4.54, 4.08] : [4.08, 4.54]
+    site.main.quad(p(u, h - 0.25, a), p(u, h - 0.25, b), p(u, h - 0.117, b), p(u, h - 0.117, a), 0x544132)
+  }
+  bedding(site, waterY, dusk)
 }

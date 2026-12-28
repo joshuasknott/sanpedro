@@ -4,6 +4,7 @@ import { BufferGeometry, Float32BufferAttribute, Group, Mesh, NormalBlending } f
 import { deck, island, mainPool, pockets, smallPool } from '../src/azahar/basins.ts'
 import { gardenBounce, groundLights, lights } from '../src/azahar/garden-lights.ts'
 import { gardenFloor } from '../src/azahar/floor.ts'
+import { porch } from '../src/azahar/roofs.ts'
 import { seating } from '../src/azahar/seating.ts'
 import { emitContact, emitSpill, wash } from '../src/azahar/shade.ts'
 import { frame, Site } from '../src/heritage/site.ts'
@@ -101,6 +102,26 @@ test('garden uplights sit on the turf outside pedestrian routes, pools and the d
       assert.ok(Math.abs(position.getY(k) - site.ground(position.getX(k), position.getZ(k)) - 0.011) < 0.0001)
     }
   }
+})
+
+test('the sconces light both entry pots but stop at the wall and the drive', () => {
+  const g = new BufferGeometry()
+  const samples = [-1, 1].flatMap((sign) => [
+    porch(sign * 1.66, 0.55, 0.91),
+    porch(sign * 1.66, 0.55, 4.3),
+    porch(sign * 1.66, 0.55, -0.1),
+    porch(sign * 1.66, 0.55, 5.4),
+    porch(sign * 1.66, 5, 0.91),
+  ])
+  g.setAttribute('position', new Float32BufferAttribute(samples.flat(), 3))
+  const mesh = gardenBounce(new Mesh(g), 0)
+  const gain = g.attributes.gardenLight
+  for (const i of [0, 5]) {
+    assert.ok(gain.getX(i) > 0.4 && gain.getX(i) > gain.getX(i + 1) && gain.getX(i + 1) > 0)
+    for (const j of [2, 3, 4]) assert.equal(gain.getX(i + j), 0)
+  }
+  g.dispose()
+  mesh.material.dispose()
 })
 
 test('the concealed uplight fades up the palm trunks, with one normalised byte per vertex', () => {

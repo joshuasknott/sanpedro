@@ -20,9 +20,18 @@ test('135B keeps every visible face in order across walks, mirrors and independe
   scene.add(site.root)
   scene.updateMatrixWorld()
   const meshes: THREE.Mesh[] = []
+  const plants: THREE.Mesh[] = []
   site.root.traverseVisible((mesh) => {
-    if (mesh instanceof THREE.Mesh && mesh.geometry.hasAttribute('gardenLight')) meshes.push(mesh)
+    if (mesh instanceof THREE.Mesh && mesh.geometry.hasAttribute('gardenLight')) {
+      if (mesh.material.alphaTest) plants.push(mesh)
+      else meshes.push(mesh)
+    }
   })
+  assert.equal(plants.length, 1)
+  const gain = plants[0].geometry.getAttribute('gardenLight')
+  assert.ok(gain.normalized && gain.array instanceof Uint8Array)
+  assert.equal(gain.count, plants[0].geometry.getAttribute('position').count)
+  assert.ok(gain.array.some((v) => v > 0))
   assert.equal(meshes.length, 2)
   assert.equal(meshes.filter((m) => m.castShadow).length, 1)
 

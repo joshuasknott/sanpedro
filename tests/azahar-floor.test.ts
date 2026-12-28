@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { contactHeight, gardenFloor, pavingPoint } from '../src/azahar/floor.ts'
+import { porch } from '../src/azahar/roofs.ts'
 import { level, world } from '../src/azahar/site.ts'
 import { loadStreets } from './fixture.ts'
 
@@ -19,6 +20,27 @@ test('feet and wheels follow both sloped entrances and the dressed cobbles', () 
     assert.equal(gardenFloor(inside.x, inside.z, streets)?.sound, 'asphalt')
     assert.ok(Math.abs(contactHeight(streets, inside.x, inside.z) - streets.surface(x, z) - raise) < 0.001)
     assert.ok(Math.abs(raise - (u === -41.69 || u === 5.905 ? 0.008 : 0.037)) < 0.00001)
+  }
+})
+
+test('the setts reach the full width of the landing and run below both reflecting basins', () => {
+  for (let k = -9; k <= 9; k++) {
+    const [x, , z] = porch(k / 10, 0, 4.55)
+    const step = at(x, z)
+    assert.equal(step?.sound, 'asphalt')
+    assert.ok(step && Math.abs(level + 0.148 - step.y - 0.168) < 0.012)
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 10; i < 32; i++) {
+      const u = i / 10
+      const end = 4.2 - 1.06 * ((u - 0.83) / 2.4) ** 2
+      for (let d = 0.2; d <= end; d += 0.1) {
+        const [x, , z] = porch(side * u, 0, d)
+        const w = world(x, z)
+        const y = streets.surface(w.x, w.z)
+        assert.ok(y + 0.037 * 1.48 < level + 0.068, 'paving breaches water')
+      }
+    }
   }
 })
 

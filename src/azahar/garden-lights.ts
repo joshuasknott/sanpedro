@@ -64,6 +64,19 @@ export function gardenBounce(mesh: THREE.Mesh, baseY: number) {
     // The uplight beneath the three stems on the island is concealed by the timber rim.
     const dsq = (x - island.x) ** 2 + (z - island.z) ** 2
     if (dsq < 32) glow = 1.26 / (1 + 0.44 * h + (dsq * 1.92) / (1 + 0.11 * h * h))
+    // The two sconces face the planting from the back of the entrance.
+    // Fit a spill in the porch frame, so the light falls away across the
+    // drive instead of reaching through the front windows.
+    if (z < 0 && x > -15 && x < -3 && h < 4.6) {
+      const u = Math.abs(0.6417 * (x + 10.29) + 0.76696 * (z + 1.47))
+      const d = 0.76696 * (x + 10.29) - 0.6417 * (z + 1.47)
+      if (d > 0.12 && d < 5.25) {
+        const wall = (u - 1.66) ** 2 + (d - 0.69) ** 2 + (h - 2.12) ** 2 * 0.56
+        const pond = (u - 2.47) ** 2 + (d - 1.66) ** 2
+        const edge = Math.min(1, (d - 0.12) * 2.4, 5.25 - d, 4.6 - h)
+        glow += edge * (1.16 / (1 + 0.58 * wall) + 0.54 / (1 + pond * 2.56 + h * 0.9))
+      }
+    }
     if (h < 4.2) {
       const run = Math.min(1.32, h * 0.94)
       for (let j = 0; j < lights.length; j++) {

@@ -90,24 +90,25 @@ export function glazing(lighting: Lighting) {
         decor=mix(decor,vec3(.24,.142,.066)*(.4+core),max(body,cable));
         lamp=body*(.18+core*.42+weave*1.55)+.063/(1.+dot(q,q)*38.);
       } else {
-        // Pale floor, walnut screen, a lit passage and a pair of
-        // ceramic jardinieres behind the entrance glass.
-        vec2 innerDoor=vec2(abs(nearPane.x-.5),nearPane.y);
-        float passage=panel(back-vec2(.5,.5),vec2(.239,.34),.003);
-        float surround=panel(back-vec2(.5,.5),vec2(.269,.365),.002);
+        // Low stone console and a backlit timber surround. These are
+        // shallow display layers seen through the glass, not a floor plan.
+        float passage=panel(back-vec2(.55,.50),vec2(.237,.353),.003);
+        float surround=panel(back-vec2(.55,.5),vec2(.265,.372),.002);
         decor=mix(decor,timber,surround);
-        decor=mix(decor,vec3(.79,.73,.62)*(.78+.25*back.y),passage);
-        decor=mix(decor,vec3(.69,.594,.474),floorLevel*.83);
-        vec2 pot=innerDoor-vec2(.371,.122);
-        float shape=panel(pot,vec2(.063+pot.y*.19,.066),.017);
-        decor=mix(decor,vec3(.189,.209,.196)*(.95+pot.x*5.),shape);
-        float leaf=panel(pot-vec2(.0,.131),vec2(.025,.087),.024);
-        for(int i=-1;i<=1;i+=2) {
-          vec2 blade=pot-vec2(.046*float(i),.104);
-          leaf=max(leaf,panel(vec2(blade.x-float(i)*blade.y*.95,blade.y),vec2(.019,.052),.017));
-        }
-        decor=mix(decor,vec3(.122,.179,.065),leaf);
-        lamp=.25*panel(back-vec2(.5,.77),vec2(.2,.008),.003);
+        vec2 light=back-vec2(.37,.789);
+        float shine=.091/(.044+dot(light,light)*3.);
+        decor=mix(decor,vec3(.79,.73,.62)*(.71+.27*back.y+shine),passage);
+        decor=mix(decor,vec3(.64,.582,.504)*(.71+.40*cos(8.*back.x)),floorLevel*.86);
+        vec2 console=nearPane-vec2(.764,.253);
+        float brass=panel(console,vec2(.142,.009),.003);
+        brass=max(brass,panel(vec2(abs(console.x)-.116,console.y+.091),vec2(.005,.092),.004));
+        decor=mix(decor,vec3(.32,.201,.088),brass);
+        vec2 bowl=console-vec2(.024,.062);
+        float clay=length(bowl*vec2(1.,1.05));
+        float glaze=1.-smoothstep(.05,.055,clay);
+        decor=mix(decor,vec3(.355,.316,.246)*(1.11-7.2*bowl.x),glaze);
+        lamp=.75*panel(back-vec2(.51,.831),vec2(.185,.005),.003);
+        lamp+=.156*exp(-abs(nearPane.x-.373)*25.)*(1.-smoothstep(.055,.28,nearPane.y));
       }
     } else if (seed<2.5) {
       // Deep limewash reveals and a recessed sideboard with paired niches.
@@ -145,10 +146,11 @@ export function glazing(lighting: Lighting) {
       inner=mix(inner,vec3(.398,.385,.357)*(.64+nearPane.y+.145*crease),cushion);
     }
     vec3 lightColour = mix(vec3(1.74,.93,.41),vec3(1.56,1.181,.724),seed2);
-    if(entrance) lightColour=vec3(1.95,1.20,.605);
+    if(entrance) lightColour=vec3(2.28,1.395,.705);
     float spill = .47+.78*pool;
     vec3 illumination=mix(vec3(.221,.25,.279),lightColour*lit*spill+vec3(.01,.016,.034),ambient);
     inner *= illumination;
+    if (entrance && !clerestory) inner *= 1. + .55*ambient;
     inner += lightColour*lamp*(ambient*lit+.047);
     vec3 gauze=mix(vec3(.207,.232,.247),lightColour*vec3(.368,.406,.46)*(.048+lit),ambient);
     gauze *= pleat*(.66+.23*smoothstep(.04,.85,linen.y)+.08*cos(linen.x*21.));
@@ -193,7 +195,7 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
         `
         vec2 approach=forecourt.xz-vec2(-10.29,-1.47);
         vec2 local=vec2(dot(approach,vec2(-.64172,-.76694)),dot(approach,vec2(.76694,-.64172)));
-        float lit=smoothstep(.03,.64,dusk);
+        float lit=smoothstep(.02,.49,dusk);
         vec3 warm=vec3(1.,.59,.245);
         ${
           timber
@@ -206,7 +208,7 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
           float led=1.-smoothstep(0.,.27,abs(side-.91));
           vec3 planks=diffuseColor.rgb;
           outgoingLight+=warm*(planks*vec3(1.,1.28,1.6)+vec3(.038,.023,.012))*
-              (glow*(.072+.41*lit+canopy*.75*lit)+lit*led*.39);
+              (glow*(.072+.39*lit+canopy*1.15*lit)+lit*led*.26);
           outgoingLight+=planks*vec3(.26,.3,.34)*canopy;
         } else if(forecourt.y>3.3) {
           // Teak over the high, open-sided dining porch.
@@ -223,7 +225,7 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
         vec2 v=vec2(local.x*.5,(local.y-3.65)*.56);
         vec2 door=forecourt.xz-vec2(3.2,-5.84);
         vec2 lamps=vec2(door.x*.86,(abs(door.y)-2.)*.81);
-        float spill=.62/(1.+dot(v,v))+.32/(1.+dot(lamps,lamps));
+        float spill=1.07/(1.+dot(v,v))+.32/(1.+dot(lamps,lamps));
         float shade=smoothstep(.01,.45,abs(door.x));
         // The original grey setts give way to a pale apron at Calle 16.
         // A cross-band of larger slabs meets the runner at the gate.
@@ -241,7 +243,7 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
         outgoingLight+=(mix(limestone,band,strip)*dry*(1.-.48*seam)-diffuseColor.rgb)*
           (reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(vec3(.022),diffuseColor.rgb)*apron;
         outgoingLight*=.88+.12*shade;
-        outgoingLight+=(diffuseColor.rgb*1.47+vec3(.018))*warm*lit*spill;
+        outgoingLight+=(diffuseColor.rgb*1.69+vec3(.031))*warm*lit*spill;
         // A broad reflection of the entrance light runs across the uneven
         // setts as the eye moves. It tightens on the rain-polished faces.
         if (lit>0. && dot(approach,approach)<105.) {

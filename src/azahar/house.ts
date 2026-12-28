@@ -60,7 +60,7 @@ const downstairs: Record<number, Elevation> = {
     lights: [0.71, 5.24, 10.85, 14.76, 19.56],
   },
   14: { windows: [[2.61, 5.92, 0.23, 2.68, 2, 0]], lights: [1.08, 7.32] },
-  15: { windows: [[0.63, 3.19, 0.095, 3.18, 2, 3]], lights: [0.3, 3.51] },
+  15: { windows: [[0.63, 3.19, 0.144, 3.18, 2, 3]] },
   18: { windows: [[0.34, 3.09, 0.27, 2.66, 2, 0]] },
   20: { windows: [[0.73, 2.63, 1.71, 2.54, 1, 2]] },
   23: { windows: [[0.57, 2.96, 0.2, 2.63, 2, 1]] },
@@ -150,8 +150,8 @@ function recess(
   reveal.quad(p(right, b, d), p(right, b, 0), p(right, t, 0), p(right, t, d), jamb, 1, 1, 0, 0, 0.82, 1)
   reveal.quad(p(left, b, d), p(left, b, 0.04), p(right, b, 0.04), p(right, b, d), sheltered ? shadedStone : stone)
   reveal.quad(p(left, t, 0), p(left, t, d), p(right, t, d), p(right, t, 0), sheltered ? 0xaeb3b0 : 0xcbc7bc)
-  const pad = kind === 3 ? 0.13 : 0.055
-  const enamel = kind === 3 ? 0x78422a : aluminium
+  const pad = kind === 3 ? 0.071 : 0.055
+  const enamel = kind === 3 ? 0x815139 : aluminium
   for (const y of [b + pad / 2, t - pad / 2]) bar(m, p(left, y, d + 0.02), p(right, y, d + 0.02), pad, enamel)
   for (let i = 0; i <= n; i++) {
     const u = left + pad / 2 + ((right - left - pad) * i) / n
@@ -171,6 +171,19 @@ function recess(
     0.002,
   )
   if (kind === 3) {
+    // The tall centre pull sits proud of a glazed leaf. A wider timber
+    // return catches the light from the hall on the left.
+    const edge = left + 0.31
+    site.stone.quad(
+      p(left + 0.044, b + 0.015, d + 0.07),
+      p(edge, b + 0.015, d + 0.07),
+      p(edge, t - 0.014, d + 0.07),
+      p(left + 0.044, t - 0.014, d + 0.07),
+      0xd4a579,
+      0.55,
+      1.44,
+    )
+    bar(m, p(edge, b + 0.015, d + 0.069), p(edge, t - 0.014, d + 0.069), 0.028, 0x6e442d)
     bar(
       m,
       p((left + right) / 2 + 0.149, b + 0.72, d + 0.147),
@@ -360,6 +373,11 @@ export function house(site: Site, y: number, glass: Batch) {
     bar(fine, [-21.02 + i, y + 0.034, 9.8], [-21.02 + i, y + 0.034, 13.91], 0.006, 0xb7b09e)
   for (let j = 1; j < 5; j++)
     bar(fine, [-21.0, y + 0.034, 9.66 + j * 0.88], [-7.7, y + 0.034, 9.66 + j * 0.88], 0.006, 0xa9a699)
+  const [landingX, , landingZ] = porch(0, 0, 0.469)
+  // The marble landing projects into both ponds and meets the timber
+  // causeway just below the top plank. It also supports the ceramic pots.
+  m.box(landingX, y + 0.047, landingZ, 4.39, 0.19, 1.51, 0xe7dfd2, -0.6417, -0.76696)
+  const pillar: Frame = (u, h, d) => porch(u, h, d + 0.61)
   for (const u of [-1.66, 1.66]) {
     const [x, , z] = porch(u, 0, span - 0.27)
     m.box(x, y + 1.99, z, 0.426, 4.67, 0.473, white, -0.6417, -0.76696)
@@ -367,6 +385,8 @@ export function house(site: Site, y: number, glass: Batch) {
     const [a, , b] = porch(u, 0, 0.33)
     m.box(a, y + 2.11, b, 0.44, 4.42, 0.56, white, -0.6417, -0.76696)
     site.solid(a, b, 0.244)
+    // The back posts cover the original wall plane.
+    sconce(site, pillar, u, y + 1.99, 0.218)
     // Low reflected light under the porch, on the inside faces of
     // the four masonry uprights. The exterior faces remain in moonlight.
     for (const [d, w, depth] of [
@@ -381,10 +401,10 @@ export function house(site: Site, y: number, glass: Batch) {
         face(depth, 4.25),
         face(-depth, 4.25),
         0xffc183,
-        d < 1 ? 0.316 : 0.168,
+        d < 1 ? 0.592 : 0.195,
       )
       const jamb = (a: number, h: number) => porch(u + a, y + h, d + depth + 0.004)
-      emitSpill(site, jamb(-w, 0.03), jamb(w, 0.03), jamb(w, 4.13), jamb(-w, 4.13), 0xffc792, d < 1 ? 0.206 : 0.062)
+      emitSpill(site, jamb(-w, 0.03), jamb(w, 0.03), jamb(w, 4.13), jamb(-w, 4.13), 0xffc792, d < 1 ? 0.32 : 0.06)
     }
   }
   roofs(site, y)

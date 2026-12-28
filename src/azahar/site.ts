@@ -76,9 +76,15 @@ export function gardenPlot(x: number, z: number) {
 export function lawn(x: number, z: number, height: number) {
   if (x < -1464 || x > -1400 || z < 962 || z > 1026) return height
   const p = local(x, z)
-  const fade = Math.min(1, (p.x + 40.6) / 5, (p.z + 7.9) / 5, (3.05 - p.x) / 2.3, (31.05 - p.z) / 2.1)
+  // The original crossfall through the portico breached the uphill basin
+  // and left a high step at the other end. Ease both sides onto one landing
+  // inside the court. The approach and both streets keep their survey grade.
+  const landing = Math.max(0, Math.min(1, (p.x + 18.4) / 3.1, (-p.x - 0.4) / 2.9, (0.3 - p.z) / 2.95))
+  const apron = landing * landing * (3 - 2 * landing)
+  const run = (p.z + 7.9 + 2.12 * apron) / (5 - 3.1 * apron)
+  const fade = Math.min(1, (p.x + 40.6) / 5, run, (3.05 - p.x) / 2.3, (31.05 - p.z) / 2.1)
   if (fade <= 0) return height
   // The town mesh raises this block by one 135 mm kerb.
-  const grade = level - 0.135 - 0.123
+  const grade = level - 0.135 - 0.123 + 0.066 * apron
   return height + (grade - height) * fade * fade * (3 - 2 * fade)
 }
