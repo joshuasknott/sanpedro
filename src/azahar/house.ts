@@ -1,6 +1,5 @@
 import { ShapeUtils, Vector2 } from 'three'
 import { bar, frame, type Frame, type P, type Site } from '../heritage/site.ts'
-import { emitSpill } from './shade.ts'
 import type { Batch, V } from '../world/batch.ts'
 import { porch, roofs, span } from './roofs.ts'
 import { walls } from './site.ts'
@@ -387,25 +386,6 @@ export function house(site: Site, y: number, glass: Batch) {
     site.solid(a, b, 0.244)
     // The back posts cover the original wall plane.
     sconce(site, pillar, u, y + 1.99, 0.218)
-    // Low reflected light under the porch, on the inside faces of
-    // the four masonry uprights. The exterior faces remain in moonlight.
-    for (const [d, w, depth] of [
-      [span - 0.27, 0.213, 0.236],
-      [0.33, 0.22, 0.28],
-    ]) {
-      const face = (v: number, h: number) => porch(u - Math.sign(u) * (w + 0.004), y + h, d + v)
-      emitSpill(
-        site,
-        face(-depth, -0.09),
-        face(depth, -0.09),
-        face(depth, 4.25),
-        face(-depth, 4.25),
-        0xffc183,
-        d < 1 ? 0.592 : 0.195,
-      )
-      const jamb = (a: number, h: number) => porch(u + a, y + h, d + depth + 0.004)
-      emitSpill(site, jamb(-w, 0.03), jamb(w, 0.03), jamb(w, 4.13), jamb(-w, 4.13), 0xffc792, d < 1 ? 0.32 : 0.06)
-    }
   }
   roofs(site, y)
 }

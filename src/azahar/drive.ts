@@ -149,9 +149,9 @@ function fronds(site: Site, sprays: Batch, origin: V, scale: number, turn: numbe
           leaf(hi, l),
           tint,
           20 / 256,
-          38 / 256,
+          22 / 256,
           (194 + k * 20) / 256,
-          (130 + j * 38) / 256,
+          (130 + j * 22) / 256,
           light * (0.63 + 0.22 * j),
           light * (0.85 + 0.22 * j),
         )
@@ -272,6 +272,80 @@ function branches(site: Site, sprays: Batch, x: number, z: number, rand: Rand) {
   }
 }
 
+type Bark = (t: number, a: number, r: number) => V
+
+// The solid, shadow-casting core remains visible at distance. Fit a thin
+// fibrous skin and the raised cut bases in the existing near planting pass.
+function washingtonia(batch: Batch, bark: Bark, radii: number[], rotation: number, rim: V[]) {
+  const rand = random(rotation > 0 ? 6427 : 5089)
+  const sides = rim.length
+  let prev: V[] = []
+  for (const [layer, j] of [0, 1, 3, 5, 7, 8].entries()) {
+    const t = j / 8
+    const row =
+      j === 8
+        ? rim
+        : Array.from({ length: sides }, (_, i) => bark(t, (TAU * i) / sides, radii[j] + 0.01 + rand() * 0.005))
+    if (prev.length) {
+      // Stagger the wrap by one face between courses. The shorter foot
+      // and crown take half a swatch to keep the grain at the same scale.
+      const start = j === 8 ? 214 : 200
+      const end = j === 1 ? 214 : 228
+      for (let i = 0; i < sides; i += 2) {
+        let a = 0,
+          b = 0
+        for (let k = 0; k <= 2; k++) {
+          const n = (i + k + layer) % sides
+          const v = (178 + 14 * k) / 256
+          const shade = 0.82 + 0.27 * rand()
+          const c = batch.vertex(prev[n], 0xffffff, (start + rand() * 4 - 2) / 256, v, shade * (j === 1 ? 0.63 : 1))
+          const d = batch.vertex(row[n], 0xffffff, (end + rand() * 4 - 2) / 256, v, shade * (j === 8 ? 0.65 : 1))
+          if (k) {
+            batch.triangle(a, b, d)
+            batch.triangle(a, d, c)
+          }
+          a = c
+          b = d
+        }
+      }
+    }
+    prev = row
+  }
+  // Tuck the foot of each stub into the stem. Vary the cut, tilt and
+  // width independently, leaving the youngest sheaths standing proud.
+  const radius = (t: number) => {
+    const step = t * (radii.length - 1)
+    return mix(radii[Math.floor(step)], radii[Math.ceil(step)], step % 1)
+  }
+  for (let i = 0; i < 50; i++) {
+    const t = 0.057 + (i + rand() * 0.77) * 0.0178
+    const a = rotation + i * 2.4 + rand() * 0.46
+    const width = 0.28 + rand() * 0.23
+    const rise = 0.042 + rand() * 0.029 + 0.019 * t
+    const rake = rand() * 0.43 - 0.21
+    const skew = rand() * 0.034 - 0.017
+    const cut = (side: number): V => {
+      const h = Math.min(0.995, t + rise * 0.67 + skew * side)
+      return bark(h, a + side * width + rake, Math.min(0.179, radius(h) + 0.029 + rand() * 0.013 + 0.011 * t))
+    }
+    const foot = t - rise * 0.48
+    const mirror = i % 2 === 0
+    batch.quad(
+      bark(foot, a + width * 0.87, radius(foot)),
+      bark(foot, a - width * 0.87, radius(foot)),
+      cut(-1),
+      cut(1),
+      i % 3 ? 0xfff3e3 : 0xdcd8d5,
+      (mirror ? -22 : 22) / 256,
+      30 / 256,
+      (mirror ? 255 : 233) / 256,
+      177 / 256,
+      0.4,
+      0.82 + rand() * 0.43,
+    )
+  }
+}
+
 function palm(
   site: Site,
   sprays: Batch,
@@ -284,11 +358,9 @@ function palm(
   rand: Rand,
 ) {
   const fan = scale > 0.8
-  // Keep the slender trunks and cutout crowns in the same visibility range.
-  const main = fan ? site.main : site.fine,
-    fine = site.fine
-  const sides = fan ? 10 : 6,
-    scars = fan ? 81 : 29
+  // Only the palms by the bridge keep a shadow-casting core at distance.
+  const main = fan ? site.main : site.fine
+  const sides = fan ? 10 : 6
   const girth = fan ? 1.08 : 0.83
   const bark = (t: number, a: number, r: number): V => [
     x + scale * (0.15 * t * t + Math.cos(a) * r * girth),
@@ -296,20 +368,15 @@ function palm(
     z + scale * (-0.13 * t + 0.05 * Math.sin(4 * t) + Math.sin(a) * r * girth),
   ]
   const radii = [0.141, 0.109, 0.102, 0.105, 0.11, 0.119, 0.131, 0.145, 0.087]
+  const rim: V[] = []
   let prev: number[] = []
   for (const [j, r] of radii.entries()) {
     const ring = []
     for (let i = 0; i < sides; i++) {
       const a = (i * TAU) / sides
-      ring.push(
-        main.vertex(
-          bark(j / (radii.length - 1), a, r * (0.92 + 0.15 * rand())),
-          j < 4 ? 0x836b51 : 0x69482c,
-          0,
-          0,
-          0.64 + rand() * 0.53,
-        ),
-      )
+      const point = bark(j / (radii.length - 1), a, r * (0.92 + 0.15 * rand()))
+      if (fan && j === radii.length - 1) rim.push(point)
+      ring.push(main.vertex(point, j < 4 ? 0x836b51 : 0x69482c, 0, 0, 0.64 + rand() * 0.53))
     }
     if (j) {
       for (let i = 0; i < ring.length; i++) {
@@ -322,13 +389,19 @@ function palm(
   }
   const cap = main.vertex(bark(1.02, 0, 0), 0x786533)
   for (let i = 0; i < sides; i++) main.triangle(cap, prev[(i + 1) % sides], prev[i])
+  if (fan) {
+    washingtonia(sprays, bark, radii, rotation, rim)
+    fronds(site, sprays, bark(1, 0, 0), scale, rotation, rand)
+    return
+  }
   // Cut leaf bases overlap in a loose spiral. Newer ones stand proud.
+  const scars = 29
   for (let i = 0; i < scars; i++) {
     const t = 0.065 + (i * 0.89) / scars,
       a = i * 2.4 + rotation + 0.43 * Math.sin(i * 3.8)
     const step = t * (radii.length - 1)
     const r = mix(radii[Math.floor(step)], radii[Math.ceil(step)], step % 1)
-    fine.quad(
+    site.fine.quad(
       bark(t - 0.023, a + 0.21, r * 0.92),
       bark(t, a - 0.49, r * 1.04),
       bark(t + 0.024 + 0.014 * Math.sin(a * 1.11), a - 0.17, r + 0.012 + 0.016 * t * t),
@@ -342,8 +415,7 @@ function palm(
       1.21,
     )
   }
-  if (fan) fronds(site, sprays, bark(1, 0, 0), scale, rotation, rand)
-  else feathers(sprays, bark(1, 0, 0), scale * 1.33, rand)
+  feathers(sprays, bark(1, 0, 0), scale * 1.33, rand)
 }
 
 function planter(site: Site, sprays: Batch, x: number, z: number, water: number, rotation: number, rand: Rand) {
@@ -400,7 +472,7 @@ function flowerMaterial() {
       }
     }
     // Reserve the upper half for arched palm fronds and glossy leaflets.
-    // Keep the last 64 pixels free for the porch fans and ceramics.
+    // Keep the last 64 pixels free for the porch palms and ceramics.
     if (tile === 4) {
       dab(64, 64, Math.PI / 2, 62, 1.17, 0x96813e, 1)
       // Two tapering strokes leave gaps between the narrow leaflets.

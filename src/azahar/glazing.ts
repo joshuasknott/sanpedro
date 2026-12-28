@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { cos, level, sin } from './site.ts'
 import { coat, type Lighting } from './reflections.ts'
 import { rimShader } from './waterline.ts'
+import { foyer } from './foyer.ts'
 
 // The reveal, fine linen, decorative panels and diffused back wall sit
 // at different optical depths. This is an invented shallow display behind
@@ -19,6 +20,7 @@ export function glazing(lighting: Lighting) {
       float aa=clamp(fwidth(sd),.002,.03);
       return 1.-smoothstep(-aa,aa,sd);
     }
+    ${foyer}
   `,
     `
     vec3 ray=normalize(azRay);
@@ -49,12 +51,12 @@ export function glazing(lighting: Lighting) {
                   *(1.-smoothstep(.5,4.,fwidth(wave)));
     vec2 back=pane+slope*vec2(.36,.53);
     vec2 nearPane=pane+slope*vec2(.15,.23);
-    if(flip>.5) {back.x=1.-back.x; nearPane.x=1.-nearPane.x;}
+    if(!entrance && flip>.5) {back.x=1.-back.x; nearPane.x=1.-nearPane.x;}
     float floorLevel=1.-smoothstep(.12,.26,back.y);
     float lighting = .33+.59*fract(.13+seed*.67);
     // Vary the intensity between bays. The porch has one light well
     // behind the transom and door, independent of the side curtains.
-    float lit=entrance?1.04:frosted?.095+seed2*.09:lighting;
+    float lit=entrance?.96:frosted?.095+seed2*.09:lighting;
     if(!entrance && !frosted) {
       if(high) lit*=.22+.84*smoothstep(.17,.52,seed2);
       if(seed==4.||seed==1.) lit*=.31;
@@ -69,46 +71,30 @@ export function glazing(lighting: Lighting) {
     float shade=panel(back-.5,vec2(.498),.002);
     float lamp=0.;
     if(entrance) {
-      float rib = smoothstep(.24,.27,abs(back.x-.5));
-      decor=mix(decor,timber*1.21,rib*.74);
-      float well=panel(back-vec2(.5,.586),vec2(.175,.323),.003);
-      decor=mix(decor,vec3(.68,.62,.52)*(.79+.23*back.y),well);
+      shade=1.;
       if (clerestory) {
         // Three staggered perforated lanterns hang behind the transom.
         // The pendants and their wall wash move at different depths.
-        decor=mix(vec3(.47,.436,.37),vec3(.95,.87,.715),.52+.28*pool);
-        vec2 q=pane+slope*vec2(.141,.226)-vec2(.51,.42);
-        float bay=clamp(floor(q.x/.095+.5),-1.,1.);
-        q-=vec2(bay*.095,bay*(.04+.155*bay));
+        decor=mix(vec3(.22,.19,.136),vec3(.65,.574,.46),.31+.32*min(1.3,pool));
+        decor*=.73+.27*smoothstep(.018,.18,edge);
+        vec2 q=pane+slope*vec2(.232,.31)-vec2(.51,.45);
+        float bay=clamp(floor(q.x/.122+.5),-1.,1.);
+        q-=vec2(bay*.122,bay*(.052+.136*bay));
         float cable=panel(q-vec2(0.,.56),vec2(.002,.456),0.);
-        float body=panel(q,vec2(.038,.144),.036);
-        float core=clamp(1.-abs(q.x)*26.,.0,1.);
-        vec2 pitch=q*vec2(77.,25.);
+        float body=panel(q,vec2(.051,.18),.046);
+        float core=clamp(1.-abs(q.x)*19.3,.0,1.);
+        vec2 pitch=q*vec2(56.,19.);
         vec2 grain=fract(pitch+vec2(.45*floor(pitch.y),0.))-.5;
         float mesh=1.-smoothstep(.19,.33,length(grain));
         float weave=mix(mesh,.21,smoothstep(.2,.78,fwidth(pitch.x)));
-        decor=mix(decor,vec3(.24,.142,.066)*(.4+core),max(body,cable));
-        lamp=body*(.18+core*.42+weave*1.55)+.063/(1.+dot(q,q)*38.);
+        decor=mix(decor,vec3(.248,.122,.046)*(.32+core),max(body,cable));
+        float metal=panel(vec2(q.x,abs(q.y)-.137),vec2(.052,.011),.007);
+        decor=mix(decor,vec3(.204,.128,.064)*(.5+core),metal);
+        lamp=body*(.032+core*.37+weave*2.81)*(1.-metal)+.061/(1.+dot(q,q)*38.);
       } else {
-        // Low stone console and a backlit timber surround. These are
-        // shallow display layers seen through the glass, not a floor plan.
-        float passage=panel(back-vec2(.55,.50),vec2(.237,.353),.003);
-        float surround=panel(back-vec2(.55,.5),vec2(.265,.372),.002);
-        decor=mix(decor,timber,surround);
-        vec2 light=back-vec2(.37,.789);
-        float shine=.091/(.044+dot(light,light)*3.);
-        decor=mix(decor,vec3(.79,.73,.62)*(.71+.27*back.y+shine),passage);
-        decor=mix(decor,vec3(.64,.582,.504)*(.71+.40*cos(8.*back.x)),floorLevel*.86);
-        vec2 console=nearPane-vec2(.764,.253);
-        float brass=panel(console,vec2(.142,.009),.003);
-        brass=max(brass,panel(vec2(abs(console.x)-.116,console.y+.091),vec2(.005,.092),.004));
-        decor=mix(decor,vec3(.32,.201,.088),brass);
-        vec2 bowl=console-vec2(.024,.062);
-        float clay=length(bowl*vec2(1.,1.05));
-        float glaze=1.-smoothstep(.05,.055,clay);
-        decor=mix(decor,vec3(.355,.316,.246)*(1.11-7.2*bowl.x),glaze);
-        lamp=.75*panel(back-vec2(.51,.831),vec2(.185,.005),.003);
-        lamp+=.156*exp(-abs(nearPane.x-.373)*25.)*(1.-smoothstep(.055,.28,nearPane.y));
+        vec4 display=vestibule(pane,slope);
+        decor=display.rgb;
+        lamp=display.a;
       }
     } else if (seed<2.5) {
       // Deep limewash reveals and a recessed sideboard with paired niches.
@@ -150,7 +136,7 @@ export function glazing(lighting: Lighting) {
     float spill = .47+.78*pool;
     vec3 illumination=mix(vec3(.221,.25,.279),lightColour*lit*spill+vec3(.01,.016,.034),ambient);
     inner *= illumination;
-    if (entrance && !clerestory) inner *= 1. + .55*ambient;
+    if (entrance) inner=mix(inner,decor*(.60+.64*ambient)*mix(vec3(.42,.46,.51),lightColour,ambient),clerestory?.31:.91);
     inner += lightColour*lamp*(ambient*lit+.047);
     vec3 gauze=mix(vec3(.207,.232,.247),lightColour*vec3(.368,.406,.46)*(.048+lit),ambient);
     gauze *= pleat*(.66+.23*smoothstep(.04,.85,linen.y)+.08*cos(linen.x*21.));
@@ -162,6 +148,59 @@ export function glazing(lighting: Lighting) {
     outgoingLight=mix(inner,street*vec3(.88,1.,1.02),min(.9,reflectivity))*(.71+.29*smoothstep(0.,.031,edge));
   `,
   )
+}
+
+// The porch light reaches across the individual plaster returns and down
+// onto the marble landing. Work in the entrance frame on the existing
+// masonry pass, so the pools of light don't stop at the edges of quads.
+export function porchLight(material: THREE.MeshLambertMaterial, y: number, night: THREE.IUniform<number>) {
+  const finish = material.onBeforeCompile
+  material.customProgramCacheKey = () => 'azahar-porch'
+  material.onBeforeCompile = (s, renderer) => {
+    finish.call(material, s, renderer)
+    s.uniforms.porchNight = night
+    s.uniforms.porchFloor = { value: y }
+    const varying = 'varying vec4 vPorch;\n'
+    s.vertexShader =
+      varying +
+      'uniform float porchFloor;\n' +
+      s.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      vec2 offset = position.xz - vec2(-10.29,-1.47);
+      vec2 right = vec2(-.64172,-.76694);
+      vec2 front = vec2(.76694,-.64172);
+      vec2 plan = vec2(dot(offset,right),dot(offset,front));
+      vec3 toward = vec3(right*(.2-plan.x)+front*(1.59-plan.y), 2.16+porchFloor-position.y);
+      // Ambient bounce wraps part of the way around the front posts.
+      float wrap = clamp(.48+.58*dot(normal.xzy,normalize(toward)),.26,1.);
+      vPorch = vec4(plan.x,position.y-porchFloor,plan.y,wrap);
+      `,
+      )
+    s.fragmentShader =
+      varying +
+      'uniform float porchNight;\n' +
+      s.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+      vec3 p = vPorch.xyz;
+      p.x=abs(p.x);
+      if(porchNight>.01 && p.x<4.2 && p.z>-.86 && p.z<5. && p.y<5.8) {
+        float mask = (1.-smoothstep(2.1,4.2,p.x))*smoothstep(-.86,-.32,p.z)
+                   * (1.-smoothstep(4.52,5.,p.z))*(1.-smoothstep(4.48,5.8,p.y));
+        vec3 lamp=(p-vec3(1.66,2.,.69))*vec3(1.68,.71,1.23);
+        vec3 bounce=(p-vec3(0.,2.34,.35))*vec3(.58,.48,.49);
+        float pool=.59/(1.+dot(lamp,lamp)) + .62/(1.+dot(bounce,bounce));
+        vec2 cove=vec2(p.x-1.36,p.y-4.26)*vec2(1.94,3.2);
+        float lip=.41/(1.+dot(cove,cove));
+        float gain = mask * smoothstep(.012,.53,porchNight)*(.33+.67*vPorch.w);
+        outgoingLight+=diffuseColor.rgb * (pool*vec3(1.,.58,.304)+lip*vec3(1.,.69,.395))*gain;
+      }
+      #include <opaque_fragment>
+      `,
+      )
+  }
 }
 
 // Low spill falls on the actual paving, planks and sloping soffits. Evaluate

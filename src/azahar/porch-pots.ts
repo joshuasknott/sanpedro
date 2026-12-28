@@ -3,11 +3,12 @@ import type { Site } from '../heritage/site.ts'
 import type { Batch, V } from '../world/batch.ts'
 import { porch } from './roofs.ts'
 
-// Two small swatches in the existing cutout atlas. The folded fans occupy
-// 64 × 80 texels and the patterned glaze repeats around each planter below.
+// Preserve the full width of the fan's narrow rays. Packing their long
+// axis into 48 rows leaves a 64 × 32 strip for the two Washingtonias.
 export function porchSwatches(pixels: Uint8ClampedArray) {
   const rand = random(7153)
   for (let y = 3; y < 77; y++) {
+    const row = 130 + Math.round(((y - 2) * 44) / 76)
     for (let x = 2; x < 62; x++) {
       const r = y / 76
       const line = ((x - 2) / 60) * 23
@@ -17,9 +18,10 @@ export function porchSwatches(pixels: Uint8ClampedArray) {
       if (r > tip || Math.abs(offset) > 0.56 - 0.17 * r - 0.29 * Math.pow(r / tip, 5)) continue
       const fold = 1 - Math.abs(offset) * 0.63 + Math.sin(rib * 3.14 + 0.9) * 0.11
       const a = fold * (0.93 + rand() * 0.23) * (0.71 + 0.35 * r)
-      pixels.set([157 * a, 169 * a, 101 * a, 255], ((y + 128) * 256 + 192 + x) * 4)
+      pixels.set([157 * a, 169 * a, 101 * a, 255], (row * 256 + 192 + x) * 4)
     }
   }
+  palmSkin(pixels)
   for (let j = 0; j < 48; j++) {
     for (let i = 0; i < 64; i++) {
       const u = (i - 2) / 60,
@@ -38,7 +40,48 @@ export function porchSwatches(pixels: Uint8ClampedArray) {
   }
 }
 
-// A pair of glazed pots sits on the stone landing, separate from the date
+// Weathered leaf bases wrap the stem. Crossed furrows separate the
+// sheaths, with a pale cut lip and dark checking along the fibres.
+function palmSkin(pixels: Uint8ClampedArray) {
+  const rand = random(2231)
+  const paint = (x: number, y: number, r: number, g: number, b: number) =>
+    pixels.set([r, g, b, 255], ((176 + y) * 256 + 192 + x) * 4)
+  // The stem runs across the atlas. The 28-pixel pattern wraps inside
+  // the gutters. Leave four clear columns next to the glossy leaflets.
+  for (let y = 0; y < 32; y++) {
+    const u = ((y + 26) % 28) / 28
+    const grain = rand()
+    let fibre = 0
+    for (let x = 4; x < 40; x++) {
+      const v = ((x + 22) % 28) / 28
+      const bias = 0.088 * Math.sin(TAU * u) + 0.077 * Math.sin(TAU * (2 * v - u))
+      const a = 3 * v + u + bias
+      const b = 3 * v - u + 0.19 * Math.sin(TAU * v + 0.32) + 0.5
+      const seam = Math.min(a - Math.floor(a), b - Math.floor(b))
+      fibre = fibre * 0.67 + rand() * 20 - 10
+      const cut = seam < 0.11 ? -42 : seam < 0.22 ? 28 : seam < 0.31 ? 8 : 0
+      const tone = cut + fibre + (grain - 0.5) * 21 + (rand() - 0.5) * 36
+      paint(x, y, 102 + tone, 77 + tone * 0.85, 58 + tone * 0.73)
+    }
+  }
+  // One ragged, split petiole. Thin strands outlast the broken edge.
+  for (let x = 1; x < 23; x++) {
+    const u = (x - 11.5) / 10
+    const rim = 21 + 4 * Math.sin(u * 4.9) - 6 * Math.exp(-u * u * 26) + rand() * 4
+    const strand = rand() * 34 - 17
+    const end = Math.min(30, rim + rand() ** 4 * 10)
+    for (let y = 1; y < end; y++) {
+      const w = Math.abs(u + Math.sin(y * 0.25) * 0.07)
+      if (w > 0.59 + 0.36 * Math.sin((Math.PI * y) / 30) + rand() * 0.12) continue
+      const grain = strand + rand() * 23 - 12 + Math.cos(17 * u + 0.11 * y) * 13
+      const lip = y > rim - 2 ? 38 : y > rim - 4 ? -21 : 0
+      const tone = grain + lip + 1.45 * y - 24 * w
+      paint(40 + x, y, 119 + tone, 85 + tone * 0.88, 56 + tone * 0.7)
+    }
+  }
+}
+
+// A pair of glazed pots sits on the stone landing, separate from the fan
 // palms rooted in the circular planters out in the two reflecting basins.
 export function porcelain(site: Site, batch: Batch, y: number, side: number): V {
   const [x, , z] = porch(1.66 * side, 0, 0.932)

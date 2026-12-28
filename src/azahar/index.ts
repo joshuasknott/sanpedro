@@ -13,7 +13,7 @@ import { forecourt } from './forecourt.ts'
 import { frontage, gateMaterial } from './frontage.ts'
 import { details } from './garden.ts'
 import { gardenBounce, groundLights, lightFoliage } from './garden-lights.ts'
-import { glazing, illuminate } from './glazing.ts'
+import { glazing, illuminate, porchLight } from './glazing.ts'
 import { house } from './house.ts'
 import { seating } from './seating.ts'
 import { wash } from './shade.ts'
@@ -76,7 +76,9 @@ export function createAzahar(
   }
   const bronze = gateMaterial(night, rain, visit, site)
   const sliders = doors.map((batch) => batch.addTo(root, bronze, true)!)
-  trimVilla(site.lime.addTo(root, masonryMaterial(textures.tile, textures.plaster), true))
+  const lime = masonryMaterial(textures.tile, textures.plaster)
+  porchLight(lime, y, night)
+  trimVilla(site.lime.addTo(root, lime, true))
   gardenBatch(site.main.addTo(root, paint, true)!)
   site.panels.addTo(root, glazing(lighting), true)
   gardenBatch(site.fine.addTo(near, paint)!)
