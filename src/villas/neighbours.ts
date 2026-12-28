@@ -306,11 +306,120 @@ function canopy(v: Villa, b: Batch, s: Side) {
   }
 }
 
+// The stepped street side of the house with the two collector arrays.
+// Keep the seven existing bay centres. The persiana stops are inferred,
+// in courses from the head of each opening, left to right along the wall.
+const solarBlinds: Partial<Record<number, number[]>> = {
+  16: [3, 0],
+  20: [1, 6],
+  24: [14],
+  28: [8, 0],
+}
+
+function solarWindows(v: Villa, s: Side, y: number, stops: number[], b: Batch, atlas?: Batch) {
+  const span = s.w / stops.length
+  const width = Math.min(2.06, span * 0.54)
+  const sill = y + 1.03,
+    head = y + 2.58
+  const pitch = 0.062
+  const frame = v.timber,
+    linen = 0xe4dccc
+  for (const [i, courses] of stops.entries()) {
+    const u = (i + 0.5) * span
+    const l = u - width / 2,
+      r = u + width / 2
+    const stop = head - courses * pitch
+    if (!atlas) {
+      // Raised lips catch the sun. The backing stays in the distant shell,
+      // so the amount of visible glass and room light never changes at LOD.
+      for (let j = 0; j < courses; j++) {
+        const low = stop + j * pitch + 0.009
+        b.quad(
+          at(s, l, low, -0.038),
+          at(s, r, low, -0.038),
+          at(s, r, low + 0.053, -0.064),
+          at(s, l, low + 0.053, -0.064),
+          linen,
+          1,
+          1,
+          0,
+          0,
+          0.58,
+          0.98,
+        )
+      }
+      if (courses) face(b, s, u, stop, -0.029, width, 0.035, 0x9b8e78)
+      continue
+    }
+
+    // Split the plaster around the actual hole. Keep full-storey UVs on
+    // each piece so coping shade doesn't restart above each window.
+    const plaster = (a: number, c: number, low: number, high: number, shade = 1) => {
+      b.quad(
+        at(s, a, low, 0),
+        at(s, c, low, 0),
+        at(s, c, high, 0),
+        at(s, a, high, 0),
+        v.lime,
+        1,
+        (high - low) / v.floor,
+        0,
+        (low - y) / v.floor,
+        0.94 + 0.04 * ((low - y) / v.floor),
+        (0.94 + 0.04 * ((high - y) / v.floor)) * shade,
+      )
+    }
+    plaster(i * span, l, y, y + v.floor)
+    plaster(r, (i + 1) * span, y, y + v.floor)
+    plaster(l, r, y, sill - 0.27)
+    plaster(l, r, sill - 0.27, sill - 0.1, 0.53)
+    plaster(l, r, head, y + v.floor)
+    const reveal = (a: number, low: number, c: number, high: number) =>
+      b.quad(
+        at(s, a, low, 0),
+        at(s, c, high, 0),
+        at(s, c, high, -0.2),
+        at(s, a, low, -0.2),
+        v.lime,
+        1,
+        1,
+        0,
+        0,
+        0.84,
+        0.38,
+      )
+    reveal(l, head, l, sill)
+    reveal(r, sill, r, head)
+    reveal(r, head, l, head)
+    moulding(b, s, u, sill - 0.05, -0.025, width + 0.22, 0.1, 0.35, v.stone)
+
+    face(b, s, u, sill, -0.2, width, head - sill, frame, 0.85, 0.55)
+    atlas.quad(
+      at(s, l + 0.066, sill + 0.067, -0.18),
+      at(s, r - 0.066, sill + 0.067, -0.18),
+      at(s, r - 0.066, head - 0.067, -0.18),
+      at(s, l + 0.066, head - 0.067, -0.18),
+      0xffffff,
+      1,
+      1,
+      0,
+      16 * (32 + ((i + s.id / 2) % 4)),
+    )
+    face(b, s, u, sill + 0.06, -0.145, 0.052, head - sill - 0.12, frame)
+    if (courses) face(b, s, u, stop, -0.08, width, head - stop, 0xb1a591, 0.93, 0.58)
+  }
+}
+
 // A single description drives both streaming distances. Reflective panes
 // stay in the ordinary night-lit room atlas. Slats, reveals and ironwork
 // share the existing opaque close-detail batch.
 export function fittedWindows(v: Villa, s: Side, y: number, b: Batch, atlas?: Batch) {
   const ground = y === v.base
+  const stops = !ground && v.neighbour === 'solar' && solarBlinds[s.id]
+  if (stops) {
+    solarWindows(v, s, y, stops, b, atlas)
+    return true
+  }
   const row = openings(v, s, ground)
   if (!row) {
     if (ground) return false
