@@ -491,7 +491,10 @@ function palm(m: Plant, kind: Palm, level: Level) {
         const blade = point(t, u * 2 - 1)
         const bend = t * t * curl
         m.growth = [bend * 0.31, bend * (1 - Math.abs(leaf.age - 0.5)), -bend * 0.57]
-        const p = m.uv(blade, kind, i % 2 ? 1 - u : u, t, light, tint)
+        // Curl the free pleats differently on each fan. Keep the outside
+        // edges fixed and the V coordinate exact for wind along the rib.
+        const skew = fan ? 0.28 * u * (1 - u) * t * t * Math.sin(2.31 * i + 5 * u) : 0
+        const p = m.uv(blade, kind, i % 2 ? 1 - (u + skew) : u + skew, t, light, tint)
         if (!k || !j) continue
         if (fan && j === 1) m.triangle(p - k - 1, p, p - 1)
         else m.face(p - across - 2, p - across - 1, p, p - 1)

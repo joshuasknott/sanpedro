@@ -14,7 +14,9 @@ export const tiles = {
   dateBark: [1030, 6, 244, 1012],
   palm: [1286, 6, 244, 1012],
   bark: [1542, 6, 500, 500],
-  fan: [1542, 518, 500, 500],
+  // Edge-on fan tips sample coarse mip levels. Keep the blades a full
+  // 64 texels from the opaque bark above and to the left.
+  fan: [1600, 576, 384, 384],
   date: [6, 1030, 500, 1012],
   dateSide: [518, 1030, 500, 500],
   dateTop: [518, 1542, 328, 328],
@@ -92,9 +94,69 @@ function feather(ctx: Brush, project: Plot, far: boolean) {
   if (!far) polygon(ctx, '#c1b66c', [project(0, -0.054), project(0.78, 0), project(0, 0.01)])
 }
 
-function fan(ctx: Brush, project: Plot, far: boolean) {
+// The fan opens out from a single pin to its first fold. Neighbouring
+// pleats stay together in small bundles before their free ends turn down.
+// Vary the depth of the clefts so a shrinking fan keeps both blades and sky.
+function fan(ctx: Brush, project: Plot) {
   const rand = random(462)
-  const n = far ? 21 : 41
+  const light = ['#7d9546', '#8a9d4d', '#809944', '#728d47']
+  const shade = ['#516b3a', '#486432', '#5b713a', '#62763d']
+  const hub = project(0, 0)
+  const open = 0.41 // first ring of the close mesh
+  const n = 36
+  for (let start = 0; start < n;) {
+    const count = Math.min(n - start, 2 + Math.floor(rand() * 3))
+    const centre = (2 * start + count) / n - 1
+    const length = 0.71 + 0.29 * Math.sqrt(rand()) - 0.04 * centre * centre
+    const curl = (rand() - 0.5) * 1.8 * (1 - centre * centre) - 0.77 * centre
+    const turn = rand() < 0.27 ? -1 : 1
+    for (let j = 0; j < count; j++) {
+      const s = (2 * (start + j) + 1) / n - 1
+      const rib = (t: number, offset: number) => project(t, s + (2 * offset) / n)
+      const torn = rand() < 0.2
+      const end = torn ? 0.54 + rand() * 0.17 : length - rand() * 0.086
+      const split = 0.42 + rand() * 0.09
+      const shoulder = split + (end - split) * 0.46
+      const neck = split + (end - split) * 0.81
+      const sweep = curl + ((count - 1) / 2 - j) * 0.34 + 0.25 * (rand() - 0.5)
+      const bow = 0.31 * sweep
+      const hook = 0.7 * sweep
+      const tip = rib(end, sweep)
+      const fold = rib(shoulder, bow)
+      const hinge = rib(neck, hook)
+      for (const side of [-1, 1]) {
+        const outer = side < 0 ? j === 0 : j === count - 1
+        const palette = side === turn ? light : shade
+        polygon(ctx, palette[Math.floor(rand() * palette.length)], [
+          hub,
+          rib(open, side * 0.5),
+          rib(outer ? 0.42 : split, side * 0.5),
+          rib(shoulder, bow + side * (outer ? 0.17 : 0.35)),
+          rib(neck, hook + side * (outer ? 0.16 : 0.23)),
+          tip,
+          hinge,
+          fold,
+          rib(open, 0),
+        ])
+      }
+      polygon(ctx, torn ? '#bcab62' : '#adb867', [
+        hub,
+        rib(open, -0.062),
+        rib(shoulder, bow - 0.076),
+        rib(neck, hook - 0.042),
+        tip,
+        rib(neck, hook + 0.064),
+        rib(shoulder, bow + 0.053),
+        rib(open, 0.06),
+      ])
+    }
+    start += count
+  }
+}
+
+function distantFan(ctx: Brush, project: Plot) {
+  const rand = random(462)
+  const n = 21
   for (let i = 0; i < n; i++) {
     const a = (2 * i) / n - 1,
       b = a + 2 / n,
@@ -105,18 +167,6 @@ function fan(ctx: Brush, project: Plot, far: boolean) {
     const root = project(0, m)
     polygon(ctx, rand() > 0.36 ? '#789437' : '#95a63c', [root, project(0, a), project(split, a), tip])
     polygon(ctx, rand() > 0.36 ? '#506425' : '#72772e', [root, project(0, b), project(split, b), tip])
-    if (!far) {
-      polygon(ctx, '#d2cf6f', [root, project(0.48, m - 0.004), tip])
-      if (i % 3 === 0) {
-        ctx.strokeStyle = '#c7b879'
-        ctx.lineWidth = 0.92
-        ctx.beginPath()
-        ctx.moveTo(...project(split, a))
-        const [x, y] = project(h, m)
-        ctx.quadraticCurveTo(x - 8, y + 19, x - 1, y)
-        ctx.stroke()
-      }
-    }
   }
 }
 
@@ -139,7 +189,7 @@ function silhouette(ctx: Brush, kind: Palm, top: boolean) {
       ctx.moveTo(...origin)
       ctx.lineTo(...project(0.05, 0))
       ctx.stroke()
-      fan(ctx, project, true)
+      distantFan(ctx, project)
     } else feather(ctx, project, true)
   }
 }
@@ -359,7 +409,11 @@ export function treeAtlas(textures: Textures) {
   ctx.fillStyle = '#fff'
   ctx.fillRect(1632, 1952, 320, 84)
   feather(ctx, plot(tiles.date), false)
-  fan(ctx, plot(tiles.fan), false)
+  // Give clear texels a leaf colour below the alpha cutoff. Otherwise
+  // filtering the fine tips against transparent black leaves a dark fringe.
+  ctx.fillStyle = 'rgba(104, 128, 58, 0.043)'
+  ctx.fillRect(...tiles.fan)
+  fan(ctx, plot(tiles.fan))
   for (const kind of ['date', 'fan'] as const) {
     silhouette(ctx, kind, false)
     silhouette(ctx, kind, true)
