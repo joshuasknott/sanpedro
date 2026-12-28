@@ -9,6 +9,7 @@ import { watchtower } from './towers.ts'
 import { basilica } from './basilica.ts'
 import { chapel } from './chapel.ts'
 import { hotel } from './resort.ts'
+import { orderHotelWorks } from './hotelOrder.ts'
 
 // Vertex means of the actual compiled shells. Keep the house in the crook
 // of the hotel, the apartment blocks on its east side and the Atalaya outbuilding.
@@ -47,12 +48,16 @@ export function createHeritage(assets: Assets) {
     const s = new Site(assets.streets, solids, name, x, z, radius, angle)
     build(s)
     s.stone.addTo(s.root, paint.stone, true)
-    s.lime.addTo(s.root, paint.lime, true)
-    s.main.addTo(s.root, paint.plain, true)
-    s.fine.addTo(s.near, paint.plain, false)
+    const lime = s.lime.addTo(s.root, paint.lime, true)
+    const main = s.main.addTo(s.root, paint.plain, true)
+    const fine = s.fine.addTo(s.near, paint.plain, false)
     s.panels.addTo(s.near, paint.panels, false)
     s.veil.addTo(s.root, paint.veil, false)
     if (build === hotel) {
+      orderHotelWorks(lime)
+      // Keep the east wing with the main shell for oblique views from the beach.
+      orderHotelWorks(main, -10)
+      orderHotelWorks(fine)
       // Include the gate apron and close details, leaving the transparent veil intact.
       s.root.traverse((mesh) => {
         if (mesh instanceof THREE.Mesh && !mesh.material.transparent) trimLocalBatch(mesh)
