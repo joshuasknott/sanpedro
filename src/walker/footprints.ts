@@ -70,6 +70,7 @@ export function footprints(streets: Pick<Streets, 'index' | 'shore'>) {
   let count = 0
 
   function prepare() {
+    if (mesh.material.map) return
     const normal = new THREE.BufferAttribute(new Float32Array(limit * vertices * 3), 3)
     const faces: number[] = []
     for (let i = 0; i < limit * vertices; i++) {
@@ -106,7 +107,7 @@ export function footprints(streets: Pick<Streets, 'index' | 'shore'>) {
       position.setXYZ(i, px, py + 0.0015, pz)
       uv.setXY(i, side > 0 ? u : 1 - u, v)
     }
-    if (!mesh.material.map) prepare()
+    prepare()
     const dry = ease(Math.min((inland - 2) / 5, (y - 0.22) / 0.24))
     born[count] = time
     life[count] = 1.6 + 12 * dry
@@ -152,5 +153,5 @@ export function footprints(streets: Pick<Streets, 'index' | 'shore'>) {
     mesh.visible = count > 0
   }
 
-  return { mesh, plant, update }
+  return { mesh, prepare, plant, update }
 }

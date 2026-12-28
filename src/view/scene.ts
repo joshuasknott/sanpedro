@@ -98,7 +98,7 @@ export class WorldView {
   private rain?: ReturnType<typeof createRain>
   private stones?: ReturnType<typeof createShoreView>
   readonly systems: District[] = []
-  private readonly roadMaterials: THREE.Group[] = []
+  private readonly roadMaterials: THREE.Object3D[] = []
   private readonly roadTextures = new Set<THREE.Texture>()
   private prepared = false
   readonly landmarks: THREE.Group
@@ -160,10 +160,16 @@ export class WorldView {
     this.buildings = new Buildings(assets)
     this.landmarks = createLandmarks(assets.streets.height)
     this.traffic = createTraffic(assets)
-    this.roadMaterials.push(this.rig.root, this.effects.root, this.traffic.root)
+    // The first step onto sand needs a mapped, vertex-alpha Lambert shader.
+    // Prime the real track mesh without loading the third-person body.
+    const { walker } = this.rig
+    walker.prepareTracks()
+    this.roadMaterials.push(this.rig.root, this.effects.root, this.traffic.root, walker.tracks)
     this.scene.add(
       this.rig.camera,
       this.rig.root,
+      walker.root,
+      walker.tracks,
       this.ground.root,
       this.buildings.root,
       this.landmarks,
@@ -207,7 +213,14 @@ export class WorldView {
       createClearing,
     ]) {
       const system = module(assets)
-      if (module === pedestrians || module === createPueblo || module === createUrban || module === createBajada)
+      if (
+        module === pedestrians ||
+        module === createPueblo ||
+        module === createUrban ||
+        module === createBajada ||
+        module === createGroundcover ||
+        module === createHeritage
+      )
         this.roadMaterials.push(system.root)
       game.physics.add(system.solids)
       this.scene.add(system.root)

@@ -266,5 +266,5 @@ export function createWalker(game: WalkState) {
       thigh.quaternion.premultiply(inverse)
     }
   }
-  return { root, update, tracks: marks.mesh }
+  return { root, update, tracks: marks.mesh, prepareTracks: marks.prepare }
 }

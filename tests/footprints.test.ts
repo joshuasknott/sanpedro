@@ -10,6 +10,30 @@ import { loadStreets } from './fixture.ts'
 const streets = loadStreets()
 const state = () => ({ streets, active: true, walking: true, time: 0, relocation: 0 })
 
+test('warming the sand shader once leaves the beach and the first-person rig empty until a step', () => {
+  const game = state()
+  const { root, tracks, update, prepareTracks } = createWalker(game)
+  root.visible = false
+  prepareTracks()
+  const { map } = tracks.material
+  const colours = tracks.geometry.getAttribute('color')
+  assert.ok(map?.image)
+  assert.equal(colours.itemSize, 4)
+  assert.equal(tracks.visible, false)
+  assert.equal(tracks.geometry.drawRange.count, 0)
+  prepareTracks()
+  for (let i = 0; i <= 60; ++i) {
+    game.time = i / 60
+    const z = 2110 - 2.3 * game.time
+    root.position.set(-1440, streets.surface(-1440, z), z)
+    update(1 / 60, 2.3, 0, streets.surface)
+  }
+  assert.ok(tracks.visible)
+  assert.equal(tracks.material.map, map)
+  assert.equal(tracks.geometry.getAttribute('color'), colours)
+  assert.equal(root.children.length, 0)
+})
+
 function walk(speed: number, fps: number, visible: boolean) {
   const game = state()
   const { root, tracks, update } = createWalker(game)

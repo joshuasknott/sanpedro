@@ -85,6 +85,8 @@ export class Rig {
   private systemTime = 0
   constructor(game: Session) {
     this.session = game
+    this.walker = createWalker(game)
+    this.walker.root.visible = false
     this.root.name = 'Road contact'
     this.car.root.traverse((o) => {
       if (o instanceof THREE.Mesh && !o.material.transparent) {
@@ -197,7 +199,7 @@ export class Rig {
     }
   }
 
-  private walker?: ReturnType<typeof createWalker>
+  readonly walker: ReturnType<typeof createWalker>
   private footYaw = 0
   private footX = 0
   private footZ = 0
@@ -248,10 +250,6 @@ export class Rig {
     // Advance the same gait in either camera. Tracks stay in world space
     // while the hidden body skips skinning and foot IK.
     if (!g.golf) {
-      if (!this.walker) {
-        this.walker = createWalker(g)
-        this.root.parent!.add(this.walker.root, this.walker.tracks)
-      }
       const { root, update } = this.walker
       root.visible = visible
       const turnRate = first || motion <= 0 ? 0 : turn(w.yaw - this.footYaw) / motion
@@ -421,7 +419,7 @@ export class Rig {
       this.lastRelocation = g.relocation
     }
     this.root.visible = true
-    if (this.walker) this.walker.root.visible = this.walker.tracks.visible = false
+    this.walker.root.visible = this.walker.tracks.visible = false
     if (!g.walking) this.stepsVisible = false
     this.cockpit.root.visible = false
     const photo = s === 'photo',
