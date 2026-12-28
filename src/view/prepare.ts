@@ -11,7 +11,7 @@ export function prepareRoad(
   target: THREE.WebGLRenderTarget | null,
   roots: readonly THREE.Object3D[],
   shadowMap: THREE.RenderTarget | null,
-  textures: Set<THREE.Texture>,
+  resources: Set<THREE.Texture | THREE.MeshDepthMaterial>,
 ) {
   const batch = new THREE.Group()
   // compile() traverses descendants even when no instances are visible.
@@ -19,11 +19,15 @@ export function prepareRoad(
   batch.children.push(...roots)
   let walker: THREE.InstancedMesh | undefined
   let car: THREE.Mesh | undefined
+  let uvMap: THREE.Texture | undefined
   batch.traverse((o) => {
     if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-      if (m.map?.image) textures.add(m.map)
-      if (m.alphaMap?.image) textures.add(m.alphaMap)
+      if (m.map?.image) {
+        resources.add(m.map)
+        if (m.map.channel === 0) uvMap ??= m.map
+      }
+      if (m.alphaMap?.image) resources.add(m.alphaMap)
     }
     if (!(o instanceof THREE.Mesh) || !o.castShadow) return
     if (o instanceof THREE.InstancedMesh) {
@@ -44,7 +48,20 @@ export function prepareRoad(
       // light counts. The animated pose texture also drives the depth pass.
       const depth = new THREE.Group()
       if (walker) depth.add(new THREE.InstancedMesh(walker.geometry, walker.customDepthMaterial, 1))
-      if (car) depth.add(new THREE.Mesh(car.geometry, new THREE.MeshDepthMaterial({ side: THREE.BackSide })))
+      if (car) {
+        // r188 carries the source map through to the depth program even
+        // for opaque walls. One UV0 map covers every tiled roof. A compile
+        // reads the mesh flags only and does not draw the borrowed geometry.
+        for (const params of [
+          { side: THREE.BackSide },
+          { side: THREE.DoubleSide },
+          ...(uvMap ? [{ side: THREE.DoubleSide, map: uvMap }] : []),
+        ] as const) {
+          const material = new THREE.MeshDepthMaterial(params)
+          resources.add(material)
+          depth.add(new THREE.Mesh(car.geometry, material))
+        }
+      }
       if (depth.children.length) {
         if (target !== depthTarget) renderer.setRenderTarget(depthTarget)
         scene.fog = null
@@ -55,7 +72,7 @@ export function prepareRoad(
     scene.fog = fog
     renderer.setRenderTarget(previous)
   }
-  for (const texture of textures) renderer.initTexture(texture)
+  for (const resource of resources) if (resource instanceof THREE.Texture) renderer.initTexture(resource)
   // Three r188 reflects both uniforms and attributes on the first lookup.
   for (const program of renderer.info.programs ?? []) program.getUniforms()
 }

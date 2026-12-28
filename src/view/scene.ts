@@ -99,7 +99,7 @@ export class WorldView {
   private stones?: ReturnType<typeof createShoreView>
   readonly systems: District[] = []
   private readonly roadMaterials: THREE.Object3D[] = []
-  private readonly roadTextures = new Set<THREE.Texture>()
+  private readonly roadResources = new Set<THREE.Texture | THREE.MeshDepthMaterial>()
   private prepared = false
   readonly landmarks: THREE.Group
   readonly traffic: ReturnType<typeof createTraffic>
@@ -188,8 +188,14 @@ export class WorldView {
       () => trees,
       pedestrians,
       createEstates,
-      () =>
-        createGolf(assets, this.sky.air, () => (this.rig.cockpit.root.visible ? undefined : this.camera.position)),
+      () => {
+        const golf = createGolf(assets, this.sky.air, () =>
+          this.rig.cockpit.root.visible ? undefined : this.camera.position,
+        )
+        // Only the cart glass adds a program on the approach along Calle 8.
+        this.roadMaterials.push(golf.carts)
+        return golf
+      },
       createHeritage,
       createPlaces,
       createCentro,
@@ -219,7 +225,9 @@ export class WorldView {
         module === createUrban ||
         module === createBajada ||
         module === createGroundcover ||
-        module === createHeritage
+        module === createHeritage ||
+        module === createMouth ||
+        module === createClearing
       )
         this.roadMaterials.push(system.root)
       game.physics.add(system.solids)
@@ -241,17 +249,18 @@ export class WorldView {
       this.lens.worldTarget,
       this.roadMaterials,
       this.sky.sun.shadow.map,
-      this.roadTextures,
+      this.roadResources,
     )
     this.prepared = true
   }
 
   releaseGraphics() {
     this.prepared = false
-    // Detach the old context's upload listeners even if warm-up stopped
-    // partway through. Texture.dispose() preserves the source for restore.
-    for (const texture of this.roadTextures) texture.dispose()
-    this.roadTextures.clear()
+    // Release the extra depth program references and detach upload
+    // listeners even if warm-up stopped partway through. Texture.dispose()
+    // preserves the source for restore.
+    for (const resource of this.roadResources) resource.dispose()
+    this.roadResources.clear()
     // Invalidate the throttled rear view and discard the old shadow targets
     // while their dispose listeners still belong to the lost context.
     this.rig.cockpit.mirrors.dispose()

@@ -24,6 +24,7 @@ function preload(shadows: boolean, direct = false, fail = false) {
 
   let target: THREE.WebGLRenderTarget | null = previous
   const actions: string[] = []
+  const resources = new Set<THREE.Texture | THREE.MeshDepthMaterial>()
   const renderer = {
     getRenderTarget: () => target,
     setRenderTarget: (t: THREE.WebGLRenderTarget | null) => {
@@ -42,12 +43,20 @@ function preload(shadows: boolean, direct = false, fail = false) {
         assert.ok(target)
         assert.equal(target, colour ?? shadow)
         assert.equal(main.fog, null)
-        const [walker, car] = group.children as THREE.Mesh[]
+        const [walker, car, wall, roof] = group.children as THREE.Mesh[]
         assert.ok(walker instanceof THREE.InstancedMesh)
         assert.equal(walker.material, people.customDepthMaterial)
         assert.equal(car.geometry, vehicle.geometry)
         assert.ok(car.material instanceof THREE.MeshDepthMaterial)
         assert.equal(car.material.side, THREE.BackSide)
+        for (const mesh of [wall, roof]) {
+          assert.ok(mesh.material instanceof THREE.MeshDepthMaterial)
+          assert.equal(mesh.material.side, THREE.DoubleSide)
+          assert.equal(mesh.material.map, mesh === roof ? surface.map : null)
+          assert.ok(resources.has(mesh.material))
+        }
+        assert.ok(resources.has(car.material))
+        assert.ok(!resources.has(people.customDepthMaterial as THREE.MeshDepthMaterial))
         actions.push('shadows')
         if (fail) throw Error('GL lost')
       }
@@ -61,19 +70,20 @@ function preload(shadows: boolean, direct = false, fail = false) {
       programs: [{ getUniforms: () => actions.push('uniforms') }],
     },
   } as unknown as THREE.WebGLRenderer
-  const run = () => prepareRoad(renderer, camera, world, colour, [road], shadow, new Set())
+  const run = () => prepareRoad(renderer, camera, world, colour, [road], shadow, resources)
   if (fail) assert.throws(run, /GL lost/)
   else run()
   assert.equal(target, previous)
   assert.equal(world.fog, air)
   assert.equal(road.parent, world)
   assert.equal(people.parent, road)
+  assert.equal(resources.size, shadows ? 4 : 1)
   assert.equal(people.count, 0)
   assert.equal(people.visible, false)
   return actions
 }
 
-test('a cold road prepares both depth variants and each shared texture once', () => {
+test('a cold road prepares walker, car, wall and roof depth variants and each shared texture once', () => {
   assert.deepEqual(preload(true), ['colour', 'shadows', 'texture', 'uniforms'])
   assert.deepEqual(preload(false), ['colour', 'texture', 'uniforms'])
 })
@@ -124,7 +134,7 @@ test('loss during upload and repeated restores release each shared map once per 
     scene,
     renderer,
     roadMaterials: [road],
-    roadTextures: new Set(),
+    roadResources: new Set(),
     rig: { camera: new THREE.PerspectiveCamera(), cockpit: { mirrors: { dispose: noop } } },
     sky: { sun: new THREE.DirectionalLight(), releaseGraphics: noop },
     lens: { worldTarget: null, release: noop },

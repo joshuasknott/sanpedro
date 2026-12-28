@@ -69,5 +69,5 @@ export function createGolf(assets: Assets, air?: Air, eye?: () => THREE.Vector3 
     text.update(x, z, Math.min(175, detail + 25))
     carts.update(x, z, Math.min(range, detail + 97))
   }
-  return { root, solids, update }
+  return { root, solids, update, carts: carts.root }
 }
