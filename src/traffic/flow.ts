@@ -2,7 +2,7 @@ import { clamp, mix, random } from '../math.ts'
 import type { Grid, Point, Pose } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 import { signalLens } from '../roads/signs.ts'
-import { network, radius, Route } from './routes.ts'
+import { calle7, network, radius, Route } from './routes.ts'
 import type { Start } from './routes.ts'
 import { bounds, vehicle } from './vehicles.ts'
 import type { Car } from './vehicles.ts'
@@ -222,6 +222,7 @@ function yieldPlayer(a: Driver, x: number, z: number, vx: number, vz: number, wa
 export class Flow {
   readonly drivers: Driver[] = []
   readonly moving: MovingDisc[] = []
+  private streets: Streets
   private starts: Grid<Start>
   private pool: MovingDisc[] = []
   private lastX = Infinity
@@ -235,6 +236,7 @@ export class Flow {
   private nextArrival = new Map<number, number>()
 
   constructor(streets: Streets) {
+    this.streets = streets
     this.starts = network(streets)
   }
 
@@ -247,13 +249,36 @@ export class Flow {
     this.colliders(x, z)
   }
 
+  // Only check at refill time. A line that stays on the carriageway or
+  // its verges can expose a distant car even from the opposite pavement.
+  private openStreet(p: Point, x: number, z: number) {
+    let onSeven = false
+    for (const t of [0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875]) {
+      const snap = this.streets.nearest(mix(x, p.x, t), mix(z, p.z, t), false)
+      if (!snap || snap.edge > 2) return false
+      if (snap.segment.road.id === calle7) onSeven = true
+    }
+    return onSeven
+  }
+
   private populate(x: number, z: number, initial: boolean, parked?: Pose) {
     const cars = this.drivers
     this.refill = 1.4
     for (let i = cars.length - 1; i >= 0; i--) {
       const a = cars[i],
         d = d2(a.path, x, z)
-      if (d > radius ** 2 || (a.waiting > 10 && d > 180 ** 2)) cars.splice(i, 1)
+      if (d > radius ** 2 || (a.waiting > 10 && d > 180 ** 2)) {
+        // Let departures clear the bend, including the turn onto Calle 6.
+        const road = a.path.points[1].road.id
+        if (
+          a.waiting <= 10 &&
+          d < (radius + 80) ** 2 &&
+          (road === calle7 || road === 63225155) &&
+          this.openStreet(a.path, x, z)
+        )
+          continue
+        cars.splice(i, 1)
+      }
     }
     const candidates: Start[] = []
     let desired = 0
@@ -284,7 +309,17 @@ export class Flow {
         })
       )
         continue
-      cars.push(new Driver(seed, ++this.serial, this.clock))
+      let start = seed
+      if (!initial && seed.lane.road.id === calle7 && this.openStreet(seed, x, z)) {
+        const side = seed.approach
+        if (!side) continue
+        const d = d2(side, x, z)
+        if (d < 184 ** 2 || d > radius ** 2 || this.openStreet(side, x, z)) continue
+        if (parked && d2(side, parked.x, parked.z) < 26 ** 2) continue
+        if (cars.some((a) => d2(a.path, side.x, side.z) < 25 ** 2)) continue
+        start = side
+      }
+      cars.push(new Driver(start, ++this.serial, this.clock))
       this.nextArrival.set(seed.id, this.clock + (seed.lane.road.rank === 1 ? 24 : 14) + (seed.id % 8))
       if (cars.length === count) break
     }

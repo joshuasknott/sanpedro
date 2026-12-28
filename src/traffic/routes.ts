@@ -23,9 +23,11 @@ export interface Start extends Point {
   lane: Lane
   along: number
   id: number
+  approach?: Start
 }
 
 export const radius = 315
+export const calle7 = 63225159
 const step = 1.35
 const half = 4
 
@@ -131,7 +133,25 @@ export function network(streets: Streets) {
       }
       const px = x + s * dx - right * dz,
         pz = z + s * dz + right * dx
-      starts.add(px, pz, { x: px, z: pz, lane, along: s, id: ++id }, radius)
+      const start: Start = { x: px, z: pz, lane, along: s, id: ++id }
+      // The two inbound starts either side of Calle 7E can instead round
+      // its corner. Keep the original trip ID and commit to the same turn.
+      if (road.id === calle7 && dz < 0) {
+        for (const target of [lane, ...lane.next]) {
+          const side = parents.get(target)?.find((a) => a.road.id === 187611989 && a.length > 36)
+          if (!side) continue
+          const along = side.length - 28
+          start.approach = {
+            x: side.x + along * side.dx - side.right * side.dz,
+            z: side.z + along * side.dz + side.right * side.dx,
+            lane: { ...side, next: [target] },
+            along,
+            id,
+          }
+          break
+        }
+      }
+      starts.add(px, pz, start, radius)
     }
   }
   return starts
