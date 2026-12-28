@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { deck, island, mainPool, pockets, smallPool } from '../src/azahar/basins.ts'
 import { details, garden } from '../src/azahar/garden.ts'
-import { angle, east, gardenPlot, local, south } from '../src/azahar/site.ts'
+import { angle, east, gardenPlot, local, south, walls } from '../src/azahar/site.ts'
 import { Site, type Solid } from '../src/heritage/site.ts'
 import { inside, TAU } from '../src/math.ts'
 import { geometry } from '../src/trees/geometry.ts'
@@ -63,6 +63,41 @@ test('shrubs stay inside the angled returns on both streets', () => {
           const west = -40.16 - ((z + 4.13) * 3.96) / 35.58
           const east = 3.31 + ((z + 2.18) * 0.34) / 33.33
           assert.ok(x > west + 0.17 && x < east - 0.17, `${kind} tier ${tier} at ${x.toFixed(2)}, ${z.toFixed(2)}`)
+        }
+      }
+      crown.dispose()
+    }
+  }
+})
+
+test('the broadleaf canopy clears the house, side path and drive through its full growth range', () => {
+  const { plants } = makeGarden()
+  const footprint = walls.flat()
+  const clearance = 0.04 // 35 mm wind displacement and placement rounding
+  for (const kind of ['orange', 'carob'] as const) {
+    for (const tier of [0, 1] as const) {
+      const crown = geometry(kind, tier)
+      const p = crown.getAttribute('position')
+      const shape = crown.getAttribute('treeShape')
+      for (const tree of plants) {
+        if (tree.kind !== kind) continue
+        const origin = local(tree.x, tree.z)
+        const c = Math.cos(tree.yaw + angle) * tree.width
+        const s = Math.sin(tree.yaw + angle) * tree.width
+        const where = `${kind} at ${origin.x.toFixed(2)}, ${origin.z.toFixed(2)}`
+        for (const end of [-1, 1]) {
+          for (let i = 0; i < p.count; i++) {
+            const u = p.getX(i) + end * shape.getX(i)
+            const v = p.getZ(i) + end * shape.getZ(i)
+            const x = origin.x + u * c + v * s
+            const z = origin.z + v * c - u * s
+            const y = (p.getY(i) + end * shape.getY(i)) * tree.height
+            if (z > -8.4 && z < -4) assert.ok(y > 2.1, where)
+            if (x > 0.2 && x < 1.76 && z > -0.23 && z < 24.8) assert.ok(y > 2.1, where)
+            for (const dx of [-clearance, clearance]) {
+              for (const dz of [-clearance, clearance]) assert.ok(!inside(x + dx, z + dz, footprint), where)
+            }
+          }
         }
       }
       crown.dispose()

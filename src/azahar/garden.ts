@@ -24,15 +24,15 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
     if (r) solids.push({ x, z, r: width * r })
   }
 
-  // Drive court. High canopies on the returns, below-sill planting on
+  // Drive court. High canopies on the returns, varying cover on
   // the long flank so the stepped roof reads from the street.
   plant('carob', -4.5, -9.66, 0.97, 1.13)
   plant('orange', -7.25, -9.83, 0.58, 0.72)
   plant('orange', -21.2, -9.98, 0.55, 0.68)
-  plant('orange', -0.89, -0.74, 0.52, 0.91)
-  plant('orange', 2.58, 4.48, 0.62, 0.83)
-  plant('orange', 2.44, 11.06, 0.67, 0.86)
-  plant('orange', 2.06, 23.42, 0.87, 0.75)
+  plant('orange', -1.07, -1.14, 0.49, 0.98)
+  plant('orange', 2.58, 4.48, 0.7, 1.11)
+  plant('orange', 2.44, 11.06, 1.05, 1.17)
+  plant('orange', 2.06, 23.42, 0.88, 1.15)
 
   // The west lawn opens out against the low wing. The larger trees
   // gather beyond it in the south-west corner, above the boundary.
@@ -85,19 +85,19 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
   }
   // The street side reads as a deep, nearly continuous green edge from
   // above. Let the centre dip between the citrus and the cypress.
-  bed(2.37, 0.16, 0, 4.58, 5, 0.57, 2.32, 'oleander')
-  bed(2.37, 6.27, 0.02, 7.91, 8, 0.6, 2.06, 'oleander')
-  bed(2.44, 15.51, -0.11, 7.32, 7, 0.65, 2.41, 'bougainvillea')
-  bed(2.34, 24.21, -1.36, 5.21, 4, 1.04, 2.52, 'oleander')
-  bed(-0.34, 27.31, -7.43, 1.33, 5, 1.16, 1.9, 'oleander')
-  bed(-8.17, 29.23, -10.48, 0.28, 6, 1.29, 2.78, 'bougainvillea')
-  bed(-20.25, 29.73, -7.04, -0.06, 5, 1.07, 2.17, 'oleander')
+  bed(2.37, 0.16, 0, 4.58, 5, 0.57, 3.85, 'oleander')
+  bed(2.37, 6.27, 0.02, 7.91, 8, 0.6, 3.55, 'oleander')
+  bed(2.44, 15.51, -0.11, 7.32, 7, 0.65, 3.75, 'bougainvillea')
+  bed(2.34, 24.21, -1.36, 5.21, 4, 1.04, 2.94, 'oleander')
+  bed(-0.34, 27.31, -7.43, 1.33, 5, 1.16, 2.67, 'oleander')
+  bed(-8.17, 29.23, -10.48, 0.28, 6, 1.29, 3.34, 'bougainvillea')
+  bed(-20.25, 29.73, -7.04, -0.06, 5, 1.07, 3.52, 'oleander')
   bed(-29.91, 27.17, -7.46, 2.05, 5, 1.22, 2.3, 'oleander')
   bed(-39.03, 29.2, -1.29, -10.52, 6, 1.38, 2.89, 'bougainvillea')
-  bed(-40.58, 17.47, 0.88, -10.6, 6, 1.14, 2.08, 'oleander')
+  bed(-40.58, 17.47, 0.88, -10.6, 6, 1.14, 2.94, 'oleander')
   // Follow the skew of the fluted wall. A straight bed pushes the leaf
   // tips through the last two reveals as the driveway approaches.
-  bed(-39.66, 5.78, 0.76, -8.28, 6, 0.77, 1.81, 'oleander')
+  bed(-39.66, 5.78, 0.76, -8.28, 6, 0.77, 2.6, 'oleander')
   bed(-7.41, -9.83, 5.47, 0.04, 5, 0.54, 1.37, 'oleander')
   // The aerial shows a deep green slot open to the sky between
   // the covered west wing and the polygonal bay on the approach.
@@ -120,6 +120,43 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
   // A broad crown fills the north-west corner in the July 2025 mosaic.
   plant('carob', -37.99, -10.28, 1.07, 1.41, 0.82)
   plant('orange', -37.04, -9.99, 0.53, 0.68, 1.72)
+
+  // Additional middle canopy fitted to the 20 cm PNOA strip. The crowns
+  // merge at the Calle 16 railings but stay high over the side path.
+  plant('carob', 2.48, 1.93, 0.66, 1.08, 1.62)
+  plant('carob', 2.41, 7.74, 0.53, 1.14, 2.04)
+  plant('orange', 2.59, 14.83, 0.92, 1.16, 0.62)
+  plant('carob', 2.38, 17.16, 0.6, 1.02, 3.63)
+  plant('orange', 2.34, 21.45, 0.73, 1.16, 4.46)
+  plant('carob', 1.51, 26.68, 0.98, 1.15, 5.91)
+
+  // The pool's south bank has a narrow, shaded back row. Keep the lawn
+  // at the west end open between the dates and the lower wing.
+  plant('carob', -6.21, 28.78, 1.19, 1.16, 0.48)
+  plant('orange', -10.94, 27.69, 1.17, 1.18, 5.2)
+  plant('carob', -15.95, 30, 0.85, 1.23, 4.5)
+  plant('carob', -23.69, 29.97, 1.15, 1.02, 1.44)
+  plant('orange', -29.72, 28.46, 1.13, 1.16, 5.37)
+  plant('carob', -35.18, 29.34, 1.12, 0.92, 1.86)
+  plant('orange', -40.39, 21.51, 0.93, 1.09, 2.9)
+  plant('carob', -39.62, 12.18, 1.08, 1.16, 4.23)
+  plant('orange', -40.12, 6.92, 0.91, 1.21, 2.88)
+  plant('orange', -39.4, 1.63, 0.57, 1.22, 5.25)
+
+  // On the drive side the mature crowns reach across the boundary wall.
+  // High forks clear the cars underneath and leave both gate pockets open.
+  plant('carob', -1.54, -9.995, 1.16, 1.42, 3.8)
+  plant('carob', -9.26, -9.77, 0.99, 1.32, 3.55)
+  plant('orange', -17.89, -10.05, 1.02, 1.18, 1.95)
+  plant('carob', -25.87, -10.16, 1.29, 1.26, 6.01)
+  plant('carob', -33.06, -9.91, 1.23, 1.27, 3.42)
+
+  // Dense pockets of flowering scrub bridge the gaps under the high forks.
+  plant('oleander', 2.53, 5.53, 0.52, 2.07, 1.7)
+  plant('bougainvillea', 2.42, 12.34, 0.56, 1.64, 2.5)
+  plant('oleander', 2.47, 18.06, 0.57, 1.68, 0.26)
+  plant('oleander', -19.61, 29.83, 1.26, 1.67, 4.81)
+  plant('bougainvillea', -28.65, 29.2, 1.2, 1.24, 0.74)
 }
 
 // Three distinct axes share a small gravel opening. The normal fan instance
