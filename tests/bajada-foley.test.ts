@@ -99,8 +99,8 @@ test('Azahar court, entry bridge, stone loggia, teak deck and lawn retain their 
     const { x, z } = world(u, v)
     return strike(x, z).surface
   }
-  assert.equal(at(-39, -7), 'asphalt')
-  assert.equal(at(3, -6.4), 'asphalt')
+  assert.equal(at(-39, -7), 'setts')
+  assert.equal(at(3, -6.4), 'setts')
   assert.equal(at(-8.75, -2.76), 'bridge')
   assert.equal(at(-18.34, 13.27), 'asphalt')
   assert.equal(at(-28.89, 22.67), 'bridge')

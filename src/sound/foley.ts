@@ -66,7 +66,6 @@ function contact(frame: NonNullable<Frame>, pace: number, side: number): Contact
   const { x, z, streets } = frame
   // Crossing.step also supplies a deck height for the church steps.
   if (frame.deck !== undefined) return { surface: z < -700 ? 'asphalt' : 'bridge', pace, side }
-  if (pavedDrive(x, z)) return { surface: 'setts', pace, side }
   const garden = gardenFloor(x, z, streets)
   if (garden) return { surface: garden.sound, pace, side }
   if (boardwalk(x, z) || overChopo(x, z)) return { surface: 'bridge', pace, side }

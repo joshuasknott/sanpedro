@@ -121,7 +121,7 @@ export function gardenFloor(x: number, z: number, streets: Streets) {
   const p = local(x, z)
   if (p.z < 0) {
     if (porchSurface(p.x, p.z) === 'bridge') return entry
-    if (inside(p.x, p.z, setts)) return { y: streets.surface(x, z) + lift(p.x, p.z), sound: 'asphalt' as const }
+    if (inside(p.x, p.z, setts)) return { y: streets.surface(x, z) + lift(p.x, p.z), sound: 'setts' as const }
     return
   }
   if (p.z < 9.65) return

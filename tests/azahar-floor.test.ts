@@ -17,7 +17,7 @@ test('feet and wheels follow both sloped entrances and the dressed cobbles', () 
     const { x: a, raise } = pavingPoint(u, v)
     const { x, z } = world(a, v)
     const inside = world(a - Math.sign(a) * 0.001, v)
-    assert.equal(gardenFloor(inside.x, inside.z, streets)?.sound, 'asphalt')
+    assert.equal(gardenFloor(inside.x, inside.z, streets)?.sound, 'setts')
     assert.ok(Math.abs(contactHeight(streets, inside.x, inside.z) - streets.surface(x, z) - raise) < 0.001)
     assert.ok(Math.abs(raise - (u === -41.69 || u === 5.905 ? 0.008 : 0.037)) < 0.00001)
   }
@@ -27,7 +27,7 @@ test('the setts reach the full width of the landing and run below both reflectin
   for (let k = -9; k <= 9; k++) {
     const [x, , z] = porch(k / 10, 0, 4.55)
     const step = at(x, z)
-    assert.equal(step?.sound, 'asphalt')
+    assert.equal(step?.sound, 'setts')
     assert.ok(step && Math.abs(level + 0.148 - step.y - 0.168) < 0.012)
   }
   for (const side of [-1, 1]) {
