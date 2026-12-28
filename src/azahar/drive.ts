@@ -635,9 +635,8 @@ function foliage(site: Site, x: number, z: number, r: number, h: number, tint: n
   }
 }
 
-function bedding(site: Site, water: number, dusk: THREE.IUniform<number>) {
+function bedding(site: Site, water: number, dusk: THREE.IUniform<number>, sprays: Batch) {
   const rand = random(89626)
-  const sprays = new Batch()
   for (const u of [-2.47, 2.47]) {
     const [x, , z] = porch(u, 0, 1.66)
     planter(site, sprays, x, z, water, u, rand)
@@ -773,6 +772,7 @@ export function drive(
   stone: Batch,
   water: Batch,
   dusk: THREE.IUniform<number> = { value: 0 },
+  sprays = new Batch(),
 ) {
   paving(site, stone)
   // The entry walk floats over a pair of shallow reflecting basins.
@@ -845,5 +845,5 @@ export function drive(
     const [a, b] = u > 0 ? [4.54, 4.08] : [4.08, 4.54]
     site.main.quad(p(u, h - 0.25, a), p(u, h - 0.25, b), p(u, h - 0.117, b), p(u, h - 0.117, a), 0x544132)
   }
-  bedding(site, waterY, dusk)
+  bedding(site, waterY, dusk, sprays)
 }

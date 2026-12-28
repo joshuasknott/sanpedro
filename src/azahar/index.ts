@@ -33,11 +33,11 @@ export function createAzahar(
     glass = new Batch(),
     stone = new Batch()
   house(site, y, glass)
-  drive(site, y, stone, blue, night)
+  const sprays = details(site, y)
+  drive(site, y, stone, blue, night, sprays)
   forecourt(site, y)
   terrace(site, y, blue)
   seating(site, y)
-  details(site, y)
   groundLights(site)
   const doors = frontage(site, visit)
 

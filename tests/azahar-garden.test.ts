@@ -15,8 +15,8 @@ function makeGarden() {
   const solids: Solid[] = []
   const site = new Site(streets, solids, 'garden', east, south, 60, angle)
   garden(streets, plants, solids)
-  details(site, 0.07)
-  return { plants, solids, site }
+  const sprays = details(site, 0.07)
+  return { plants, solids, site, sprays }
 }
 
 test('garden leaves the through-drive, gate recesses and side walk free', () => {
@@ -93,6 +93,27 @@ test('only the island fans and recessed tree pockets break the deck', () => {
     const { x, z } = local(p.x, p.z)
     assert.ok(!inside(x, z, mainPool) && !inside(x, z, smallPool))
   }
+})
+
+test('cypress sprays stay inside the railings and use only the green atlas swatch', () => {
+  const { sprays } = makeGarden()
+  const g = sprays.build()
+  const p = g.getAttribute('position')
+  const uv = g.getAttribute('uv')
+  const counts = [0, 0]
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      z = p.getZ(i)
+    const side = x > 0 ? 0 : 1
+    const [cx, cz, r] = side ? [-39.87, 3.47, 0.67] : [2.53, 19.04, 0.54]
+    assert.ok(Math.hypot(x - cx, z - cz) < 1.55 * r + 0.14)
+    assert.ok(x < 3.5 && x > -41)
+    assert.ok(uv.getX(i) >= 0 && uv.getX(i) <= 0.25 && uv.getY(i) >= 0 && uv.getY(i) <= 0.5)
+    counts[side]++
+  }
+  assert.ok(counts.every((n) => n > 0))
+  assert.ok(sprays.count < 600)
+  g.dispose()
 })
 
 test('garden meshes are finite with distinct elevated crowns and modest close detail', () => {

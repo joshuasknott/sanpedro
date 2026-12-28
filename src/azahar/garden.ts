@@ -279,44 +279,71 @@ function islandPalm(
   }
 }
 
-// Tapered evergreen columns punctuate the lower, softer hedges.
-function cypress(site: Site, x: number, z: number, h: number, r: number) {
-  const y = site.ground(x, z),
-    rand = random(Math.round(h * 143))
-  const { main, fine } = site
+// Keep a shaded crown for distant views and for the solid part of the
+// shadow. Up close, let new growth form the outline above the railings.
+function cypress(site: Site, sprays: Batch, x: number, z: number, h: number, r: number) {
+  const y = site.ground(x, z)
+  const rand = random(Math.round(h * 143))
+  const { main } = site
   site.solid(x, z, 0.16)
   main.cylinder(x, y - 0.1, z, 0.14, 0.08, 1.42, 7, 0x675442, false)
   const profile = [0.23, 0.81, 0.96, 1, 0.92, 0.82, 0.63, 0.46, 0.24, 0.025]
+  const step = (h - 0.68) / (profile.length - 1)
   let prev: number[] = []
   for (const [j, width] of profile.entries()) {
     const ring = []
     const t = j / (profile.length - 1)
+    const cx = x + t * 0.14
+    const base = y + 0.68 + step * j
     for (let i = 0; i < 9; i++) {
-      const a = ((i + 0.4 * (j % 2)) * TAU) / 9,
-        c = Math.cos(a),
-        s = Math.sin(a)
-      const radius = width * r * (0.88 + 0.21 * rand())
-      const p: V = [x + radius * c + t * 0.14, y + 0.68 + (h - 0.68) * t + 0.16 * rand(), z + radius * s]
-      ring.push(main.vertex(p, 0x2d492c, 0, 0, 0.54 + t * 0.53 + rand() * 0.56))
-      if (j > 0 && j < 9) {
-        const d = 0.14 * width
-        const tip: V = [p[0] + c * d, p[1] + h * (0.04 + 0.076 * rand()), p[2] + s * d]
-        tri(
-          fine,
-          [p[0] - s * d, p[1] - 0.16, p[2] + c * d],
-          tip,
-          [p[0] + s * d, p[1] - 0.16, p[2] - c * d],
-          i % 2 ? 0x355430 : 0x3f572c,
-        )
-      }
+      const a = ((i + 0.4 * (j % 2)) * TAU) / 9
+      const radius = width * r * (0.74 + 0.16 * rand())
+      const p: V = [cx + radius * Math.cos(a), base + 0.13 * rand(), z + radius * Math.sin(a)]
+      ring.push(main.vertex(p, 0x334d32, 0, 0, 0.54 + t * 0.53 + rand() * 0.5))
     }
-    if (j)
+    if (j) {
       for (let i = 0; i < 9; i++) {
         const k = (i + 1) % 9
         main.triangle(prev[i], ring[i], ring[k])
         main.triangle(prev[i], ring[k], prev[k])
       }
+    }
     prev = ring
+    if (j === profile.length - 1) continue
+
+    // Narrow, upright sprays. Reuse the first green swatch of the court
+    // planting atlas and bury each dark stem in its own ring of foliage.
+    const span = r * Math.max(width, profile[j + 1])
+    const n = Math.round(7 + (10 * span) / r)
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5 * rand()) * TAU) / n + j * 2.4
+      const c = Math.cos(a),
+        s = Math.sin(a)
+      const tilt = a + 1.1 * (rand() - 0.5)
+      const w = span * (0.32 + 0.23 * rand()) + 0.022
+      const rise = step * (1.38 + rand() * 0.62)
+      const low = base - step * (0.18 + 0.35 * rand())
+      const tip = span * (1.03 + 0.29 * rand())
+      const point = (side: number, top: number): V => {
+        const reach = top ? tip : r * width * 0.66
+        const across = side * w * (top ? 1 : 0.58)
+        return [cx + reach * c - Math.sin(tilt) * across, low + rise * top, z + reach * s + Math.cos(tilt) * across]
+      }
+      const flip = rand() < 0.5
+      sprays.quad(
+        point(-1, 0),
+        point(1, 0),
+        point(1, 1),
+        point(-1, 1),
+        i % 3 ? 0xc2ded6 : 0xe3ecd8,
+        flip ? -0.25 : 0.25,
+        0.5,
+        flip ? 0.25 : 0,
+        0,
+        0.36 + 0.16 * t,
+        0.97 + 0.32 * t + 0.46 * rand(),
+      )
+    }
   }
 }
 
@@ -488,8 +515,9 @@ export function details(site: Site, y: number) {
 
   barkLayer(site, y, bark)
   underplant(site, y)
-  cypress(site, 2.53, 19.04, 5.16, 0.54)
-  cypress(site, -39.87, 3.47, 6.85, 0.67)
+  const sprays = new Batch()
+  cypress(site, sprays, 2.53, 19.04, 5.16, 0.54)
+  cypress(site, sprays, -39.87, 3.47, 6.85, 0.67)
   const p = pockets[1]
   site.solid(p.x + 0.27, p.z, 0.35)
   banana(site, p.x + 0.14, y, p.z - 0.24, 3.84, 4.52)
@@ -517,4 +545,5 @@ export function details(site: Site, y: number) {
       v = z + dz
     yucca(site, u, site.ground(u, v), v, 0.42 + 0.14 * Math.sin(3 * u + v), true)
   }
+  return sprays
 }
