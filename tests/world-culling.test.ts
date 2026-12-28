@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
 import * as THREE from 'three'
+import { createEstates } from '../src/estates/index.ts'
 import type { Assets } from '../src/world/assets.ts'
 import { Buildings } from '../src/world/buildings.ts'
 import { trimBatch } from '../src/world/chunks.ts'
@@ -67,7 +68,7 @@ test('only the installed radial fog clips opaque building runs, independently of
   assert.deepEqual(draw(mesh, scene, camera), full)
 })
 
-test('Calle 16 keeps every potentially visible terrain and building triangle in both directions', (t) => {
+test('Calle 16 keeps every potentially visible terrain, building and frontage triangle in both directions', (t) => {
   install(t)
   const context: object = new Proxy(
     {},
@@ -93,9 +94,11 @@ test('Calle 16 keeps every potentially visible terrain and building triangle in 
     z = 960
   const ground = new Ground(assets, {} as Air, [], 64)
   const buildings = new Buildings(assets)
+  const estates = createEstates(assets)
   const region = createRegion(assets, {} as Air)
   ground.update(x, z, 265)
   buildings.update(x, z, 265, 54)
+  estates.update(x, z, 0, 265, false, 54)
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.075, 24500)
   camera.position.set(x, streets.height(x, z) + 1.7, z)
@@ -106,6 +109,7 @@ test('Calle 16 keeps every potentially visible terrain and building triangle in 
     [region, 6],
     [ground.root, -3],
     [buildings.root, 0],
+    [estates.root, -4],
   ] as const) {
     let saved = 0
     for (const yaw of [-2.506494, Math.PI - 2.506494]) {
@@ -116,24 +120,24 @@ test('Calle 16 keeps every potentially visible terrain and building triangle in 
         if (!(mesh instanceof THREE.Mesh) || mesh.material.transparent) return
         const visible = mesh.intersectsFrustum(view)
         const empty = { start: 0, count: 0 }
-        assert.equal(mesh.renderOrder, order)
+        const pool = root === estates.root && mesh.material instanceof THREE.MeshPhongMaterial
+        const fades = root === buildings.root || (root === estates.root && !pool)
+        assert.equal(mesh.renderOrder, pool ? 0 : order)
         const { index, attributes } = mesh.geometry
         scene.fog = null
         const clear = visible ? draw(mesh, scene, camera) : empty
         scene.fog = new THREE.Fog(0, 5, 180)
         const { start, count } = visible ? draw(mesh, scene, camera) : empty
-        if (root !== buildings.root) assert.deepEqual({ start, count }, clear)
+        if (!fades) assert.deepEqual({ start, count }, clear)
         if (visible) {
-          const before = root === buildings.root ? Math.min(clear.count, index.count) : index.count
+          const before = fades || pool ? Math.min(clear.count, index.count) : index.count
           saved += before - Math.min(count, index.count)
         }
         for (let i = 0; i < index.count; i += 3) {
           if (i >= start && i < start + count) continue
           for (let j = 0; j < 3; j++) corners[j].fromBufferAttribute(attributes.position, index.array[i + j])
           if (view.planes.some((p) => corners.every((v) => p.distanceToPoint(v) < 0))) continue
-          assert.ok(
-            visible && root === buildings.root && corners.every((v) => v.distanceTo(camera.position) >= 0.99 * 180),
-          )
+          assert.ok(visible && fades && corners.every((v) => v.distanceTo(camera.position) >= 0.99 * 180))
         }
       })
     }

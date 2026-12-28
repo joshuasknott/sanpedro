@@ -4,6 +4,7 @@ import { clamp } from '../math.ts'
 import type { Assets } from '../world/assets.ts'
 import { Batch } from '../world/batch.ts'
 import { Chunks, trimBatch } from '../world/chunks.ts'
+import { fadeLimit } from '../world/region.ts'
 import { finishes, privetShader, Work } from './finishes.ts'
 import { entrance } from './gates.ts'
 import { layout } from './layout.ts'
@@ -60,7 +61,7 @@ export function createEstates({ streets, textures }: Assets) {
       // shaders run. Keep the original order within each wall and gate.
       const frontage = work.addTo(group, material, true)
       if (frontage) frontage.renderOrder = -4
-      trimBatch(frontage)
+      trimBatch(frontage, 0, { fade: fadeLimit })
       trimBatch(blue.addTo(group, water))
     })
   }
