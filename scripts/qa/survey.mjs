@@ -44,6 +44,10 @@ try {
       if (app.ui.hidden === hud) app.ui.command('hide')
       app.ui.show()
       app.ui.hud.draw(1 / 60, false)
+      // After teleporting from a walking or exterior camera the shadow
+      // map can still be partial. Wait one draw for the live mirrors,
+      // otherwise the screenshot sometimes contains only their fallback.
+      if (mode === 'cockpit') app.render(1 / 60, 0)
       const t = performance.now()
       app.render(1 / 60, 0)
       const ms = performance.now() - t
