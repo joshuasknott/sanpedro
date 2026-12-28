@@ -1,4 +1,11 @@
 import { unzlibSync } from 'three/addons/libs/fflate.module.js'
+import { onRecentSite } from '../recent/planting.ts'
+import { inArcadaPath } from '../arcada/paths.ts'
+import { inAzoteaPaving } from '../azotea/paving.ts'
+import { nearEnclosure } from '../azotea/enclosures.ts'
+import { tendedGround } from '../estates/paths.ts'
+import { poolTerraces } from '../estates/pools.ts'
+import { islandBed } from '../heritage/island.ts'
 import { gardenPlot } from '../azahar/site.ts'
 import { gardenClearance } from '../playa/gardenSite.ts'
 import { laneClearance } from '../playa/lane.ts'
@@ -8,7 +15,9 @@ import { clamp, edges, random, TAU } from '../math.ts'
 import * as basins from '../places/plans.ts'
 import { cover } from '../trees/canopy.ts'
 import { bounds, plantingSites } from '../trees/siting.ts'
+import { inAdelfasLawn } from '../trees/adelfas.ts'
 import type { Assets } from '../world/assets.ts'
+import { exposureAt, FIELD_STEP, mown } from './fields.ts'
 import { drivewayMask } from './driveways.ts'
 import { checksums, packed } from './survey.ts'
 
@@ -57,7 +66,9 @@ export const TRIALS = 32
 
 export function nursery({ streets, fairways }: Assets) {
   const golf = golfExclusion(fairways)
-  const paved = drivewayMask(streets)
+  // The tree scatter defers some pools to preserve its seed sequence.
+  // Check the rendered outer edges with the other paving after all draws.
+  const paved = drivewayMask(streets, [...poolTerraces(streets), ...tendedGround])
   const { free, reserve } = plantingSites(streets)
   for (const polygons of Object.values(basins)) {
     for (const p of polygons) {
@@ -89,19 +100,25 @@ export function nursery({ streets, fairways }: Assets) {
     if (y === undefined || (hit.kind !== 0 && hit.kind !== 8) || y === streets.height(x, z)) return NaN
     return y
   }
-  return (i: number, j: number) => {
+  return (i: number, j: number, tall = false) => {
+    const step = tall ? FIELD_STEP : STEP
     const out: number[] = []
-    const roll = random(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 0x157af3)
-    const coast = streets.shore((i + 0.5) * STEP) - (j + 0.5) * STEP < 205
+    const roll = random(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ (tall ? 0x72217 : 0x157af3))
+    const coast = streets.shore((i + 0.5) * step) - (j + 0.5) * step < 205
     for (let n = 0; n < TRIALS; n++) {
-      const x = (i + roll()) * STEP,
-        z = (j + roll()) * STEP
+      const x = (i + roll()) * step,
+        z = (j + roll()) * step
+      const exposed = exposureAt(x, z)
+      if (tall && (!exposed || exposed > 204)) continue
       // Overlapping swathes of short herbs and looser tussocks. Evaluate in
       // metres, not cell space, so drifts continue across streaming boundaries.
       const swell = Math.sin(x * 0.48 + z * 0.22) + Math.cos(z * 0.88 - x * 0.39)
       const tuft = Math.sin(z * 2.3 + x * 0.41) * Math.cos(x * 1.63 - z * 0.72)
       const richness = clamp(0.51 + swell * 0.23 + tuft * 0.55)
       if (roll() > 0.12 + richness * 1.03) continue
+      // Leave corridors between the dense stands, and clear the sunniest,
+      // most disturbed surface cells identified by the aerial survey.
+      if (tall && roll() > clamp(1.15 - exposed / 218 + 0.23 * swell)) continue
       const y = soil(x, z)
       if (!Number.isFinite(y)) continue
       const green = hit.kind === 8
@@ -111,22 +128,32 @@ export function nursery({ streets, fairways }: Assets) {
       const pick = roll()
       const scrub = !green && richness > 0.61 && pick < (coast ? 0.29 : 0.095)
       const flower = !scrub && herb > 1.28 && pick > 0.6
-      const variant = scrub
-        ? 3
-        : flower
-          ? dry > 0.3
-            ? 4
-            : 5
-          : green || under > 0.6
-            ? 0
-            : dry > 0.8
-              ? 2
-              : dry > -0.3
-                ? 1
-                : 0
+      const variant = tall
+        ? pick < (exposed < 90 ? 0.28 : 0.068)
+          ? 3
+          : pick > 0.68
+            ? 2
+            : 7
+        : scrub
+          ? 3
+          : flower
+            ? dry > 0.3
+              ? 4
+              : 5
+            : green || under > 0.6
+              ? 0
+              : dry > 0.8
+                ? 2
+                : dry > -0.3
+                  ? 1
+                  : 0
       const scale = (0.55 + 0.48 * richness) * (0.74 + roll() * 0.52)
-      const width = Math.min(0.84, (scrub ? 0.72 : green ? 0.36 : 0.51) * scale)
-      const height = (scrub ? 0.47 : flower ? 0.29 : green ? 0.13 : variant === 2 ? 0.32 : 0.22) * scale
+      const width = tall
+        ? (variant === 3 ? 1.22 : 1.07) * scale
+        : Math.min(0.84, (scrub ? 0.72 : green ? 0.36 : 0.51) * scale)
+      const height = tall
+        ? (variant === 3 ? 0.73 : 0.51) * scale
+        : (scrub ? 0.47 : flower ? 0.29 : green ? 0.13 : variant === 2 ? 0.32 : 0.22) * scale
       const r = width * 0.72 + 0.025
       if (golf(x, z, r) || !free(x, z, r, false, false)) continue
       // Check the square enclosing the entire rotated footprint, not just
@@ -143,8 +170,48 @@ export function nursery({ streets, fairways }: Assets) {
       const tint = 0.72 + roll() * 0.46
       // These sites have planting or paving laid over the soil.
       // Consume the same random sequence either side of the parcel wall.
-      if (gardenPlot(x, z) || laneClearance(x, z, r) || gardenClearance(x, z, r) || paved(x, z, r)) continue
-      out.push(x, y, z, Math.cos(yaw), Math.sin(yaw), dx, dz, width, height, variant + (litter ? 8 : 0), tint)
+      if (
+        onRecentSite(x, z, r) ||
+        gardenPlot(x, z) ||
+        laneClearance(x, z, r) ||
+        gardenClearance(x, z, r) ||
+        paved(x, z, r) ||
+        islandBed(x, z, r) ||
+        inArcadaPath(x, z, r) ||
+        nearEnclosure(x, z, r) ||
+        inAzoteaPaving(x, z, r) ||
+        inAdelfasLawn(x, z, r) ||
+        // The lawn atlas samples at cell centres. Check the fringe of the
+        // clump too, or isolated dry tufts sit on the green side of the
+        // filtered edge by the canal coping and at curved drives.
+        (!exposed &&
+          (mown(x, z) || mown(x - 0.87, z) || mown(x + 0.87, z) || mown(x, z - 0.87) || mown(x, z + 0.87)))
+      )
+        continue
+      // Keep the short cover's seed stream unchanged beyond each boundary.
+      if (exposed > 204) continue
+      if (
+        exposed &&
+        (exposureAt(x - r, z) > 204 ||
+          exposureAt(x + r, z) > 204 ||
+          exposureAt(x, z - r) > 204 ||
+          exposureAt(x, z + r) > 204)
+      )
+        continue
+      const row = !tall && exposed > 92 && variant < 2 ? (pick > 0.6 ? 7 : 2) : variant
+      out.push(
+        x,
+        y,
+        z,
+        Math.cos(yaw),
+        Math.sin(yaw),
+        dx,
+        dz,
+        width,
+        height,
+        row + (litter ? 8 : 0),
+        exposed ? tint * (row === 7 || row === 2 ? 0.66 : 0.78) : tint,
+      )
     }
     return new Float32Array(out)
   }

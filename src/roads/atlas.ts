@@ -27,6 +27,9 @@ export const ink = {
   straightRight: 31,
   guide: 32,
   street: 74,
+  hotel: 87,
+  dining: 89,
+  bend: 91,
   works: 94,
   deadEnd: 95,
   walk: 96,
@@ -347,6 +350,39 @@ export function atlas() {
       for (const x of [12, 188]) box(x - 1.5, 47, 3, 6, 1.5, '#c2ced2')
     }),
   )
+  // The DGC photograph at the Calle 8 fork shows a blue hanging
+  // plate above two shorter cream fingers. The secondary restaurant
+  // lettering is interpreted. All three use spare half-height strips.
+  cell(ink.bend, () => {
+    const deep = '#284678'
+    box(-4, -5, 208, 110, 0, deep)
+    box(2, 4, 196, 92, 5, '#e6e7df')
+    box(4.3, 8, 191.4, 84, 3, deep)
+    label('CALLE 8', 103, 27, 119, 23, white)
+    stroke('#ced9ec', 1.7, 10, 42, 190, 42)
+    label('URB. GUADALMINA', 100, 58, 149, 14, '#eef2fb')
+    label('MARBELLA', 100, 79, 83, 10, '#ced9ec')
+    for (const x of [12, 188]) dot(x, 27, 2.2, '#b4bbc2')
+  })
+  for (const target of [ink.hotel, ink.dining])
+    cell(target, () => {
+      const blue = '#2e405b',
+        sand = target === ink.hotel ? '#fff4d6' : '#f8f5e7'
+      box(-4, -5, 208, 110, 0, blue)
+      poly(sand, 10, 50, 48, 5, 197, 5, 197, 95, 48, 95)
+      if (target === ink.hotel) {
+        label('HOTEL', 119, 29, 72, 16, blue)
+        label('Guadalmina', 118, 54, 135, 20, blue)
+        for (let i = 0; i < 4; i++) dot(95 + 16 * i, 78, 3, blue)
+      } else {
+        label('Restaurante', 103, 26, 102, 13, blue)
+        label('El Cortijo de', 99, 48, 124, 16, blue)
+        label('Ramiro', 100, 73, 85, 17, blue)
+        poly(blue, 165, 34, 188, 34, 177, 55)
+        stroke(blue, 2.6, 176.5, 50, 176.5, 69)
+        stroke(blue, 2.5, 168, 70, 185, 70)
+      }
+    })
   cell(ink.walk, () => {
     // The tarmac ends before the beach. Pair the route arrow with a walker.
     box(-4, -4, 208, 108, 0, white)

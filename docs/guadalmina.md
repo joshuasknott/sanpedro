@@ -1,6 +1,6 @@
 # Guadalmina Baja and the adjoining shore · 26 December 2026
 
-The reference date covers the setting and the operating status of Hotel Guadalmina. The exterior models combine records and imagery from different dates. The cadastral and aerial downloads were checked on 27 December 2026.
+The reference date covers the setting and the operating status of Hotel Guadalmina. The exterior models combine records and imagery from different dates. We checked the cadastral and aerial downloads on 27 December 2026 and reviewed the public photographs of the villa on Calle 16 on 28 December.
 
 ## Placement
 
@@ -12,13 +12,17 @@ Local coordinates below are metres east and south of 36.480° N, 4.988° W. We c
 
 ### How the streets fit together
 
-Street centrelines and junctions follow OpenStreetMap. The road surface, raised tables, pavements and turning radii have been adapted to the driving model. There are 135 lowered kerb sections serving 136 entrances. On Calle 14, two neighbouring gates share a single dropped kerb. A driveway facing a crossing or junction can use a separate approach. The narrow gated lane between Calles 10 and 11 follows a [mapped private drive](https://www.openstreetmap.org/way/1379142739). The width beneath the trees, gate designs and verge planting are estimates.
+Street centrelines and junctions follow OpenStreetMap. The road surface, raised tables, pavements and turning radii have been adapted to the driving model. There are 152 lowered kerb sections serving 153 entrances. On Calle 14, two neighbouring gates share a single dropped kerb. A driveway facing a crossing or junction can use a separate approach. The narrow gated lane between Calles 10 and 11 follows a [mapped private drive](https://www.openstreetmap.org/way/1379142739). The width beneath the trees, gate designs and verge planting are estimates.
 
-The [Dirección General del Catastro](https://www.catastro.hacienda.gob.es/webinspire/) supplies parcel boundaries, building outlines, parts, floor counts and recorded pools. In the residential strip the compiler fits 387 building models to 378 distinct survey outlines on 243 lots. Some outlines need more than one model. Upper-storey outlines shape 210 stepped profiles. The villa on Calle 16 has its own exterior model.
+The [Dirección General del Catastro](https://www.catastro.hacienda.gob.es/webinspire/) supplies parcel boundaries, building outlines, parts, floor counts and recorded pools. In the residential strip the compiler fits 385 building models to 376 distinct survey outlines on 241 lots. Some outlines need more than one model. Upper-storey outlines shape 210 stepped profiles. The villa on Calle 16 is one of those records and has its own exterior model.
 
-On 122 houses, exposed patches of clay tile on the aerial image suggest pitched roofs over 127 lower wings. The game uses shallow hips here and places the upstairs window sills above them. We also moved 21 front doors to the wall with a clear approach from the gate. These are inferred positions. Shared plots keep their earlier entrances.
+On 122 houses, exposed patches of clay tile on the aerial image suggest pitched roofs over 127 lower wings. The game uses shallow hips here and places the upstairs window sills above them. We also moved 20 front doors to the wall with a clear approach from the gate. These are inferred positions. Shared plots keep their earlier entrances.
 
-The game follows 223 plots with about 14.2 km of street frontage and 9.2 km of shared boundaries. We checked visible openings against IGN orthophotos. Where a mapped pool ran close to the street, we fitted its surround inside the garden wall. Of 147 candidate entrances, 128 fit an eligible frontage. A further 60 use paving and the approach to the building to estimate the entrance. Where neither was clear, some frontages have no gate. The compiler fitted 258 recorded pool shapes in addition to the two pools built into the Calle 16 scene. It estimated 353 roof colours and marked 1,650 potential tree crowns from aerial imagery. A second pass follows 1.44 km of garden walls where the aerial photos show low planting. It fits shrubs, small crowns and climbers along 522 stretches, leaving driveways and paved corners clear. Window arrangements, materials, gates, garden species and pavement finishes are interpretations.
+The compiler traces about 14.2 km of street frontage and 9.2 km of shared boundaries on 223 plots. We checked visible openings against IGN orthophotos. Of 147 candidate entrances, 128 fit an eligible frontage. For 60 more, the game estimates the entrance from the paving and the approach to the building. Where neither was clear, some frontages have no gate. The golf car park replaces one of the original wall runs.
+
+The compiler estimated 352 roof colours and marked 1,650 possible tree crowns. A second pass follows 1.4 km of garden walls where aerial photos show low planting. It fits shrubs and climbers along 504 stretches, leaving driveways and paved corners clear. Lawn coverage follows the colours of the terrain and stops at the fitted garden paths, courts and pool surrounds. Window arrangements, materials, gates, garden species and pavement finishes are interpretations.
+
+The estate renderer draws 507 pool waterlines, including 261 fitted to cadastral outlines. Each has a reflection captured from its own position in the game. The two pools in the Calle 16 garden are modelled separately. Lights in 58 of the estate pools are an artistic choice. The [aerial corrections](../src/estates/aerial-pools.ts) include five pools visible on the orthophoto and missing from the initial map, including the moved pool on Calle 7C.
 
 Near the golf course, the two arms of Calle 9A pass a low villa with ochre coping, a corner hedge by the garden waste bins and a flat-roofed house with a rounded skylight. The [2022 orthophoto](https://www.ign.es/wms/pnoa-historico?SERVICE=WMS&VERSION=1.3.0&CRS=CRS:84&BBOX=-5.005062,36.462214,-5.003924,36.463042&WIDTH=700&HEIGHT=630&STYLES=&FORMAT=image/jpeg&REQUEST=GetMap&LAYERS=PNOA2022) shows a house on the eastern return. The [July 2025 image](https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&CRS=CRS:84&BBOX=-5.00504,36.46222,-5.00395,36.46304&WIDTH=1150&HEIGHT=1060&STYLES=&FORMAT=image/jpeg&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage) shows this plot cleared. The game follows the later image here. The temporary screen and surface marks are inferred.
 
@@ -26,9 +30,11 @@ At the bend by Calle 7D, three drives face Calle 7 and the corner house opens on
 
 ### The villa garden
 
-The driveway, stepped roof, pair of pools and island around the palms appear together in the [IGN aerial survey](https://www.ign.es/wms-inspire/pnoa-ma) and [published exterior photography](https://www.smartmovemarbella.com/new-developments/villa-zebra). They informed the position of the portico, its timber soffit, the stone paving and the curved deck. The white walls, pond at the entrance and timber deck use original geometry and materials. Small details visible through the windows suggest rooms without recreating a floor plan.
+The curving driveway, stepped roof, pair of pools and island around the palms appear together in the [IGN aerial survey](https://www.ign.es/wms-inspire/pnoa-ma) and [published exterior photography](https://www.smartmovemarbella.com/new-developments/villa-zebra). A second [agency gallery](https://www.marbellaunique.com/property/sale-guadalmina-baja-villa-168723) shows the same exterior. We used the survey for the site shape and photographs for the portico pitch, timber soffit, grey roof edges, bronze entrance, flower beds and palm silhouettes.
 
-The local orthophoto dates to July 2025. The reference photographs date to July 2020. The two sources agree on the main features, but cannot establish the exact finishes or planting in December 2026. The game makes no claim about ownership or availability.
+Walk up the curved stone drive and look under the portico. The entrance bridge crosses a shallow pond, with palms rising through its edge. Follow the side path to the pool terrace and look back at the house. The glass reflects the garden from viewpoints placed around the villa. Rooms visible through the windows are fictional scenes created in Blender. No listing photographs are included in the game.
+
+The local orthophoto dates to July 2025. The reference photographs date to July 2020, even where they appear in more recent listings. The sources agree on the main features but cannot establish the exact finishes or planting in December 2026. The game makes no claim about ownership or availability.
 
 ## From Calle 8 to the sea
 

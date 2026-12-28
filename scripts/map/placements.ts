@@ -3,8 +3,6 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import { replacesBuilding } from '../../src/heritage/index.ts'
-import { centroid } from '../../src/math.ts'
 import { paths } from '../../src/people/routes.ts'
 import { layout } from '../../src/roads/layout.ts'
 import { Projection } from '../../src/roads/paint.ts'
@@ -37,11 +35,6 @@ export async function encodeRelief() {
 export function loadMap() {
   const shorts = (b: Buffer) => new Int16Array(b.buffer, b.byteOffset, b.byteLength / 2)
   const data = JSON.parse(read('town.json').toString('utf8')) as Town
-  // Mirror loadAssets before Streets builds its lot index.
-  data.buildings = data.buildings.filter((b) => {
-    const center = centroid(b.slice(2))
-    return !replacesBuilding(center.x, center.z)
-  })
   const ground = shorts(gunzipSync(read('surface.bin')))
   const streets = new Streets(data, shorts(read('altitude.bin')), ground)
   return { streets, ground, projection: new Projection({ streets, ground } as Assets) }

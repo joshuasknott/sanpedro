@@ -158,6 +158,7 @@ function palmIsland(site: Site, y: number, outer: P[]) {
 
 function poolEdge(site: Site, y: number, ring: P[]) {
   const corners = ring.map((_, i) => edgeFrame(ring, i))
+  let grain = 0
   for (let i = 0; i < ring.length; i++) {
     const j = (i + 1) % ring.length
     const a = corners[i],
@@ -165,7 +166,21 @@ function poolEdge(site: Site, y: number, ring: P[]) {
     const strip = (d: number, h: number, e: number, k: number, color: number) => {
       site.main.quad(a(d, y + h), b(d, y + h), b(e, y + k), a(e, y + k), color)
     }
-    strip(-0.058, 0.006, 0, 0.006, 0xb37448)
+    // A narrow teak nosing follows the curve and picks up the same damp
+    // margin as the adjacent boards. Keep the water and collision line fixed.
+    const run = Math.hypot(ring[j][0] - ring[i][0], ring[j][1] - ring[i][1]) / 6.14
+    site.stone.quad(
+      a(-0.03, y + 0.006),
+      b(-0.03, y + 0.006),
+      b(0, y + 0.006),
+      a(0, y + 0.006),
+      0xfff5eb,
+      run,
+      0.03 / 2.88,
+      grain,
+      0.015,
+    )
+    grain += run
     strip(0, 0.006, 0, -0.027, 0x78482e)
     strip(0, -0.027, 0, -0.14, 0x25988f)
     // Reserve inside the waterline, leaving the narrow walk along the wing.
@@ -188,21 +203,56 @@ function swimming(site: Site, y: number, water: Batch, main: P[], small: P[], is
     water.triangle(indices[0], indices[2], indices[3])
   }
   const shelf = main.filter(([x, z]) => x <= -15.64 && x >= -20.95 && z < 18)
-  const course = (depth: number): P[] => shelf.map(([x, z]) => [x + depth * 0.42, z + depth * 0.87])
-  let last = shelf
-  for (const [depth, color] of [
-    [0.34, 0xbbede0],
-    [0.41, 0x489f9d],
-    [0.65, 0x80dfce],
-    [0.72, 0x329f9e],
-  ]) {
-    const next = course(depth)
-    for (let i = 1; i < shelf.length; i++) tread(last[i - 1], last[i], next[i], next[i - 1], color)
-    last = next
-  }
   const first = main.indexOf(shelf[0]),
     end = main.indexOf(shelf[shelf.length - 1])
-  const basin = [...main.slice(0, first + 1), ...last, ...main.slice(end)]
+  // Follow the wall normal around the scallops so the bench stays broad
+  // through the bends, then feather its western end into the deep water.
+  const course = (depth: number): P[] =>
+    shelf.map(([x], i) => {
+      const width = depth * mix(0.22, 1, clamp((x + 20.95) / 1.26))
+      const [u, , v] = edgeFrame(main, first + i)(width, 0)
+      return [u, v]
+    })
+  const bench = course(0.35)
+  const riser = course(0.45)
+  for (let i = 1; i < shelf.length; i++) {
+    tread(shelf[i - 1], shelf[i], bench[i], bench[i - 1], 0xbbede0)
+    tread(bench[i - 1], bench[i], riser[i], riser[i - 1], 0x399d98)
+  }
+
+  // Only the eastern elbow has a second tread. Trace its rounded ends
+  // and wrap one darker riser around them, sharing the basin boundary.
+  const step = riser.slice(1, 7)
+  const nose: P[] = [
+    [-15.74, 14.973],
+    [-15.697, 15.017],
+    [-15.694, 15.068],
+    [-15.735, 15.112],
+    [-15.83, 15.14],
+    [-15.89, 15.19],
+    [-15.94, 15.29],
+    [-16.02, 15.5],
+    [-16.15, 15.81],
+    [-16.2, 15.88],
+    [-16.27, 15.9],
+    [-16.33, 15.865],
+  ]
+  const outline = [step[0], ...nose, step[step.length - 1]]
+  const toe: P[] = nose.map((_, i) => {
+    const [x, , z] = edgeFrame(outline, i + 1)(0.06, 0)
+    return [x, z]
+  })
+  fill(water, [...step, ...nose.slice().reverse()], [], (x, z) => at(x, z, 0x87dfcd))
+  fill(water, [riser[0], ...outline, riser[7], ...toe.slice().reverse()], [], (x, z) => at(x, z, 0x329f98))
+  const basin = [
+    ...main.slice(0, first + 1),
+    bench[0],
+    riser[0],
+    ...toe,
+    ...riser.slice(7),
+    bench[bench.length - 1],
+    ...main.slice(end),
+  ]
   // Only the open basin is white. Let the shader place the shelf across the
   // entire floor, independently of the triangulation of the scalloped edge.
   fill(water, basin, [isle], (x, z) => at(x, z, 0xffffff))
@@ -246,7 +296,7 @@ function setting(site: Site, x: number, y: number, z: number, angle: number) {
     color: number,
   ) {
     const [x, v, z] = point(u, h, d)
-    batch.box(x, v, z, w, height, depth, color, Math.cos(angle), Math.sin(angle), true)
+    batch.box(x, v, z, w, height, depth, color, Math.cos(angle), Math.sin(angle))
   }
   function leg(u: number, d: number, w: number, h: number, depth: number) {
     // Both ends disappear into the floor and frame. Spend those faces on
@@ -255,9 +305,9 @@ function setting(site: Site, x: number, y: number, z: number, angle: number) {
       point(u + (i === 1 || i === 2 ? w : -w) / 2, k, d + (i < 2 ? depth : -depth) / 2)
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4
-      site.main.quad(edge(i, 0), edge(j, 0), edge(j, h), edge(i, h), ivory, 1, 1, 0, 0, 0.56, 0.93)
+      site.main.quad(edge(i, 0), edge(j, 0), edge(j, h), edge(i, h), ivory, 1, 1, 0, 0, 0.38, 0.9)
     }
-    emitContact(site, (a, k, b) => point(u + a, k, d + b), w + 0.16, depth + 0.16, 0.34)
+    emitContact(site, (a, k, b) => point(u + a, k, d + b), w + 0.16, depth + 0.16, 0.51)
   }
   function rail(u: number, h: number, d: number, v: number, k: number, e: number, w: number, color: number) {
     bar(site.fine, point(u, h, d), point(v, k, e), w, color)
@@ -273,33 +323,40 @@ function setting(site: Site, x: number, y: number, z: number, angle: number) {
     height: number,
     depth: number,
     color: number,
-    bottom = true,
+    skew = 0,
+    hem?: number,
   ) {
     const front = z + depth,
       top = h + height,
       r = height * 0.39
+    const fold = (x: number, k: number, d: number) => point(x, k, d + (x - u) * skew)
     const side = (x: number) => [
-      point(x, h, z),
-      point(x, h, front - r * 0.24),
-      point(x, top - r, front),
-      point(x, top, front - r),
-      point(x, top, z),
+      fold(x, h, z),
+      fold(x, h, front - r * 0.24),
+      fold(x, top - r, front),
+      fold(x, top, front - r),
+      fold(x, top, z),
     ]
     const a = side(u - w / 2),
       b = side(u + w / 2)
-    const shade = [0.55, 0.6, 0.87, 1, 0.91]
-    for (let i = bottom ? 0 : 1; i < 5; i++) {
+    const shade = [0.4, 0.42, 0.79, 1, 0.88]
+    for (let i = 1; i < 5; i++) {
       const j = (i + 1) % 5
-      batch.quad(a[i], b[i], b[j], a[j], color, 1, 1, 0, 0, shade[i], shade[j])
+      if (i === 3 && hem) {
+        // Weave the stripe into the top face so it cannot float or flicker.
+        const band = (x: number, d: number) => fold(x, top, front - d)
+        const l = u - w / 2,
+          r = u + w / 2
+        batch.quad(a[i], b[i], band(r, 0.043), band(l, 0.039), color, 1, 1, 0, 0, 1, 0.77)
+        batch.quad(band(l, 0.039), band(r, 0.043), band(r, 0.06), band(l, 0.056), hem)
+        batch.quad(band(l, 0.056), band(r, 0.06), b[j], a[j], color, 1, 1, 0, 0, 0.8, 1)
+      } else batch.quad(a[i], b[i], b[j], a[j], color, 1, 1, 0, 0, shade[i], shade[j])
     }
     for (const end of [a, b]) {
       const v = end.map((p, i) => batch.vertex(p, color, 0, 0, shade[i]))
       if (end === b) v.reverse()
       for (let j = 1; j < 4; j++) batch.triangle(v[0], v[j], v[j + 1])
     }
-  }
-  function panel(w: number, h: number, d: number, k: number, e: number, color: number) {
-    site.main.quad(point(-w, h, d), point(-w, k, e), point(w, k, e), point(w, h, d), color)
   }
   function block(d: number, e: number, r: number) {
     const [a, , b] = point(0, 0, d),
@@ -319,45 +376,86 @@ function setting(site: Site, x: number, y: number, z: number, angle: number) {
       depth / 2.88,
     )
   }
-  return { point, box, rail, panel, block, tabletop, leg, roll }
+  return { point, box, rail, block, tabletop, leg, roll }
 }
 
-function lounger(site: Site, x: number, y: number, z: number, angle: number, cloth: boolean, shadeDepth = 2.65) {
-  const { box, rail, panel, block, point, leg, roll } = setting(site, x, y, z, angle)
-  emitContact(site, point, 1.28, shadeDepth, 0.39)
-  const tip = cloth ? 0.63 : 0.75
+// Head heights, upholstery and towel placement along the shaded row.
+const sunbeds = [
+  { tip: 0.62, fabric: 0xdedace, towel: 0x149fb5, shift: -0.042, skew: -0.09 },
+  { tip: 0.708, fabric: 0xd3cfc6, towel: 0x078da9, shift: 0.021, skew: 0.042 },
+  { tip: 0.566, fabric: 0xd9d8d1, towel: 0x117fa1, shift: -0.008, skew: -0.027 },
+  { tip: 0.684, fabric: 0xd7d2c7, towel: 0x1094b0, shift: 0.048, skew: 0.105 },
+]
+
+function lounger(
+  site: Site,
+  x: number,
+  y: number,
+  z: number,
+  angle: number,
+  bed?: (typeof sunbeds)[number],
+  shadeDepth = 2.65,
+) {
+  const { box, rail, block, point, leg, roll } = setting(site, x, y, z, angle)
+  emitContact(site, point, 1.28, shadeDepth, 0.5)
+  const tip = bed?.tip ?? 0.75
+  const fabric = bed?.fabric ?? linen
+  const height = (t: number) => mix(0.348, tip, t)
+  const back = (u: number, t: number, lift: number) => point(u, height(t) + lift, mix(-0.21, -0.92, t))
   for (const u of [-0.353, 0.353]) {
     box(site.main, u, 0.25, 0, 0.043, 0.065, 1.98, ivory)
-    rail(u, 0.265, -0.21, u, tip, -0.92, 0.04, ivory)
-    rail(u, 0.26, -0.8, u, tip - 0.1, -0.7, 0.028, bronze)
+    // The folded stays meet the underside of the hinged side rails at
+    // each recline angle. The inner flange catches light from the pool.
+    bar(site.main, back(u, 0, -0.052), back(u, 1, -0.022), 0.048, ivory)
+    const side = Math.sign(u) * 0.333
+    site.main.quad(
+      back(side, 0, -0.06),
+      back(side, 1, -0.045),
+      back(side, 1, 0),
+      back(side, 0, 0),
+      fabric,
+      1,
+      1,
+      0,
+      0,
+      0.42,
+      0.85,
+    )
+    const foot = (u: number, d: number) => point(u, 0.256, d)
+    const latch = (u: number, d: number) => point(u, height(0.69) - 0.044, d)
+    const inner = u - Math.sign(u) * 0.018
+    site.fine.quad(foot(u, -0.82), foot(u, -0.79), latch(u, -0.685), latch(u, -0.715), bronze)
+    site.fine.quad(foot(u, -0.79), foot(inner, -0.79), latch(inner, -0.685), latch(u, -0.685), 0xa49176)
     for (const d of [-0.81, 0.81]) leg(u, d, 0.048, 0.23, 0.055)
   }
-  roll(site.main, 0, 0.268, -0.21, 0.674, 0.084, 1.18, linen)
-  panel(0.34, 0.35, -0.21, tip + 0.02, -0.92, linen)
+  roll(site.main, 0, 0.268, -0.21, 0.674, 0.084, 1.18, fabric)
   for (const d of [-0.88, 0.81]) rail(-0.35, 0.24, d, 0.35, 0.24, d, 0.045, ivory)
-  // Stitched cushion divisions and the folded turquoise linen.
-  for (let i = 1; i <= 5; i++) {
-    const t = i / 6
-    const h = mix(0.35, tip + 0.02, t),
-      d = mix(-0.21, -0.92, t)
-    site.fine.quad(
-      point(-0.33, h + 0.009, d),
-      point(0.33, h + 0.009, d),
-      point(0.33, h + 0.009, d - 0.011),
-      point(-0.33, h + 0.009, d - 0.011),
-      0xb5afa0,
-    )
+
+  // A shallow crown between the stitch lines replaces floating seam strips.
+  const channels = bed ? 6 : 4
+  for (let i = 0; i < channels * 2; i++) {
+    const high = i % 2 === 1
+    const a = (u: number) => back(u, i / (channels * 2), high ? 0.009 : 0)
+    const b = (u: number) => back(u, (i + 1) / (channels * 2), high ? 0 : 0.009)
+    site.main.quad(a(-0.333), a(0.333), b(0.333), b(-0.333), fabric, 1, 1, 0, 0, high ? 1 : 0.73, high ? 0.73 : 1)
   }
-  if (cloth) {
-    const u = 0.053 * Math.cos(x * 3)
-    roll(site.fine, u, 0.352, 0.639, 0.416, 0.048, 0.222, jade, false)
-    site.fine.quad(
-      point(u - 0.208, 0.403, 0.81),
-      point(u + 0.208, 0.403, 0.81),
-      point(u + 0.208, 0.403, 0.79),
-      point(u - 0.208, 0.403, 0.79),
-      0x75c6c7,
-    )
+  site.main.quad(back(0.35, 1, -0.05), back(-0.35, 1, -0.05), back(-0.35, 1, 0), back(0.35, 1, 0), fabric)
+  if (bed) {
+    // Two offset folds with a dark tuck and a woven stripe near the hem.
+    const { shift, skew, towel } = bed
+    const d = 0.616 + shift
+    roll(site.fine, shift, 0.352, d, 0.445, 0.028, 0.234, towel, skew)
+    roll(site.fine, shift - skew * 0.1, 0.38, d + 0.003, 0.431, 0.033, 0.214, towel, skew, 0x86d3d6)
+    // Narrow wraps tucked over the raised backs, alternating left and right.
+    const side = Math.sign(shift) * 0.13
+    const wrap = (u: number, t: number, h: number) => back(side + u + skew * (1 - t), t, h)
+    const start = 0.31 + skew
+    const band = (a: number, b: number, h: number, k: number, tint: number) =>
+      site.fine.quad(wrap(-0.125, a, h), wrap(0.125, a, h), wrap(0.125, b, k), wrap(-0.125, b, k), tint)
+    band(start, start + 0.022, 0.001, 0.012, 0xd7f2e9)
+    band(start + 0.022, start + 0.061, 0.012, 0.014, towel)
+    band(start + 0.061, 1, 0.014, 0.012, 0x75baba)
+    band(1, 1.014, 0.012, -0.105, towel)
   }
   block(-0.65, 0.65, 0.36)
 }
@@ -480,34 +578,42 @@ function sideTable(site: Site, x: number, y: number, z: number, angle: number) {
 
 function canopy(site: Site, y: number) {
   const { box, point, rail } = setting(site, -26.14, y, 15.32, -0.53)
-  const base = -1.94
+  const base = -1.94,
+    hub = 2.61
   emitContact(site, (u, h, d) => point(u, h, base + d), 1.42, 1.4, 0.54)
   box(site.main, 0, 0.074, base, 0.68, 0.148, 0.65, 0xe5e4df)
   box(site.main, 0, 1.48, base, 0.079, 2.8, 0.079, ivory)
-  rail(0, 2.35, base, 0, 2.77, -1.33, 0.045, 0xc4c3be)
-  bar(site.main, point(0, 2.84, base), point(0, 2.68, 0), 0.068, ivory)
+  // Socket, pivot and central runner tie the canvas to the cantilever.
+  box(site.main, 0, 0.195, base, 0.137, 0.112, 0.137, 0xc3beb3)
+  box(site.main, 0, 2.373, base, 0.119, 0.15, 0.123, 0x968d80)
+  rail(0, 2.37, base, 0, 2.797, -1.24, 0.047, 0xb4ab9e)
+  bar(site.main, point(0, 2.84, base), point(0, 2.711, 0), 0.079, ivory)
+  box(site.main, 0, 2.565, 0, 0.089, 0.345, 0.089, 0xb3ac9f)
   const [x, , z] = point(0, 0, base)
   site.solid(x, z, 0.36)
-  // Four taut panels with dipped hems, a raised vent and underside ribs.
-  const corner = (theta: number, t: number, h: number) =>
-    point(1.68 * t * Math.cos(theta), h, 1.68 * t * Math.sin(theta))
+
+  // The corners and midpoints sit on eight ribs. Drop only the fabric
+  // between them and wrap the bound hem under the outer tips.
   for (let i = 0; i < 4; i++) {
-    const angle = Math.PI * (0.5 * i + 0.25)
-    const edge = (t: number, h: number) => {
-      const a = corner(angle, t * Math.SQRT2, h),
-        b = corner(angle + Math.PI / 2, t * Math.SQRT2, h)
-      const mid = corner(angle + Math.PI / 4, t, h - 0.045 * t)
-      return [a, mid, b]
-    }
-    const outside = edge(1, 2.174),
-      inside = edge(0.16, 2.547),
-      cap = edge(0.185, 2.588)
-    for (let j = 0; j < 2; j++) {
-      site.main.quad(outside[j], outside[j + 1], inside[j + 1], inside[j], j === 0 ? 0xf5f5ef : 0xfdfbf6)
-      const down = ([x, h, z]: V): V => [x, h - 0.04, z]
-      site.main.quad(outside[j], outside[j + 1], down(outside[j + 1]), down(outside[j]), 0xe4e4de)
-      tri(site.main, cap[j], cap[j + 1], point(0, 2.675, 0), ivory)
-      bar(site.fine, down(outside[j]), point(0, 2.55, 0), 0.024, 0xbcb9ad)
+    const a = Math.PI * 0.5 * i
+    const edge = (u: number, h: number, t = 1) =>
+      point(t * 1.68 * (Math.cos(a) - u * Math.sin(a)), h, t * 1.68 * (Math.sin(a) + u * Math.cos(a)))
+    for (let j = 0; j < 4; j++) {
+      const u = j * 0.5 - 1
+      const rim = (v: number, offset: number) =>
+        edge(v, 2.18 + offset - (Math.abs(v) === 0.5 ? 0.067 : v === 0 ? 0.024 : 0))
+      const left = rim(u, 0),
+        right = rim(u + 0.5, 0)
+      const tint = j < 2 ? 0xf7f6f1 : 0xebece9
+      site.main.quad(right, left, edge(u, 2.547, 0.16), edge(u + 0.5, 2.547, 0.16), tint, 1, 1, 0, 0, 0.99, 0.82)
+      site.main.quad(left, right, rim(u + 0.5, -0.06), rim(u, -0.06), 0xe6e3da, 1, 1, 0, 0, 1, 0.65)
+      if (j % 2) continue
+      tri(site.main, edge(u + 1, 2.588, 0.185), edge(u, 2.588, 0.185), point(0, 2.675, 0), ivory)
+      const tip = rim(u, -0.041)
+      bar(site.fine, tip, point(0, hub, 0), 0.026, 0xaa9f90)
+      const joint = edge(u, mix(hub, tip[1] - y, 0.34), 0.34)
+      const brace = (k: number) => point(0, 2.407 + k, 0)
+      site.fine.quad(brace(0), brace(0.027), joint, [joint[0], joint[1] - 0.027, joint[2]], 0x8b8174)
     }
   }
 }
@@ -517,7 +623,7 @@ function counter(site: Site, y: number) {
     z = 23.37
   const { box, rail, tabletop, point, leg } = setting(site, x, y, z, 0)
   emitContact(site, point, 1.27, 2.92, 0.19)
-  box(site.main, 0, 1.02, 0, 0.73, 0.08, 2.29, 0xab6f40)
+  box(site.main, 0, 1.02, 0, 0.73, 0.08, 2.29, 0xb67d4f)
   tabletop(1.064, 0.73, 2.29)
   for (const d of [-0.97, 0.97]) {
     for (const u of [-0.26, 0.26]) leg(u, d, 0.061, 0.988, 0.061)
@@ -527,28 +633,45 @@ function counter(site: Site, y: number) {
   for (const v of [z - 0.49, z + 0.49]) {
     const cx = x - 0.64
     emitContact(site, (u, h, d) => [cx + u, y + h, v + d], 0.59, 0.59, 0.43)
-    site.main.cylinder(cx, y + 0.702, v, 0.187, 0.187, 0.052, 12, 0xcc9051)
-    site.main.cylinder(cx, y, v, 0.134, 0.134, 0.033, 10, 0xd4d3c9)
-    site.main.cylinder(cx, y + 0.03, v, 0.029, 0.025, 0.68, 6, ivory, false)
+    site.main.cylinder(cx, y + 0.702, v, 0.179, 0.187, 0.052, 12, 0xc48a4f)
+    site.main.cylinder(cx, y, v, 0.158, 0.124, 0.036, 10, 0x9b9992)
+    site.main.cylinder(cx, y + 0.03, v, 0.034, 0.024, 0.68, 6, 0xd1cbc1, false)
+    // Open chrome footrest facing the counter, inside the seat radius.
+    for (const side of [-1, 1])
+      bar(site.fine, [cx, y + 0.262, v], [cx + 0.146, y + 0.243, v + side * 0.113], 0.018, 0x9f9e9a)
+    bar(site.fine, [cx + 0.146, y + 0.243, v - 0.12], [cx + 0.146, y + 0.243, v + 0.12], 0.023, 0xcec8bd)
     site.solid(cx, v, 0.2)
   }
   // A small citrus tray and carafe at the ends of the breakfast bar.
   box(site.fine, 0, 1.078, -0.79, 0.384, 0.03, 0.344, ivory)
   for (const u of [-0.11, 0, 0.11]) {
     for (const d of [-0.06, 0.06]) {
-      site.fine.cylinder(x + u, y + 1.094, z - 0.79 + d, 0.036, 0.056, 0.06, 6, 0xe99e27, false)
-      site.fine.cylinder(x + u, y + 1.154, z - 0.79 + d, 0.056, 0.028, 0.039, 6, 0xffc438)
+      // Share the equator normals to round out the citrus on the tray.
+      const tint = u * d > 0 ? 0xf09024 : 0xffb624
+      const fruit = (a: number, h: number, b: number, light: number) =>
+        site.fine.vertex(point(u + a, h, -0.79 + d + b), tint, 0, 0, light)
+      const foot = fruit(0, 1.09, 0, 0.4),
+        crown = fruit(u * 0.08, 1.195 + d * 0.09, 0, 1)
+      const ring = Array.from({ length: 6 }, (_, i) =>
+        fruit(0.054 * Math.cos((i * TAU) / 6 + u), 1.14, 0.054 * Math.sin((i * TAU) / 6 + u), 0.86),
+      )
+      for (let i = 0; i < 6; i++) {
+        const a = ring[i],
+          b = ring[(i + 1) % 6]
+        site.fine.triangle(foot, a, b)
+        site.fine.triangle(crown, b, a)
+      }
     }
   }
-  site.fine.cylinder(x, y + 1.064, z + 0.74, 0.075, 0.06, 0.18, 9, ivory)
+  site.fine.cylinder(x, y + 1.064, z + 0.74, 0.075, 0.06, 0.18, 9, ivory, false)
   site.fine.cylinder(x, y + 1.24, z + 0.74, 0.06, 0.031, 0.076, 9, ivory)
 }
 
 function furniture(site: Site, y: number) {
   const row = frame(-26.02, 15.58, -0.53)
-  for (const u of [-1.82, -0.72, 0.72, 1.82]) {
+  for (const [i, u] of [-1.82, -0.72, 0.72, 1.82].entries()) {
     const [x, , z] = row(u, 0, 0)
-    lounger(site, x, y, z, -0.53, true)
+    lounger(site, x, y, z, -0.53, sunbeds[i])
   }
   sideTable(site, -26.02, y, 15.58, -0.53)
   canopy(site, y)
@@ -557,12 +680,12 @@ function furniture(site: Site, y: number) {
   sideTable(site, -8.28, y, 17.58, 0)
   for (const x of [-13.82, -12.36]) armchair(site, x, y, 23.71, Math.PI, 1.22)
   sideTable(site, -13.09, y, 23.71, 0)
-  for (const x of [-32.06, -30.53]) lounger(site, x, y, 12.24, -0.25, false, 2.18)
+  for (const x of [-32.06, -30.53]) lounger(site, x, y, 12.24, -0.25, undefined, 2.18)
   sideTable(site, -31.29, y, 12.24, -0.25)
   counter(site, y)
   for (const z of [22.55, 24.35]) armchair(site, -0.49, y, z, Math.PI / 2, 0.98)
   sideTable(site, -0.49, y, 23.45, 0)
-  for (const x of [-14.64, -13.15]) lounger(site, x, site.ground(x, 26.66), 26.66, Math.PI - 0.09, false)
+  for (const x of [-14.64, -13.15]) lounger(site, x, site.ground(x, 26.66), 26.66, Math.PI - 0.09)
   sideTable(site, -13.9, site.ground(-13.9, 26.66), 26.66, -0.09)
 }
 

@@ -16,17 +16,59 @@ export function opening(id: number) {
   return { shop, door, french, side, w, h, left, y, stop }
 }
 
-// One address per quad, including mirrored sliders and upper villa setbacks.
+// These eye-level panoramas are baked from static game geometry in
+// scripts/map/reflections.mjs. Each occupies one octahedral quadrant.
+export const windowProbes = [
+  { x: -1417.35, z: 968.047 }, // Calle 16, across the entrance
+  { x: -1493.89, z: 848.35 }, // Las Adelfas, between the wings
+  { x: -1361, z: 854 }, // the cream terraces beside the chapel
+  { x: -1576.262, z: 1351.376 }, // pine-lined approach to the beach
+] as const
+export const probeHeight = 1.94
+
+// Reserved U on otherwise untextured trim. V carries the local strength
+// of a warm fixture or its spill on the paving underneath.
+export const lampUV = -4096
+
+// One address per quad, including sliders and upper villa setbacks.
 // Keep all four vertices identical so neither diagonal nor camera movement
 // can change a room's occupancy. Batch.quad emits four unshared vertices.
 export function addressRooms(geometry: THREE.BufferGeometry) {
   const p = geometry.getAttribute('position')
   const paint = geometry.getAttribute('color')
+  const uv = geometry.getAttribute('uv')
+  const size = (metres: number) => Math.min(255, Math.round(50 * metres))
   const addresses = new Uint16Array(p.count)
   const rise = new Uint16Array(p.count)
   for (let i = 0; i < p.count; i += 4) {
     const key = Math.round(p.getX(i) * 1031 + p.getZ(i) * 659 + p.getY(i) * 7919)
-    addresses.fill(key, i, i + 4)
+    // Reserve the two most significant bits for the nearest street
+    // panorama. Select at the quad centre, never per vertex or per frame.
+    const x = 0.5 * (p.getX(i) + p.getX(i + 2)),
+      z = 0.5 * (p.getZ(i) + p.getZ(i + 2))
+    let nearest = Infinity,
+      station = 0
+    for (let k = 0; k < windowProbes.length; k++) {
+      const dx = x - windowProbes[k].x,
+        dz = z - windowProbes[k].z
+      const d2 = dx * dx + dz * dz
+      if (d2 < nearest) {
+        nearest = d2
+        station = k
+      }
+    }
+    addresses.fill((key & 0x3fff) | (station << 14), i, i + 4)
+    // Sliders have no plaster. Reuse those two bytes for their width
+    // and height in 2 cm steps, so a fanlight and a door show the same
+    // room to scale. All quads in a batched run share a bay pitch.
+    if (uv && uv.getY(i) >= 32 * 16) {
+      const cols = Math.max(0.01, Math.abs(uv.getX(i + 1) - uv.getX(i)))
+      const rows = Math.max(0.01, Math.abs(uv.getY(i + 2) - uv.getY(i)))
+      const width = Math.hypot(p.getX(i + 1) - p.getX(i), p.getZ(i + 1) - p.getZ(i))
+      const height = Math.abs(p.getY(i + 2) - p.getY(i))
+      rise.fill(size(width / cols) + 256 * size(height / rows), i, i + 4)
+      continue
+    }
     // The first window row can be either at ground level or above a
     // separate entrance. Only ground runs have a darkened foot (.72-.83
     // versus .94 upstairs). Carry centimetres without changing atlas UVs.
@@ -39,22 +81,19 @@ export function addressRooms(geometry: THREE.BufferGeometry) {
   geometry.setAttribute('wallRise', new THREE.BufferAttribute(rise, 1))
 }
 
-// Linear R8. The upper 4/5 mirrors the panel sheet at half resolution.
-// The lower fifth holds four villa rooms, left to right as in glazing().
+// Linear R8. Mirrors the panel sheet at half resolution.
 // Rasterize once without a canvas readback or touching the sRGB textures.
 export function interiorMask() {
   const width = 960,
-    height = 1200
+    height = width
   const pixels = new Uint8Array(width * height)
-  for (let id = 0; id < 40; id++) {
-    const villa = id >= 36
-    const cell = villa ? 240 : 160
-    const x0 = villa ? (id - 36) * cell : (id % 6) * cell
-    const y0 = villa ? width : Math.floor(id / 6) * cell
+  for (let id = 0; id < 36; id++) {
+    const cell = 160
+    const x0 = (id % 6) * cell
+    const y0 = Math.floor(id / 6) * cell
     const { shop, door, french, w, h, left, y, stop } = opening(id)
     const blind = stop ? Math.ceil((stop - 5) / 6) * 6 + 1 : 0
-    const curtain = villa ? [115, 48, 16, 1][id - 36] / 512 : id % 3 && !door && !shop ? 1 / 3 : 0
-    const right = id === 37 ? curtain * 4 : curtain
+    const curtain = id % 3 && !door && !shop ? 1 / 3 : 0
     const lamp = [0.32, 0.69, 0.59, 0.41][id % 4]
     const pitch = w / (shop ? 3 : 2)
     const cafe = id === 25 || id === 28 || id === 29 || id === 31
@@ -62,17 +101,17 @@ export function interiorMask() {
 
     for (let i = 0; i < cell; i++) {
       const u = (i + 0.5) / cell
-      const x = u * (villa ? 512 : 320) - (villa ? 0 : left)
-      const a = villa ? u : x / w
-      if (villa ? x < 5 || x > 507 || Math.abs(x - 256) < 4 : x < 3 || x >= w - 2 || (x + 2) % pitch < 5) continue
+      const x = u * 320 - left
+      const a = x / w
+      if (x < 3 || x >= w - 2 || (x + 2) % pitch < 5) continue
       const folds = 0.56 + 0.16 * Math.sin(x * 0.28) + 0.085 * Math.sin(x * 0.53)
       const rail = french && (x + 5) % 9 < 2
       const dx = a - lamp
       for (let j = 0; j < cell; j++) {
         const v = (j + 0.5) / cell
-        const t = v * (villa ? 512 : 320) - (villa ? 0 : y)
-        const b = villa ? v : t / h
-        if (villa ? t < 4 || t > 508 : t < Math.max(6, blind) || t >= h - 5) continue
+        const t = v * 320 - y
+        const b = t / h
+        if (t < Math.max(6, blind) || t >= h - 5) continue
         if ((door || shop) && t >= 44 && t < 48) continue
         if (door && id % 2 === 0 && (t < 12 || t >= 69 || x < 12 || x >= w - 12)) continue
         if (door && x >= w * 0.72 && x < w * 0.72 + 6 && t >= 125 && t < 151) continue
@@ -107,7 +146,7 @@ export function interiorMask() {
           if (a > 0.32 && a < 0.55 && b > 0.31 && b < 0.55)
             light *= a < 0.34 || a > 0.53 || b < 0.33 || b > 0.53 ? 0.16 : 0.57
           if (b > 0.59 && b < 0.78 && (id % 4 === 3 ? a > 0.57 : a > 0.08 && a < 0.67)) light *= 0.22
-          if ((a < curtain || a > 1 - right) && b < 0.945) light = folds * (0.32 + 0.23 * Math.sin(b * 3.1))
+          if ((a < curtain || a > 1 - curtain) && b < 0.945) light = folds * (0.32 + 0.23 * Math.sin(b * 3.1))
         }
         const reveal = clamp(Math.min(a, 1 - a, b, 1 - b) * 13)
         pixels[(height - 1 - y0 - j) * width + x0 + i] = Math.round(light * reveal * 255)

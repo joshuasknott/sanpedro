@@ -87,9 +87,11 @@ Busca **Paseo Marítimo** en el mapa y sube por la avenida del Mediterráneo has
 
 El mapa abarca desde la orilla del río Guadalmina que pertenece a Estepona hasta el centro de San Pedro y Cortijo Blanco. Para recrearlo se usaron 1339 tramos de vía, 6527 contornos de edificios, datos de elevación y fotografías aéreas de distintas fechas.
 
-Entre la calle 16 y la playa, los datos del Catastro sirven de base para las parcelas, las plantas de los edificios y las piscinas. Los límites parcelarios y las ortofotos del IGN guiaron el trazado de los muros de 223 parcelas y los 135 rebajes de acera que dan servicio a 136 entradas. Las posiciones de algunos portones son aproximadas.
+Entre la calle 16 y la playa, los datos del Catastro sirven de base para las parcelas, las plantas de los edificios y las piscinas. Los límites parcelarios y las ortofotos del IGN guiaron el trazado de los muros de 223 parcelas. Hay 152 rebajes de acera para 153 entradas. Las posiciones de algunos portones son aproximadas.
 
-La documentación se revisó hasta el **26 de diciembre de 2026**. Las fachadas, la vegetación y el mobiliario urbano son interpretaciones. Los accesos, el tráfico, las carreras y la vuelta de golf se han adaptado al juego. Si vas a visitar la zona, consulta los accesos y horarios vigentes.
+En la calle 16, sigue la curva de la entrada hasta el puente de madera sobre el estanque. Al atardecer se encienden las luces del porche y en los cristales se refleja el patio. El camino lateral lleva a las dos piscinas. En la más grande hay una pequeña isla con palmeras. Las [notas sobre el jardín](docs/guadalmina.md#the-villa-garden) explican en inglés qué elementos pudimos contrastar con fotografías.
+
+El juego está ambientado el **26 de diciembre de 2026**. Revisamos las fuentes hasta el 28 de diciembre. Para la villa de la calle 16 usamos una ortofoto de julio de 2025 y fotografías del exterior de julio de 2020. Las fachadas, la vegetación y el mobiliario urbano son interpretaciones. Los accesos, el tráfico, las carreras y la vuelta de golf se han adaptado al juego. Si vas a visitar la zona, consulta los accesos y horarios vigentes.
 
 Guías en inglés · [Guadalmina Baja](docs/guadalmina.md) · [San Pedro](docs/san-pedro.md) · [La costa](docs/strand.md) · [Alumbrado de invierno](docs/invierno.md) · [Historias de las postales](docs/postcards.md)
 

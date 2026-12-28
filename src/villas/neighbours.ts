@@ -1,3 +1,4 @@
+import { albercaVents, albercaWall } from './alberca.ts'
 import type { Batch } from '../world/batch.ts'
 import { at, roofPitch, overhang } from './plan.ts'
 import type { Side, Villa } from './plan.ts'
@@ -63,7 +64,8 @@ function collectors(b: Batch, s: Side, top: number, pitch: number) {
         )
     }
   }
-  if (s.id === 4) {
+  if (s.id === 6) array(17.41, 3, 0.42)
+  else if (s.id === 4) {
     array(0.48, 6, 0.31)
     array(0.48, 6, 2.1)
   } else array(2.52, 7, 0.65)
@@ -79,7 +81,10 @@ export function roofDetails(v: Villa, b: Batch, sides: Side[], top: number, pitc
     }
     switch (v.neighbour) {
       case 'cream':
-        if (s.id === 8 || s.id === 22) stack(v, b, s, s.w * 0.36, top, 1.76, 1.12)
+        if (s.id === 6) {
+          collectors(b, s, top, pitch)
+          albercaVents(v, b, s, top)
+        }
         break
       case 'apricot':
         if (s.id === 28) stack(v, b, s, 3.8, top, 1.91, 2.06)
@@ -414,6 +419,7 @@ function solarWindows(v: Villa, s: Side, y: number, stops: number[], b: Batch, a
 // stay in the ordinary night-lit room atlas. Slats, reveals and ironwork
 // share the existing opaque close-detail batch.
 export function fittedWindows(v: Villa, s: Side, y: number, b: Batch, atlas?: Batch) {
+  if (v.neighbour === 'cream' && albercaWall(v, s, y, b, atlas)) return true
   const ground = y === v.base
   const stops = !ground && v.neighbour === 'solar' && solarBlinds[s.id]
   if (stops) {

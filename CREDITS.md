@@ -41,7 +41,9 @@ The following [Poly Haven](https://polyhaven.com/license) assets are [CC0](https
 
 ## Artwork and sound
 
-The car, architecture, courses, props, foliage meshes, people, signs and lighting use authored geometry and procedural materials. The foliage cutout atlas in `public/art/foliage.webp` was generated with OpenAI image generation and converted to WebP.
+The car, architecture, courses, props, foliage meshes, people, signs and lighting use authored geometry and procedural materials. The room images in `public/art/rooms.webp` are fictional scenes rendered with [Blender](https://www.blender.org/) from [the room modelling script](scripts/map/rooms.py). The window and water [reflection maps](scripts/map/reflections.mjs) show the game's own scenery. Published exterior photographs were used as [visual references](docs/guadalmina.md#the-villa-garden) only.
+
+The foliage cutout atlas in `public/art/foliage.webp` was generated with OpenAI image generation and converted to WebP.
 
 <details>
 <summary>Foliage generation prompt</summary>

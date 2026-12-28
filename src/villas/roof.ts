@@ -1,3 +1,6 @@
+import { azotea } from '../estates/azotea.ts'
+import { albercaHip } from './alberca.ts'
+import { calle4cDetails, calle4cRoofs, isCalle4C } from './calle4c.ts'
 import { calle10Setback, isCalle10 } from './calle10.ts'
 import type { Tiles } from './material.ts'
 import { ShapeUtils, Vector2 } from 'three'
@@ -109,6 +112,7 @@ function soffits(v: Villa, sides: Side[], rim: Side[], solid: Batch, y: number) 
 }
 
 function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, top = v.top, rim?: Side[]) {
+  const fitted = v.neighbour === 'cream' && !rim && !v.annex
   const { clay, seed } = v
   // Shallow cross-wings tuck below the first-floor stone sills.
   const pitch = rim ? 0.215 : roofPitch(v)
@@ -125,6 +129,8 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, 
       k = vertex(c, ux, uz)
     if (start) tiles.triangle(i, vertex(b, ux, uz), k)
     if (end) tiles.triangle(i, k, vertex(d, ux, uz))
+    // The fitted roof supplies every cap, including its oblique hips.
+    if (fitted) continue
     // Raised hip tiles, only along convex seams and never in the valleys.
     if ((d[0] - a[0]) * ux + (d[2] - a[2]) * uz > 1.45) {
       // A cap is wider than the ridge it covers. Start it inside the roof
@@ -138,7 +144,7 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, 
       joint(solid, from, to, clay)
     }
   }
-  for (const [a, b] of shape.ridges) joint(solid, surface(a), surface(b), clay)
+  for (const [a, b] of shape.ridges) joint(solid, surface(a), surface(b), fitted ? v.stone : clay)
   for (const cap of shape.decks)
     deck(
       solid,
@@ -213,6 +219,7 @@ function tiled(v: Villa, sides: Side[], shape: Hip, solid: Batch, tiles: Tiles, 
     )
   }
   if (v.fork) return
+  if (!rim && isCalle4C(v)) return calle4cDetails(v, solid)
   if (v.neighbour) {
     roofDetails(v, solid, sides, top, pitch, !!rim)
     return
@@ -244,6 +251,7 @@ function flat(v: Villa, p: number[], sides: Side[], solid: Batch, y = v.top) {
     solid.quad(b, a, raised(a, h), raised(b, h), v.stone, 1, 1, 0, 0, 0.51, 0.91)
     solid.quad(raised(r, -0.18), raised(l, -0.18), raised(a, -0.18), raised(b, -0.18), v.stone)
   }
+  if (azotea(v, p, solid, y)) return
   if (v.fork === 'oculus') {
     // The low circular roof light sits on the western end of the upper plate.
     const [x, , z] = at(sides[8], 3, 0, -2.85)
@@ -344,7 +352,8 @@ function splitWing(v: Villa, solid: Batch, tiles: Tiles, y: number, rim?: Side[]
 
 export function roof(v: Villa, solid: Batch, tiles: Tiles) {
   if (v.tiers) {
-    for (const t of v.tiers) {
+    const calle4c = isCalle4C(v)
+    for (const t of calle4c ? calle4cRoofs(v.tiers) : v.tiers) {
       const y = v.base + (t.start + t.count) * v.floor
       if (t.rim) {
         if (v.fork === 'ironwork' && splitWing(v, solid, tiles, y, t.rim)) continue
@@ -352,7 +361,10 @@ export function roof(v: Villa, solid: Batch, tiles: Tiles) {
         if (wing) tiled(v, t.sides, wing, solid, tiles, y, t.rim)
         else surveyedTerrace(v, solid, t.p, t.rim, y)
       } else {
-        const form = !v.modern && hip(t.p, 4.8 + (v.seed % 9) * 0.24)
+        const form =
+          v.neighbour === 'cream' && !v.annex
+            ? albercaHip(t.sides)
+            : !v.modern && hip(t.p, calle4c ? 6.1 : 4.8 + (v.seed % 9) * 0.24)
         if (form) tiled(v, t.sides, form, solid, tiles, y)
         else flat(v, t.p, t.sides, solid, y)
       }

@@ -5,11 +5,13 @@ import { treeAtlas } from './atlas.ts'
 import { species } from './crowns.ts'
 import type { Species } from './crowns.ts'
 import { trimCrowns } from './draw.ts'
+import { hedgeSprays } from './hedge.ts'
 import { addFlex, geometry } from './geometry.ts'
 import type { Level } from './geometry.ts'
 import { plantings } from './planting.ts'
 import type { Planting } from './planting.ts'
 import { wellBuilder } from './wells.ts'
+import { adelfasBeds, adelfasHedges } from './adelfas.ts'
 import { wallPlants, type WallPlant } from './wall-plants.ts'
 
 interface Tree extends Planting, Partial<Pick<WallPlant, 'depth' | 'lift' | 'bloom'>> {
@@ -36,6 +38,7 @@ class Layer {
   private rows: Tree[] = []
   private first = Infinity
   private end = 0
+  private pack?: ReturnType<typeof trimCrowns>
 
   constructor(root: THREE.Group, material: THREE.Material, kind: Species, level: Level) {
     const g = geometry(kind, level)
@@ -53,7 +56,7 @@ class Layer {
     // The active slots change on moves and teleports. Only the two tiers
     // with fixed geometry can use per-pass bounds. Far cards turn to face the eye.
     mesh.frustumCulled = false
-    if (shadows) trimCrowns(mesh)
+    if (shadows) this.pack = trimCrowns(mesh)
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
@@ -110,8 +113,20 @@ class Layer {
     tree.layer = undefined
   }
 
-  flush() {
+  private swap = (i: number, j: number) => {
+    const a = this.rows[i],
+      b = this.rows[j]
+    this.rows[i] = b
+    this.rows[j] = a
+    a.slot = j
+    b.slot = i
+    this.write(a)
+    this.write(b)
+  }
+
+  flush(view?: THREE.Frustum) {
     this.mesh.count = this.rows.length
+    if (view) this.pack?.(view, this.swap)
     this.mesh.visible = this.rows.length > 0
     const count = Math.min(this.rows.length, this.end) - this.first
     if (count > 0) {
@@ -253,7 +268,7 @@ function distantMaterial(source: THREE.MeshLambertMaterial) {
   return material
 }
 
-export function createTrees({ streets, textures, placements }: Assets) {
+export function createTrees({ streets, textures, placements }: Assets, camera?: THREE.PerspectiveCamera) {
   const root = new THREE.Group()
   root.name = 'San Pedro · jardines y arbolado'
   const { plants, solids } = import.meta.env.PROD ? placements!.trees : plantings(streets)
@@ -284,8 +299,10 @@ export function createTrees({ streets, textures, placements }: Assets) {
     }
     cell.items.push({ ...p, slot: -1 })
   }
-  for (const p of plants) insert(p)
+  for (const p of plants) hedgeSprays(p, insert)
   for (const shrub of wallPlants()) insert(shrub)
+  for (const shrub of adelfasHedges()) insert(shrub)
+  for (const shrub of adelfasBeds()) insert(shrub)
 
   function move(tree: Tree, layer?: Layer) {
     if (tree.layer === layer) return
@@ -307,7 +324,21 @@ export function createTrees({ streets, textures, placements }: Assets) {
     lastRange = 0,
     lastDetail = 0,
     stamp = 0
+  // Repacks piggyback on the tree streamer. When turning in place we can
+  // keep the current cells and just bring the new view to the front.
+  const view = new THREE.Frustum()
+  const projection = new THREE.Matrix4()
+  const heading = new THREE.Quaternion()
   const active = new Set<Cell>()
+  function flush() {
+    if (camera) {
+      camera.updateWorldMatrix(true, false)
+      projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      view.setFromProjectionMatrix(projection, camera.coordinateSystem, camera.reversedDepth)
+      heading.copy(camera.quaternion)
+    }
+    for (const layer of layers) layer.flush(camera ? view : undefined)
+  }
   let wind: ReturnType<typeof canopyPasses> | undefined
   function update(x: number, z: number, time: number, range: number, _evening?: boolean, detail = 110) {
     // Keep Eco and low Auto on the original static path. Change only the
@@ -322,7 +353,10 @@ export function createTrees({ streets, textures, placements }: Assets) {
       }
     }
     if (moving) moving.time.value = time
-    if ((lastX - x) ** 2 + (lastZ - z) ** 2 < 3.24 && range === lastRange && detail === lastDetail) return
+    if ((lastX - x) ** 2 + (lastZ - z) ** 2 < 3.24 && range === lastRange && detail === lastDetail) {
+      if (camera && Math.abs(heading.dot(camera.quaternion)) < 0.998) flush()
+      return
+    }
     lastX = x
     lastZ = z
     lastDetail = detail
@@ -377,7 +411,7 @@ export function createTrees({ streets, textures, placements }: Assets) {
       cell.stamp = 0
       active.delete(cell)
     }
-    for (const layer of layers) layer.flush()
+    flush()
   }
   return { root, solids, update, plants }
 }

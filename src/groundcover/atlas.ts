@@ -124,6 +124,33 @@ export function atlas() {
       else grasses(row, col)
     }
   }
+  // Loose sprays of wild oats. Each barley-coloured head hangs from a
+  // secondary branch. Spare row seven keeps the neighbouring cells intact.
+  for (let col = 0; col < 3; col++) {
+    ctx.setTransform(1, 0, 0, 1, col * 192, 7 * 192)
+    for (let i = 0; i < 66; i++) {
+      const a = 2 * roll() - 1,
+        x = 96 + 25 * a + (roll() - 0.5) * 18
+      const tip = 96 + 78 * a + 7 * (roll() - 0.5)
+      const h = (1.1 - 0.62 * Math.abs(a)) * (25 + roll() * 91)
+      const hue = blades[2][Math.floor(5 * roll())]
+      stalk(x, 186, 0.54 * x + 0.46 * tip, tip, 186 - h, 0.65 + roll() * 2.05, hue)
+    }
+    for (let i = 0; i < 13; i++) {
+      const a = 2 * roll() - 1,
+        x = 96 + a * 34,
+        tip = 96 + 59 * a
+      const y = 26 + roll() * 60 + 23 * a * a
+      stalk(x, 186, tip - a * 10, tip, y, 0.92 + roll() * 0.98, '#bd9e5b')
+      for (let j = 0; j < 5; j++) {
+        const out = (j % 2 ? -1 : 1) * (2 + roll() * 9)
+        const dx = tip + out,
+          dy = y + 6 * j
+        stalk(tip - j * a, dy + 5, tip + out * 0.5, dx, dy, 0.75, '#ac8f52')
+        leaf(dx, dy + 2, -Math.sign(out) * 0.57, 1.64, 4.45, j % 2 ? '#e0c490' : '#d7b877')
+      }
+    }
+  }
   // Opaque texels for the free-standing foreground blades.
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = '#ffffff'

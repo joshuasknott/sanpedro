@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Work } from '../src/estates/finishes.ts'
+import { dates, patioPoint } from '../src/estates/galerias-site.ts'
 import { entrance } from '../src/estates/gates.ts'
 import { layout } from '../src/estates/layout.ts'
 import { drivewayMask } from '../src/groundcover/driveways.ts'
@@ -42,6 +43,18 @@ test('the carriageway, ring and gate aprons match the rendered paving', () => {
   assert.ok(faces > 4000)
   assert.ok(!paved(-849.4, 1431.25, 0.63), 'The lawn inside the ring should be clear')
   assert.ok(!paved(-855, 1382, 0.63), 'Keep the garden alongside the entrance')
+})
+
+test('Calle 8 follows the turning court round the date palms and into the solar bays', () => {
+  for (const [u, v] of dates) assert.ok(!paved(...patioPoint(u, v), 0.2))
+  for (const [u, v] of [
+    [-1.91, 32.93],
+    [5.8, 27.9],
+    [6.46, 23.84],
+    [13.49, 35.46],
+  ]) {
+    assert.ok(paved(...patioPoint(u, v), 0))
+  }
 })
 
 test('no grass reaches the Calle 5 carriage loop or the four narrow driveway ends', () => {

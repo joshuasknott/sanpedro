@@ -14,6 +14,7 @@ export function glazing(lighting: Lighting) {
     lighting,
     'cristal y lino',
     `
+    uniform sampler2D azDisplays;
     float panel(vec2 p, vec2 halfSize, float radius) {
       vec2 q=abs(p)-halfSize+radius;
       float sd=length(max(q,0.))+min(max(q.x,q.y),0.)-radius;
@@ -32,7 +33,8 @@ export function glazing(lighting: Lighting) {
     float seed=floor(tag*.25);
     float flip=mod(seed,2.);
     float seed2=fract(seed*.618);
-    vec2 pane=azUV-vec2(tag*2.,0.);
+    float width=floor(azUV.y)*.01;
+    vec2 pane=vec2(azUV.x-tag*2.,fract(azUV.y));
     float edge = min(min(pane.x,1.-pane.x),min(pane.y,1.-pane.y));
     float ambient = smoothstep(.03,.45,dusk);
     bool high = azPoint.y>3.54;
@@ -41,20 +43,21 @@ export function glazing(lighting: Lighting) {
     bool frosted = kind>1.5 && !entrance;
     // Ground-level picture window beside the east arm of the drive.
     bool picture = !high && azPoint.z<.2 && azPoint.z>0. && azPoint.x>-6. && azPoint.x<-2.5;
+    // The narrow return above the arrival court has a diffuse pale
+    // blind. Its light falls away with the sky, independent of the suite.
+    bool blind=high && frosted && azPoint.z>0. && azPoint.z<.2 && abs(azPoint.x+6.2)<.62;
+    bool west = !high && azPoint.x< -30. && azPoint.z< -3.8 && width>4.;
     bool garden = azPoint.z>6. && azNormal.z>-.3;
     vec3 street=surroundings(reflect(ray,azNormal),garden);
     vec2 linen=pane+slope*vec2(.039,.064);
     float draw = high && seed==1. ? .45 : seed==6.? .32 : (kind<.5?.047:.115)+seed2*.118;
-    float drape = entrance ? .002 : (frosted ? .82 : draw);
+    float drape = entrance ? .002 : (frosted ? .82 : picture ? .042 : draw*.56);
     float opening=min(linen.x,(1.-linen.x)*(.77+.54*seed2)+.02+(flip-.5)*.09);
     float voile=1.-smoothstep(drape-.008,drape+.008,opening);
     float wave=linen.x*(121.+seed2*63.)+sin(linen.x*32.+seed)*.81+linen.y*.44;
     float pleat=1.+(.187*cos(wave)+.061*sin(wave*2.+.3)+.068*cos(.57*wave))
                   *(1.-smoothstep(.5,4.,fwidth(wave)));
     vec2 back=pane+slope*vec2(.36,.53);
-    vec2 nearPane=pane+slope*vec2(.15,.23);
-    if(!entrance && flip>.5) {back.x=1.-back.x; nearPane.x=1.-nearPane.x;}
-    float floorLevel=1.-smoothstep(.12,.26,back.y);
     float lighting = .33+.59*fract(.13+seed*.67);
     // Vary the intensity between bays. The porch has one light well
     // behind the transom and door, independent of the side curtains.
@@ -62,18 +65,40 @@ export function glazing(lighting: Lighting) {
     if(!entrance && !frosted) {
       if(high) lit*=.22+.84*smoothstep(.17,.52,seed2);
       if(seed==4.||seed==1.) lit*=.31;
-      if(azPoint.z<.1 && abs(azNormal.z)>.94 && !high) lit=.83;
+      if(picture) lit=1.23;
+      else if(azPoint.z<.1 && abs(azNormal.z)>.94 && !high) lit=.83;
     }
     float src=entrance?.52:.23+.54*seed2;
     vec2 r=(back-vec2(src,.86))*vec2(1.,.83);
     float pool=.051/(.032+dot(r,r));
-    float slots=.88+.12*cos(256.*back.x)*(1.-smoothstep(.5,3.,fwidth(back.x)*256.));
-    vec3 timber = vec3(.237,.147,.088)*slots;
-    vec3 decor = mix(vec3(.57,.547,.49),vec3(.27,.207,.147),floorLevel);
-    float shade=panel(back-.5,vec2(.498),.002);
+    // Reproject the same two sets of original Blender stills as the
+    // neighbourhood windows. Optical width and sill height come from
+    // the real mesh. Partition only at the sides, ceiling and back, so
+    // adjacent panes share a single view across the full aperture.
+    vec2 dims = vec2(max(3.9,width+.24),3.);
+    vec2 entry = vec2((pane.x-.5)*width,azPoint.y-(high?3.55:0.)-1.5);
+    vec2 front = clamp(entry/dims,vec2(-.49),vec2(.49));
+    vec2 direction=slope*(3./dims);
+    vec2 hit=(.5-sign(direction)*front)/max(abs(direction),vec2(.0001));
+    float depth=min(1.2,min(hit.x,hit.y));
+    vec2 through=(front+direction*depth)/(1.+depth);
+    if(flip>.5) through.x=-through.x;
+    // The front bay is open almost to the reveal. Keep the display's
+    // dark side curtains behind the plaster as the eye passes the palms.
+    if(picture) {
+      // The display is a shallow recess. Project its back directly into
+      // the frame so a sideways glance never stretches a wall across it.
+      vec2 lean=vec2(dot(ray.xz,axis),ray.y);
+      through=front*vec2(.51,.74)+lean*vec2(.151,.146)-vec2(.038,.048);
+    }
+    vec2 gradX=dFdx(through)*.25;
+    vec2 gradY=dFdy(through)*.25;
+    vec3 inner=vec3(.0);
+    vec3 lightColour = mix(vec3(1.74,.93,.41),vec3(1.56,1.181,.724),seed2);
     float lamp=0.;
     if(entrance) {
-      shade=1.;
+      lightColour=vec3(2.28,1.395,.705);
+      vec3 decor;
       if (clerestory) {
         // Three staggered perforated lanterns hang behind the transom.
         // The pendants and their wall wash move at different depths.
@@ -98,60 +123,35 @@ export function glazing(lighting: Lighting) {
         decor=display.rgb;
         lamp=display.a;
       }
-    } else if (seed<2.5) {
-      // Deep limewash reveals and a recessed sideboard with paired niches.
-      float plinth=panel(back-vec2(.49,.286),vec2(.373,.091),.006);
-      vec2 recess=vec2(.3+step(.5,back.x)*.39,.57);
-      float niche=panel(back-recess,vec2(.15,.156),.039);
-      decor*=1.-.35*niche;
-      decor=mix(decor,timber,plinth);
-      lamp=niche*.28*smoothstep(.48,.734,back.y);
-    } else if (seed<5.5) {
-      // Linen, a thin framed diptych and a shaded occasional lamp.
-      vec2 q=back-vec2(.336+step(.45,back.x)*.223,.605);
-      float frame=panel(q,vec2(.102,.151),.003);
-      float art=panel(q,vec2(.095,.142),0.);
-      vec3 ink=mix(vec3(.135,.192,.17),vec3(.48,.335,.213),seed2);
-      float mark=smoothstep(.015,.022,q.y+.056*sin(q.x*16.+seed));
-      decor=mix(decor,vec3(.22,.151,.097),frame);
-      decor=mix(decor,mix(ink,vec3(.599,.51,.382),mark),art);
-      vec2 stand=nearPane-vec2(.783,.537);
-      lamp=panel(stand,vec2(.063-stand.y*.23,.057),.009);
-      decor*=1.-.69*panel(stand+vec2(0.,.206),vec2(.003,.15),.002);
-    } else {
-      float divider=panel(back-vec2(.19,.535),vec2(.151,.371),.002);
-      decor=mix(decor,timber,divider);
-      float bands=panel(back-vec2(.63,.488),vec2(.221,.248),.005);
-      float shelves=1.-smoothstep(.015,.05,abs(fract((back.y+.11)*6.)-.5));
-      decor*=1.-(.24+.28*shelves)*bands;
-      lamp=bands*.13*smoothstep(.36,.58,back.y);
+      vec3 wash=mix(vec3(.221,.25,.279),lightColour*lit*(.47+.78*pool)+vec3(.01,.016,.034),ambient);
+      inner=mix(decor*wash,decor*(.60+.64*ambient)*mix(vec3(.42,.46,.51),lightColour,ambient),clerestory?.31:.91);
+      inner+=lightColour*lamp*(ambient*lit+.047);
+    } else if(!frosted) {
+      float suite = west ? 6. : picture ? 7. : seed;
+      vec2 tile = vec2(mod(suite,4.),3.-floor(suite*.25));
+      vec2 uv = (tile+.5+clamp(through,vec2(-.487),vec2(.487)))*.25;
+      if(ambient<1.) inner = textureGrad(azDisplays,uv,gradX,gradY).rgb * vec3(.158,.18,.203);
+      if(ambient>0.) {
+        vec3 warm=textureGrad(azDisplays,uv-vec2(0.,.5),gradX,gradY).rgb;
+        if(picture) {
+          float spill=1.-smoothstep(.17,.62,abs(pane.x-.5));
+          warm=warm*vec3(1.32,1.12,.89)+vec3(.161,.066,.018)*(.52+.48*spill);
+        }
+        inner=mix(inner,warm*vec3(1.23,1.14,1.08)*lit,ambient);
+      }
+      inner*=.72+.28*smoothstep(0.,.09,edge);
     }
-    vec3 inner=mix(vec3(.25,.216,.18)*(.74-.35*floorLevel),decor,shade);
-    if(!entrance && !frosted && seed!=5. && seed!=2.) {
-      vec2 edgeOfSeat=nearPane-vec2(.32+seed2*.21,.148);
-      float cushion=panel(edgeOfSeat,vec2(.306,.083+seed2*.03),.033);
-      float crease=smoothstep(.006,.012,abs(edgeOfSeat.x));
-      inner=mix(inner,vec3(.398,.385,.357)*(.64+nearPane.y+.145*crease),cushion);
-    }
-    vec3 lightColour = mix(vec3(1.74,.93,.41),vec3(1.56,1.181,.724),seed2);
-    if(entrance) lightColour=vec3(2.28,1.395,.705);
-    float spill = .47+.78*pool;
-    if(picture) {
-      // A low, warm source behind linen. Keep the daylight reflections.
-      float rail=1.-smoothstep(.015,.18,abs(back.y-.41));
-      lightColour=vec3(2.19,1.31,.602);
-      spill+=.59+.61*rail;
-    }
-    vec3 illumination=mix(vec3(.221,.25,.279),lightColour*lit*spill+vec3(.01,.016,.034),ambient);
-    inner *= illumination;
-    if (entrance) inner=mix(inner,decor*(.60+.64*ambient)*mix(vec3(.42,.46,.51),lightColour,ambient),clerestory?.31:.91);
-    inner += lightColour*lamp*(ambient*lit+.047);
     vec3 gauze=mix(vec3(.207,.232,.247),lightColour*vec3(.368,.406,.46)*(.048+lit),ambient);
     gauze *= pleat*(.66+.23*smoothstep(.04,.85,linen.y)+.08*cos(linen.x*21.));
     inner=mix(inner,gauze,voile*(frosted?1.:.95));
+    if(blind) {
+      float wash=.73+.2*smoothstep(.0,.94,pane.y)+.07*pleat;
+      inner=mix(vec3(.396,.442,.475),vec3(.131,.134,.137),ambient)*wash;
+      inner*=.68+.32*smoothstep(.0,.13,edge);
+    }
     float glint = pow(1.-cosine, 3.5);
     // Keep the sky at grazing angles, with a clearer view through the shaded bays.
-    float face = mix(.233,.19,ambient);
+    float face = picture ? mix(.19,.092,ambient) : mix(.233,.19,ambient);
     float reflectivity = mix(face,.92,glint)+shower*.046;
     outgoingLight=mix(inner,street*vec3(.88,1.,1.02),min(.9,reflectivity))*(.71+.29*smoothstep(0.,.031,edge));
   `,
@@ -199,11 +199,16 @@ export function porchLight(material: THREE.MeshLambertMaterial, y: number, night
                    * (1.-smoothstep(4.52,5.,p.z))*(1.-smoothstep(4.48,5.8,p.y));
         vec3 lamp=(p-vec3(1.66,2.,.69))*vec3(1.68,.71,1.23);
         vec3 bounce=(p-vec3(0.,2.34,.35))*vec3(.58,.48,.49);
-        float pool=.59/(1.+dot(lamp,lamp)) + .62/(1.+dot(bounce,bounce));
+        float pool=1.08/(1.+dot(lamp,lamp)) + .84/(1.+dot(bounce,bounce));
         vec2 cove=vec2(p.x-1.36,p.y-4.26)*vec2(1.94,3.2);
         float lip=.41/(1.+dot(cove,cove));
-        float gain = mask * smoothstep(.012,.53,porchNight)*(.33+.67*vPorch.w);
-        outgoingLight+=diffuseColor.rgb * (pool*vec3(1.,.58,.304)+lip*vec3(1.,.69,.395))*gain;
+        // The outboard faces of the front columns catch less direct
+        // light than their inner returns and the bearing under the eaves.
+        vec2 pier = (p.xz-vec2(1.66,4.12))*vec2(1.96,1.32);
+        float wash = .51/(1.+dot(pier,pier)+.192*(p.y-1.87)*(p.y-1.87));
+        float gain = mask*smoothstep(.012,.403,porchNight)*(.29+.71*vPorch.w);
+        outgoingLight+=diffuseColor.rgb*((pool+wash)*vec3(1.26,.574,.19)
+                          +lip*vec3(1.1,.69,.395))*gain;
       }
       #include <opaque_fragment>
       `,
@@ -295,7 +300,12 @@ export function illuminate(material: THREE.MeshPhongMaterial, night: THREE.IUnif
         outgoingLight+=(mix(limestone,band,strip)*dry*(1.-.48*seam)-diffuseColor.rgb)*
           (reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(vec3(.022),diffuseColor.rgb)*apron;
         outgoingLight*=.88+.12*shade;
+        // Both recessed strips terminate just ahead of the front
+        // posts. Carry their light over the uneven setts at the landing.
+        vec2 shoe=vec2((abs(local.x)-1.01)*5.2,(local.y-4.36)*4.);
+        float heel=1./(1.+dot(shoe,shoe));
         outgoingLight+=(diffuseColor.rgb*1.87+vec3(.032))*warm*lit*spill;
+        outgoingLight+=lit*heel*heel*vec3(1.76,.657,.146)*(diffuseColor.rgb*2.8+.13);
         // A broad reflection of the entrance light runs across the uneven
         // setts as the eye moves. It tightens on the rain-polished faces.
         if (lit>0. && dot(approach,approach)<105.) {

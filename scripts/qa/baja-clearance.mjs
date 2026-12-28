@@ -3,7 +3,7 @@
 // saved obstacle dump or traffic simulation. Append --walk for real steering
 // to the beach from Calle 16 and back, plus the existing Baja guided trips.
 import { readFileSync } from 'node:fs'
-import { Texture } from 'three'
+import { MeshLambertMaterial, Texture } from 'three'
 import { loadMap } from '../map/placements.ts'
 import { searchPlaces } from '../../src/game/places.ts'
 import { Session } from '../../src/game/session.ts'
@@ -31,6 +31,9 @@ import { createParque } from '../../src/parque/index.ts'
 import { createParking } from '../../src/parque/parking.ts'
 import { createGrounds } from '../../src/playa/grounds.ts'
 import { createLane } from '../../src/playa/lane.ts'
+import { createEnclosures } from '../../src/azotea/enclosures.ts'
+import { createArcada } from '../../src/arcada/index.ts'
+import { createRecent } from '../../src/recent/index.ts'
 import { createPatio } from '../../src/patio/index.ts'
 import { createPasaje } from '../../src/pasaje/index.ts'
 import { createBajada } from '../../src/bajada/index.ts'
@@ -62,6 +65,9 @@ const ctx = new Proxy({}, { get: () => () => ctx })
 globalThis.document = { createElement: () => ({ getContext: () => ctx }) }
 try {
   const textures = new Proxy({}, { get: () => new Texture({ width: 512, height: 512 }) })
+  const stone = new MeshLambertMaterial()
+  add('adelfas', createArcada({ streets }, { stone, facades: stone, flat: stone }))
+  add('recent', createRecent({ streets }, { stone, facades: stone, flat: stone }))
   add('azahar', createAzahar({ streets, textures }, game.garden, { value: 0 }))
   for (const create of [
     createCoast,
@@ -79,6 +85,7 @@ try {
     createGrounds,
     createLane,
     createPatio,
+    createEnclosures,
     createPasaje,
     createBajada,
     createBeachfront,

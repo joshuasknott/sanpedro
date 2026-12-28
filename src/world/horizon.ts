@@ -2,6 +2,7 @@ import { SunScissor } from './shadowScissor.ts'
 import { rippleField, seaVS, seaFS } from './swell.ts'
 import { columns as xs, edges as rows, waterline } from './waves.ts'
 import { offshoreRange } from './offshore.ts'
+import { trimSierra } from './sierra.ts'
 import * as THREE from 'three'
 import { TAU, clamp } from '../math.ts'
 import type { Assets } from './assets.ts'
@@ -92,11 +93,12 @@ const skyFS = `
   }
 `
 
+const spokes = 450
+
 function mountainGeometry(heights: Uint16Array) {
   const p = [],
     indices = []
-  const rounds = 46,
-    spokes = 450
+  const rounds = 46
   for (let j = 0; j < rounds; j++) {
     const ring = Math.round((j * 91) / (rounds - 1))
     const r = 900 * Math.pow(19000 / 900, ring / 91)
@@ -301,6 +303,7 @@ export class Horizon {
         toneMapped: false,
       }),
     )
+    trimSierra(mountains, spokes)
     mountains.renderOrder = 6
     water.renderOrder = 5
     scene.fog = this.fog

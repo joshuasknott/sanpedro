@@ -163,14 +163,24 @@ function preference(a: Lane, b: Lane) {
   return (0.6 + Math.max(0, straight) ** 2 * 1.5) * (b.road.rank > a.road.rank ? 1.3 : 1)
 }
 
-function exit(a: Lane, rng: () => number) {
+function exit(a: Lane, rng: () => number, parked?: Point) {
   if (a.next.length === 1) return a.next[0]
   let total = 0
   for (const b of a.next) total += preference(a, b)
   let pick = total * rng()
   for (const b of a.next) {
     pick -= preference(a, b)
-    if (pick <= 0) return b
+    if (pick > 0) continue
+    // At Calle 4 the first straight of single-file Calle 16 is visible.
+    // Stay on the through road if a parked car blocks the lane by 135B.
+    if (parked && b.road.id === 63225150 && singleFile(b.road)) {
+      const x = parked.x - b.x,
+        z = parked.z - b.z
+      const along = x * b.dx + z * b.dz
+      if (along > 0 && along < 65 && Math.abs(x * b.dz - z * b.dx) < b.road.width / 2)
+        return a.next.find((c) => c.road === a.road) ?? b
+    }
+    return b
   }
   return a.next[0]
 }
@@ -207,7 +217,10 @@ export class Route {
   dx = 0
   dz = 0
 
-  constructor(start: Start, rng: () => number) {
+  parked?: Point
+
+  constructor(start: Start, rng: () => number, parked?: Point) {
+    this.parked = parked
     this.rng = rng
     this.lane = start.lane
     this.along = start.along - (half + 1) * step
@@ -224,7 +237,7 @@ export class Route {
     g.control = undefined
     while (this.along >= this.lane.length) {
       const a = this.lane,
-        b = exit(a, this.rng)
+        b = exit(a, this.rng, this.parked)
       this.along -= a.length
       if (b.control) g.control = b.control
       const cross = a.dx * b.dz - a.dz * b.dx

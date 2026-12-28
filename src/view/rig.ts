@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import { contactHeight } from '../azahar/floor.ts'
-import { portalChase } from '../azahar/headroom.ts'
+import { groundShadow } from './shadow.ts'
+import { portalChase, portalFollow } from '../azahar/headroom.ts'
 import { clamp, damp, distance, mix, turn } from '../math.ts'
-import type { Pose } from '../math.ts'
 import type { Session } from '../game/session.ts'
-import type { Streets } from '../world/town.ts'
+import { contact, Suspension } from '../car/suspension.ts'
 import { createCockpit } from '../cockpit/index.ts'
 import { createCar } from '../car/index.ts'
 import { createWalker } from '../walker/index.ts'
@@ -42,19 +42,6 @@ function shadowMap() {
   return mesh
 }
 
-function contact(streets: Streets, p: Pose) {
-  const s = Math.sin(p.yaw),
-    c = Math.cos(p.yaw)
-  const at = (ahead: number, right: number) =>
-    contactHeight(streets, p.x - s * ahead + c * right, p.z - c * ahead - s * right)
-  const fl = at(1.3, -0.76),
-    fr = at(1.3, 0.76),
-    bl = at(-1.31, -0.76),
-    br = at(-1.31, 0.76)
-  const height = (fl + fr + bl + br) * 0.25
-  return { height, pitch: Math.atan((fl + fr - bl - br) / 5.22), roll: Math.atan((fr + br - fl - bl) / 3.04) }
-}
-
 type Orbit = { angle: number; elevation: number; radius: number; fov: number }
 export class Rig {
   readonly car = createCar()
@@ -76,6 +63,8 @@ export class Rig {
   private sway = 0
   private pitch = 0
   private roll = 0
+  private suspension = new Suspension()
+  private shadow = groundShadow()
   private eye = 0
   private zoom = 0
   private previous = ''
@@ -95,7 +84,7 @@ export class Rig {
       }
     })
     this.car.root.add(this.pilot.root)
-    this.root.add(this.car.root, shadowMap())
+    this.root.add(this.car.root, this.shadow.mesh)
     this.camera.rotation.order = 'YXZ'
     this.camera.add(this.cockpit.root)
     this.cockpit.root.visible = false
@@ -242,6 +231,8 @@ export class Rig {
         }
       }
     }
+    const portal = follow && portalFollow(g.garden, w, s, co, permitted)
+    if (portal) permitted = portal.radius
     // Retract immediately, ease back out. Separate thresholds keep very
     // narrow passages from switching to first person every other frame.
     if (photo || first || !follow) this.footRadius = permitted
@@ -265,6 +256,7 @@ export class Rig {
       const centre = this.eye + 1.15 + 0.16 * (1 - clamp(r / 3.48))
       c.position.set(w.x + s * r, centre + Math.tan(tilt) * r, w.z + co * r)
       c.position.y = Math.max(c.position.y, g.streets.surface(c.position.x, c.position.z) + 0.34)
+      if (portal && c.position.y > portal.ceiling) c.position.y = mix(c.position.y, portal.ceiling, portal.weight)
       c.lookAt(w.x, centre, w.z)
       this.fov(photo ? this.orbit.fov : 60)
     } else {
@@ -383,7 +375,8 @@ export class Rig {
             offroad: false,
           }
         : g.car
-    const { height, pitch, roll } = contact(g.streets, v)
+    const road = contact(g.streets, v)
+    const { height, pitch, roll } = road
     const s = g.screen,
       first = s !== this.previous || this.lastRelocation !== g.relocation
     this.systemTime += dt
@@ -391,8 +384,14 @@ export class Rig {
     this.root.rotation.set(pitch, v.yaw, roll, 'YXZ')
     this.pitch = damp(this.pitch, v.accel * 0.0012, 8, first ? 1 : motion)
     this.roll = damp(this.roll, -v.speed * v.rate * 0.0015, 9, first ? 1 : motion)
-    this.car.root.rotation.x = this.pitch
-    this.car.root.rotation.z = this.roll
+    this.shadow.follow(g.streets, v, road)
+    // Keep the camera on the original road plane. Only the player's
+    // visible model rides over the edge of the contact patch.
+    const suspension = g.started && s !== 'garage' ? this.suspension : undefined
+    suspension?.update(g.streets, v, road, this.pitch, this.roll, motion, first)
+    this.car.root.position.y = suspension?.lift ?? 0
+    this.car.root.rotation.x = this.pitch + (suspension ? suspension.pitch - pitch : 0)
+    this.car.root.rotation.z = this.roll + (suspension ? suspension.roll - roll : 0)
     this.car.setPaint(paints[g.options.paint].color, g.livery)
     this.car.update(
       motion,
@@ -402,6 +401,7 @@ export class Rig {
       g.options.lighting !== 'day' || g.options.rain || !g.started,
       v.gear === -1,
       s === 'garage' ? 0 : g.signal,
+      suspension?.travel,
     )
     this.pilot.root.visible = g.started && !g.walking && s !== 'garage'
     if (this.pilot.root.visible) this.pilot.update(motion, v.speed, v.steer)

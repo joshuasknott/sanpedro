@@ -1,7 +1,10 @@
-import { clamp, inside } from '../math.ts'
+import { canalFloor } from '../estates/canal-site.ts'
+import { approachHeight } from '../estates/approach-height.ts'
+import { landingHeight } from '../arcada/steps.ts'
+import { clamp, inside, mix } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 import { deck, mainPool, pockets, smallPool } from './basins.ts'
-import { level, local } from './site.ts'
+import { angle, cos, east, level, local, sin, south } from './site.ts'
 
 // A continuous court from the wide eastern portal to the narrower return.
 // Each row is an east coordinate and two garden edges, in the house frame.
@@ -51,18 +54,58 @@ export function pavingX(u: number, v: number) {
   return u
 }
 
+const border = 0.184
+const rim = 1.48
+
 function lift(u: number, v: number) {
   const inset = Math.min(u - pavingX(-41.69, v), pavingX(5.905, v) - u)
   return 0.008 + 0.029 * clamp(inset / 1.04)
 }
 
-const setts = [
-  ...court.flatMap(([x, z]) => [pavingX(x, z), z]),
-  ...court
-    .slice()
-    .reverse()
-    .flatMap(([x, , z]) => [pavingX(x, z), z]),
-]
+// Match the mesh rows at the sloping aprons and where the raised edge
+// tapers down to the footway. No triangle queries on the walking path.
+const rows = [court[0]]
+for (let i = 1; i < court.length; i++) {
+  const a = court[i - 1],
+    b = court[i]
+  const n = Math.ceil((b[0] - a[0]) / 0.56)
+  for (let j = 1; j <= n; j++) rows.push(a.map((v, k) => mix(v, b[k], j / n)))
+}
+
+// On each splayed apron the two endpoints of a course have different X.
+function edgeAt(x: number, a: number[], b: number[], side: 1 | 2) {
+  const start = pavingX(a[0], a[side])
+  const end = pavingX(b[0], b[side])
+  return mix(a[side], b[side], (x - start) / (end - start))
+}
+
+function settRise(x: number, z: number) {
+  // Include the seam itself despite roundoff through the rotated house frame.
+  const eps = 0.000005
+  let lo = 0,
+    hi = rows.length - 1
+  if (x < pavingX(rows[lo][0], z) - eps || x > pavingX(rows[hi][0], z) + eps) return 0
+  while (hi - lo > 1) {
+    const mid = (hi + lo) >> 1
+    if (x < pavingX(rows[mid][0], z)) hi = mid
+    else lo = mid
+  }
+  const a = rows[lo],
+    b = rows[hi]
+  const lower = z - edgeAt(x, a, b, 1)
+  const upper = edgeAt(x, a, b, 2) - z
+  const inset = Math.min(lower, upper)
+  if (inset < -eps) return 0
+  const rise = lift(x, z)
+  if (inset >= border) return rise
+  // The border quads split from the low-z corner to the opposite corner.
+  // Interpolate just the two outer vertex offsets on that diagonal.
+  const start = pavingX(a[0], z)
+  const t = clamp((x - start) / (pavingX(b[0], z) - start))
+  const weight = clamp(1 - inset / border)
+  const right = lower < upper ? Math.max(0, t + weight - 1) : Math.min(t, weight)
+  return rise * (1 - weight + (weight - right) * (a[0] > 3.4 ? 0.47 : rim) + right * (b[0] > 3.4 ? 0.47 : rim))
+}
 
 export function pavingPoint(u: number, v: number) {
   const x = pavingX(u, v)
@@ -79,16 +122,86 @@ function porchSurface(x: number, z: number) {
   if (u > 0.95 && u <= 3.23 && d >= 0.18 && d <= 4.2 - 1.06 * ((u - 0.83) / 2.4) ** 2) return 'water'
 }
 
-function nearGarden(x: number, z: number) {
-  return x >= -1464 && x <= -1400 && z >= 960 && z <= 1026
+// The wall-side strip continues north beyond the house. Its last bevel
+// sinks into the footway, so only the part above the ground is stone.
+export const marginRuns = [
+  [-56.05, -9.249],
+  [-2.418, 31.15],
+] as const
+export const marginProfile = [
+  [0.07, 0.017],
+  [0.265, 0.013],
+  [0.497, 0.007],
+  [0.509, -0.007],
+] as const
+export const marginX = (v: number) => 3.33 + v * 0.01035
+
+function stoneRise(u: number, v: number) {
+  const courtRise = v < 0 ? settRise(u, v) : 0
+  const d = u - marginX(v)
+  if (d < marginProfile[0][0] || d > marginProfile[3][0]) return courtRise
+  for (const [start, end] of marginRuns) {
+    if (v < start || v > end) continue
+    for (let i = 1; i < marginProfile.length; i++) {
+      const [x, y] = marginProfile[i]
+      if (d > x) continue
+      const [prev, base] = marginProfile[i - 1]
+      return Math.max(courtRise, mix(base, y, (d - prev) / (x - prev)))
+    }
+  }
+  return courtRise
 }
 
-// Use the polygon from the paving mesh, including both tapered aprons.
+function nearGarden(x: number, z: number) {
+  return x >= -1464 && x <= -1400 && z >= 925 && z <= 1026
+}
+
+// Tyres already have the underlying triangle height and surface kind.
+export function settLift(x: number, z: number) {
+  if (!nearGarden(x, z)) return 0
+  return stoneRise((x - east) * cos + (z - south) * sin, (z - south) * cos - (x - east) * sin)
+}
+
+// Along the outer edge of the court, a tyre can still be resting on
+// the raised granite when its centre has already reached the soil.
+// Project the tread and the curvature of its shoulder onto the edge
+// normal. The splayed, lowered ends retain their usual ground samples.
+export function tyreSettLift(x: number, z: number, yaw: number, radius: number, halfTread: number) {
+  if (!nearGarden(x, z)) return
+  const u = (x - east) * cos + (z - south) * sin,
+    v = (z - south) * cos - (x - east) * sin
+  if (u < -39.38 || u > 3.4 || v > -4 || v < -10) return
+  let lo = 0,
+    hi = court.length - 1
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (court[mid][0] < u) lo = mid
+    else hi = mid
+  }
+  const a = court[lo],
+    b = court[hi]
+  const slope = (b[1] - a[1]) / (b[0] - a[0])
+  const inset = v - (a[1] + (u - a[0]) * slope)
+  if (Math.abs(inset) > 0.35) return
+  const inv = 1 / Math.hypot(1, slope)
+  const w = yaw + angle
+  const across = Math.abs((slope * Math.cos(w) + Math.sin(w)) * inv)
+  const span = halfTread * across
+  const gap = -inset * inv - span
+  const rise = lift(u, v)
+  // Local circular approximation to the 21 mm shoulder in car/wheels.
+  if (gap > 0) {
+    const effective = mix(radius, 0.021, across * across)
+    return Math.max(0, rise * rim - (gap * gap) / (2 * effective))
+  }
+  return rise * mix(rim, 1, clamp((inset * inv - span) / (border * inv)))
+}
+
 // Exclude the two reflecting basins and the bridge to the front door.
 export function pavedDrive(x: number, z: number) {
   if (!nearGarden(x, z)) return false
   const p = local(x, z)
-  return p.z < 0 && !porchSurface(p.x, p.z) && inside(p.x, p.z, setts)
+  return p.z < 0 && !porchSurface(p.x, p.z) && settRise(p.x, p.z) > 0
 }
 
 // The rims stop continuous movement, but a car exit or map tap can land
@@ -118,17 +231,22 @@ const entry = { y: level + 0.148, sound: 'bridge' } as const
 // in the session would allow the player to walk through garden furniture.
 export function gardenFloor(x: number, z: number, streets: Streets) {
   if (!nearGarden(x, z)) return
+  const step = canalFloor(x, z, streets)
+  if (step) return step
   const p = local(x, z)
-  if (p.z < 0) {
-    if (porchSurface(p.x, p.z) === 'bridge') return entry
-    if (inside(p.x, p.z, setts)) return { y: streets.surface(x, z) + lift(p.x, p.z), sound: 'setts' as const }
-    return
-  }
+  if (p.z < 0 && porchSurface(p.x, p.z) === 'bridge') return entry
+  const rise = stoneRise(p.x, p.z)
+  if (rise) return { y: streets.surface(x, z) + rise, sound: 'setts' as const }
   if (p.z < 9.65) return
   if (p.z <= 13.93 && p.x >= -21.02 && p.x <= -7.68) return loggia
   if (inside(p.x, p.z, deck) && !inside(p.x, p.z, mainPool) && !inside(p.x, p.z, smallPool)) return timber
 }
 
 export function contactHeight(streets: Streets, x: number, z: number) {
-  return gardenFloor(x, z, streets)?.y ?? streets.surface(x, z)
+  return (
+    gardenFloor(x, z, streets)?.y ??
+    approachHeight(streets, x, z) ??
+    landingHeight(streets, x, z) ??
+    streets.surface(x, z)
+  )
 }

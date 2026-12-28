@@ -1,3 +1,5 @@
+import { onApproach } from '../estates/paths.ts'
+import { golfParking } from '../recent/gravel.ts'
 import { pavedDrive } from '../azahar/floor.ts'
 import { clamp, damp, turn, mix } from '../math.ts'
 import type { Pose } from '../math.ts'
@@ -47,6 +49,7 @@ export class Vehicle implements Pose {
   distance = 0
   edge = -3
   impact = 0
+  private readonly contact = { kind: 0 }
   private gearTimer = 0
   private reversing = false
   private steerInput = 0
@@ -76,8 +79,16 @@ export class Vehicle implements Pose {
     const streets = this.physics.streets
     const street = streets.nearest(this.x, this.z)
     this.edge = street?.edge ?? 45
-    const drive = this.edge > 0.55 && pavedDrive(this.x, this.z)
+    const drive =
+      this.edge > 0.55 && (pavedDrive(this.x, this.z) || golfParking(this.x, this.z) || onApproach(this.x, this.z))
     this.offroad = this.edge > 0.55 && !drive
+    // The rounded inside of a junction can extend beyond both straight
+    // centreline widths. Keep road grip there without pulling the steering
+    // towards either approach or changing how private drives handle.
+    if (this.offroad && streets.index) {
+      streets.index.sample(this.x, this.z, this.contact)
+      this.offroad = this.contact.kind !== 1
+    }
     let sn = Math.sin(this.yaw),
       cs = Math.cos(this.yaw)
     const previous = this.speed

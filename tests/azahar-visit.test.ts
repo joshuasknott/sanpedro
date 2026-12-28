@@ -162,3 +162,34 @@ test('turn in from Calle 16, park across the east gate, then drive through to th
   wait(game)
   checkGate(game, west, false)
 })
+
+test('a sprint through Calle 14 clears the sliding leaf in either direction', () => {
+  for (const direction of [-1, 1]) {
+    const game = visit()
+    const { walker, garden } = game
+    const start = world(-39.5 - direction * 5.9, -7.1)
+    const end = world(-39.5 + direction * 4, -7.1)
+    Object.assign(walker, start, { yaw: heading(end.x - start.x, end.z - start.z) })
+    checkGate(game, garden.west, false)
+    const input = { ...neutral(), gas: 1, boost: true }
+    for (let i = 0; i < 1.85 / fixedDt; i++) {
+      const before = { x: walker.x, z: walker.z }
+      game.step(fixedDt, input)
+      assert.ok(Math.abs(distance(walker, before) - walker.speed * fixedDt) < 1e-6, 'runner caught the gate')
+    }
+    assert.ok(distance(walker, end) < 0.1)
+  }
+})
+
+test('a sprint parallel to the west wall leaves the gate closed', () => {
+  const game = visit()
+  const start = world(-44, -4.5)
+  const end = world(-44, -9.5)
+  Object.assign(game.walker, start, { yaw: heading(end.x - start.x, end.z - start.z) })
+  const input = { ...neutral(), gas: 1, boost: true }
+  for (let i = 0; i < 0.96 / fixedDt; i++) {
+    game.step(fixedDt, input)
+    assert.equal(game.garden.west.offset, 0)
+  }
+  assert.ok(distance(game.walker, end) < 0.1)
+})

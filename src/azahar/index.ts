@@ -8,16 +8,20 @@ import type { Assets } from '../world/assets.ts'
 import { Batch, colorMaterial } from '../world/batch.ts'
 import { trimLocalBatch } from '../world/localBatch.ts'
 import { trimVilla } from './cull.ts'
+import { arbour } from './arbour.ts'
+import { border } from './border.ts'
 import { drive } from './drive.ts'
+import { leafVeins, packLeafUV } from './leaves.ts'
 import { forecourt } from './forecourt.ts'
 import { frontage, gateMaterial } from './frontage.ts'
 import { details } from './garden.ts'
 import { gardenBounce, groundLights, lightFoliage } from './garden-lights.ts'
 import { glazing, illuminate, porchLight } from './glazing.ts'
 import { house } from './house.ts'
-import { seating } from './seating.ts'
+import { seating, terraceAccents } from './seating.ts'
 import { wash } from './shade.ts'
 import { angle, east, level, south } from './site.ts'
+import { outcrop } from './outcrop.ts'
 import { teakMaterial, terrace } from './terrace.ts'
 import type { GardenVisit } from './visit.ts'
 
@@ -32,18 +36,23 @@ export function createAzahar(
   const blue = new Batch(),
     glass = new Batch(),
     stone = new Batch()
+  // The perimeter obscures most of the house from either pavement.
+  const doors = frontage(site, visit)
   house(site, y, glass)
   const sprays = details(site, y)
+  border(site, sprays)
   drive(site, y, stone, blue, night, sprays)
   forecourt(site, y)
   terrace(site, y, blue)
+  outcrop(site, y)
+  arbour(site)
   seating(site, y)
+  terraceAccents(site, y)
   groundLights(site)
-  const doors = frontage(site, visit)
 
   const { root, near } = site
   const rain = new THREE.Uniform(0)
-  const lighting = { map: textures.azahar, height: y, night, wet: rain, rim: waterline() }
+  const lighting = { map: textures.azahar, rooms: textures.rooms, height: y, night, wet: rain, rim: waterline() }
   const paint = colorMaterial(),
     water = poolWater(lighting, textures.refraction),
     lamps = wash()
@@ -51,7 +60,7 @@ export function createAzahar(
     vertexColors: true,
     map: textures.setts,
     bumpMap: textures.setts,
-    bumpScale: 0.009,
+    bumpScale: 0.0135,
     specular: 0x333433,
     shininess: 30,
     side: THREE.DoubleSide,
@@ -70,19 +79,27 @@ export function createAzahar(
     forceSinglePass: true,
   })
   function gardenBatch(mesh: THREE.Mesh) {
+    packLeafUV(mesh)
     // Keep the same early depth order as the opaque villa walls.
     mesh.renderOrder = -6
     trimLocalBatch(gardenBounce(mesh, y), { compact: true })
   }
   const bronze = gateMaterial(night, rain, visit, site)
-  const sliders = doors.map((batch) => batch.addTo(root, bronze, true)!)
+  // A closed panel covers much of the forecourt from the pavement.
+  // Fill depth ahead of the villa so hidden walls and paving skip shading.
+  const sliders = doors.map((batch) => {
+    const panel = batch.addTo(root, bronze, true)!
+    panel.renderOrder = -7
+    return panel
+  })
   const lime = masonryMaterial(textures.tile, textures.plaster)
   porchLight(lime, y, night)
   trimVilla(site.lime.addTo(root, lime, true))
+  lightFoliage(paint, night)
+  leafVeins(paint, textures.plaster)
   gardenBatch(site.main.addTo(root, paint, true)!)
   site.panels.addTo(root, glazing(lighting), true)
   gardenBatch(site.fine.addTo(near, paint)!)
-  lightFoliage(paint, night)
   site.stone.addTo(root, timber)
   trimVilla(stone.addTo(root, paving))
   glass.addTo(near, balustrade)

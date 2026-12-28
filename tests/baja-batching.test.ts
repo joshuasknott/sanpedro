@@ -84,18 +84,33 @@ function checkPass(root: THREE.Group, camera: THREE.Camera, pass: THREE.Camera, 
     }
     const { start, count } = geometry.drawRange
     if (draw && count < index.count) trimmed++
+    const submitted = geometry.index!
+    const end = draw ? Math.min(submitted.count, start + count) : 0
+    let j = draw ? start : 0
     for (let i = 0; i < index.count; i += 3) {
-      if (draw && i >= start && i < start + count) continue
+      // The active index can skip interior gaps. Check it is an ordered
+      // subsequence and prove every omitted face misses this pass.
+      if (
+        j < end &&
+        index.array[i] === submitted.array[j] &&
+        index.array[i + 1] === submitted.array[j + 1] &&
+        index.array[i + 2] === submitted.array[j + 2]
+      ) {
+        j += 3
+        continue
+      }
       for (let j = 0; j < 3; j++) triangle[j].fromBufferAttribute(geometry.attributes.position, index.array[i + j])
       assert.ok(
         view.planes.some((plane) => triangle.every((vertex) => plane.distanceToPoint(vertex) < 0)),
         'a skipped triangle could intersect the camera',
       )
     }
+    assert.equal(j, end)
     if (draw) {
       if (shadow) mesh.onAfterShadow(renderer, scene, camera, pass, geometry, material, group)
       else mesh.onAfterRender(renderer, scene, pass, geometry, material, group)
     }
+    assert.equal(geometry.index, index)
     assert.deepEqual(geometry.drawRange, { start: 0, count: Infinity })
   })
   assert.ok(trimmed > 0)

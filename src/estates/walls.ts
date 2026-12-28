@@ -182,7 +182,8 @@ function panel(
         clay ? finish.pavers : stone ? trim.stone : finish.lime,
         w / span,
         offset / span,
-        clay ? 80 - rows : stone ? 68 - rows : 13,
+        // Put the splash at grade, just above the buried 17 cm of render.
+        clay ? 80 - rows : stone ? 68 - rows : 6,
         rows,
         0.24,
       )

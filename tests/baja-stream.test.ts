@@ -15,6 +15,9 @@ test('a surveyed villa shares its cell with balconies without combining their la
     const center = centroid(p)
     return Math.abs(center.x - x) < 33 && Math.abs(center.z - z) < 33
   })
+  // Rendering iterates the original seed slots. Restrict both lists
+  // to the same cold cell so no unrelated trim is prefetched here.
+  streets.buildingSlots.splice(0, streets.buildingSlots.length, ...streets.data.buildings)
   // Only the material atlases need a canvas. Exercise the real generators,
   // prediction window, mesh packing and activation without a renderer.
   const context: object = new Proxy({}, { get: () => () => context })

@@ -1,3 +1,4 @@
+import type { PerspectiveCamera } from 'three'
 import { clamp, type Pose } from '../math.ts'
 import type { Assets } from '../world/assets.ts'
 import { Flow } from './flow.ts'
@@ -32,6 +33,7 @@ export function createTraffic({ streets }: Assets) {
     closed = false,
     clearance = 0,
     parked?: Pose,
+    camera?: PerspectiveCamera,
   ) {
     const elapsed = clamp(dt, 0, 0.25)
     time = now ?? time + elapsed
@@ -40,7 +42,7 @@ export function createTraffic({ streets }: Assets) {
     dusk = evening
     if (!closed) traffic.update(x, z, elapsed, time, clearance, parked)
     else traffic.moving.length = 0
-    view.update(x, z, closed ? [] : traffic.drivers, range, detail, evening, time)
+    view.update(x, z, closed ? [] : traffic.drivers, range, detail, evening, time, camera)
   }
 
   return { root: view.root, update, reset, solids, moving: traffic.moving }

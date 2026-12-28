@@ -6,7 +6,7 @@ import { gardenBounce, groundLights, lights } from '../src/azahar/garden-lights.
 import { gardenFloor } from '../src/azahar/floor.ts'
 import { porch } from '../src/azahar/roofs.ts'
 import { seating } from '../src/azahar/seating.ts'
-import { emitContact, emitSpill, wash } from '../src/azahar/shade.ts'
+import { emitBulb, emitContact, emitSpill, emitStrip, wash } from '../src/azahar/shade.ts'
 import { frame, Site } from '../src/heritage/site.ts'
 import { inside } from '../src/math.ts'
 import { angle, east, gardenPlot, level, south, walls, world } from '../src/azahar/site.ts'
@@ -54,12 +54,14 @@ test('furniture contact fades on the receiving floor, clear of pools, planters a
   assert.deepEqual(levels, new Set([-123, 0, 35, 3550]))
 })
 
-test('beams, contacts and radial spills retain their profile and gain in a single packed pass', () => {
+test('beams, contacts, spills, bulbs and linear fittings retain their profile and gain in a single packed pass', () => {
   const site = new Site(town([]), [], 'veil', 0, 0, 20)
   const p = frame(0, 0, 0)
   site.veil.quad(p(0, 0, 0), p(1, 0, 0), p(1, 1, 0), p(0, 1, 0), 0xffc067)
   emitContact(site, p, 1.8, 0.9, 0.29)
   emitSpill(site, p(1, 0, 0), p(2, 0, 0), p(2, 1, 0), p(1, 1, 0), 0xffcf81, 1.4)
+  emitBulb(site, 0, 0, 1, 0.62)
+  emitStrip(site, p(0, 0, 0), p(3, 0, 0), p(3, 0.072, 0), p(0, 0.072, 0), 2.6)
   const near = new Group(),
     material = wash()
   const mesh = site.veil.addTo(near, material, false, false)!
@@ -67,7 +69,7 @@ test('beams, contacts and radial spills retain their profile and gain in a singl
   assert.ok(material.transparent && material.forceSinglePass && material.premultipliedAlpha && !material.depthWrite)
   assert.equal(material.blending, NormalBlending)
   const uv = mesh.geometry.attributes.uv
-  for (const [i, gain] of [1, 0.29, 1.4].entries()) {
+  for (const [i, gain] of [1, 0.29, 1.4, 0.62, 2.6].entries()) {
     for (let j = 0; j < 4; j++) {
       const k = i * 4 + j
       assert.equal(Math.floor(uv.getX(k) / 2), i)

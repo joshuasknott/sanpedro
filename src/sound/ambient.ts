@@ -4,6 +4,7 @@ import { chopoBridge } from '../game/paths/chopo.ts'
 import type { Session } from '../game/session.ts'
 import { clamp, ease, Grid, random, type Point } from '../math.ts'
 import { bank } from '../mouth/banks.ts'
+import { adelfasBeds, adelfasGardens, adelfasHedges } from '../trees/adelfas.ts'
 import type { Streets } from '../world/town.ts'
 import { sampleSea } from '../world/waves.ts'
 import { events } from './events.ts'
@@ -28,7 +29,10 @@ const crossings = [
 
 // One source just inside each stretch of garden wall. Index once, then
 // query a single cell even on streets with many small villa entrances.
-const gardens = new Grid<Point>(32)
+const gardens = new Grid<Point & { radius: number; strength: number }>(32)
+function foliage(x: number, z: number, radius: number, strength: number) {
+  gardens.add(x, z, { x, z, radius, strength }, radius)
+}
 for (const line of fronts) {
   for (let i = 4; i < line.length; i += 2) {
     const dx = line[i] - line[i - 2],
@@ -39,10 +43,17 @@ for (const line of fronts) {
       const u = (j + 0.5) / count
       const x = line[i - 2] + dx * u + (dz * 4) / length
       const z = line[i - 1] + dz * u - (dx * 4) / length
-      gardens.add(x, z, { x, z }, 30)
+      foliage(x, z, 30, 1)
     }
   }
 }
+
+// The Adelfas garden walk is inside the wings, away from the street
+// fronts. Low borders carry only a few metres. Share one rustle and let
+// the strongest patch set its level so dense planting never stacks gain.
+for (const [, x, z] of adelfasGardens) foliage(x, z, 19, 0.72)
+for (const { x, z } of adelfasHedges()) foliage(x, z, 11, 0.44)
+for (const { x, z } of adelfasBeds()) foliage(x, z, 7, 0.29)
 
 const seas = new WeakMap<Streets, ReturnType<typeof sampleSea>>()
 export function seaHeight(streets: Streets, x: number, z: number, time: number) {
@@ -112,7 +123,9 @@ export function surroundings(g: Readonly<Session>) {
   for (const p of gardens.at(x, z)) {
     const dx = p.x - x,
       dz = p.z - z
-    const level = ease(1 - Math.sqrt(dx * dx + dz * dz) / 30)
+    const d2 = dx * dx + dz * dz
+    if (d2 >= p.radius * p.radius) continue
+    const level = p.strength * ease(1 - Math.sqrt(d2) / p.radius)
     garden = Math.max(garden, level)
     weightSum += level ** 2
     gardenPan += level ** 2 * side(dx, dz)

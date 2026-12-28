@@ -1,4 +1,8 @@
 import { clamp, edges, Grid, inside, random } from '../math.ts'
+import { golfCars } from '../recent/parking.ts'
+import { carPark } from '../recent/gravel.ts'
+import { adelfasCars } from '../arcada/parking.ts'
+import { azoteaCars } from '../azotea/parking.ts'
 import { isLandmarkArea } from '../landmarks/sites.ts'
 import { courtCars } from '../pasaje/parkingSite.ts'
 import { playaCars, playaLot } from '../playa/parkingSite.ts'
@@ -72,7 +76,7 @@ export function parking(streets: Streets) {
   streets.data.parking.forEach((p, lot) => {
     // The old hotel car park (OSM 1070057716) is now the northern works.
     // Sample the interior so that a different vertex order makes no difference.
-    if (playaLot(p) || inside(-1380, 1735, p)) return
+    if (p === carPark || playaLot(p) || inside(-1380, 1735, p)) return
     let longest = 0,
       u = 0,
       v = 0
@@ -142,7 +146,15 @@ export function parking(streets: Streets) {
     cars.add(x, z, car, parkedRange)
     bounds(solids, solids.length, car)
   }
-  for (const car of [...residents, ...courtCars, ...playaCars, ...clearingCars]) {
+  for (const car of [
+    ...residents,
+    ...courtCars,
+    ...playaCars,
+    ...clearingCars,
+    ...adelfasCars,
+    ...azoteaCars,
+    ...golfCars,
+  ]) {
     cars.add(car.pose.x, car.pose.z, car, parkedRange)
     bounds(solids, solids.length, car)
   }

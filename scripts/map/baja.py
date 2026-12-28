@@ -404,20 +404,110 @@ def compile_villas(town, cadastre):
     counts["stepped"] -= bool(levels)
     counts["roof colour"] -= bool(palette)
 
-    # Append the smaller wings only after reusing the vacated map slots.
+    # July 2025 IGN, checked against older flights and the December 2026
+    # survey. The three beachfront structures disappeared by 2016. The
+    # curved shopping centre at Calles 4/14/16 was demolished in 2020.
+    # Occupy exactly these four slots with the courtyard return wings.
+    # Their finishes use coordinates, other streets keep their seed indices.
+    # For each original frontage, pair its vacant outline with a specific
+    # return, independently of the order of cadastral records.
+    vacant = {
+        (-932.05, 1516.37): (-1151.69, 1410.61),  # Calle 8
+        (-946.60, 1570.92): (-883.51, 1205.07),  # Calle 7
+        (-933.85, 1540.58): (-877.01, 1421.89),  # Calle 5
+        (-1482.86, 923.42): (-1268.58, 819.75),  # Calle 4A
+    }
+    slots = {vacant[tuple(b[2:4])]: i for i, b in enumerate(buildings) if tuple(b[2:4]) in vacant}
     if (len(courts) != len(COURTYARDS) or courts.keys() != court_slots.keys()
-            or claimed.intersection(courts)):
-        raise ValueError("Review the courtyard matches against the new baseline")
+            or claimed.intersection(courts) or slots.keys() != COURTYARDS.keys()
+            or (claimed | courts.keys()).intersection(slots.values())):
+        raise ValueError("Review the courtyard matches and cleared parcels against the new baseline")
+    counts["cleared"] += len(slots)
     for i, (building, (main, side)) in courts.items():
         palette = roof_palette(building)
         buildings[i] = model(main, palette)
-        buildings.append(model(side, palette))
+        buildings[slots[tuple(original[i][2:4])]] = model(side, palette)
         counts["changed storeys"] += original[i][0] != buildings[i][0]
         counts["replaced"] += 1
         counts["added"] += 1
+    # Two occupied storeys, then the separate penthouses facing the
+    # chapel. The 6 in the base export made the orbit camera climb to 21 m.
+    wing = [b for b in buildings if b[2:4] == [-1525.13, 882.49]]
+    if len(wing) != 1 or len(wing[0]) != 182 or wing[0][:2] != [6, 1]:
+        raise ValueError("Review the south apartment wing opposite the chapel")
+    wing[0][0] = 3
+    # The north side of the Calle 9 bend has two rows of covered parking.
+    # Keep the old row until the independent wall and pool bakes finish.
+    if styles.pop("146555,170460", None) != [3, []]:
+        raise ValueError("Review the removed Calle 9 villa profile")
+    counts["cleared"] += 1
+    counts["roof colour"] -= 1
+    # At Calle 7C the old six-sided pool surround survives only as a
+    # seed reservation in buildingSlots. It no longer needs a villa model.
+    if styles.pop("100215,103975", None) != [0, []]:
+        raise ValueError("Recheck the former Calle 7C pool against the new survey")
+    counts["cleared"] += 1
     output = Path("src/villas/levels.json")
     output.write_text(compact(styles) + "\n", encoding="utf8")
     print("Villas", len(styles), counts, "total", len(town["buildings"]))
+
+
+def recent_sites(town, survey):
+    """Add the July 2025 PNOA roofs missing from the DGC building clip.
+
+    Surveyed parcels constrain the orthophoto traces. The Calle 4 utility
+    shed occupies a separate cadastral hole. Dry shells under construction
+    have physical surrounds in the game but are deliberately not map water.
+    """
+    folder = Path("src/recent")
+    corner = read(folder / "triangulo.json")
+    seto = read(folder / "seto.json")
+    south, north = read(folder / "obras.json")
+    shed = {"p": corner["kiosk"], "floors": 1}
+    buildings = town["buildings"]
+    old = [i for i, b in enumerate(buildings) if b[2:6] == [-1465.55, 1704.6, -1450.55, 1716.7]]
+    if len(old) != 1 or abs(Polygon(paths(buildings[old[0]][2:])).area - 351.22) > 0.02:
+        raise ValueError("Review the cleared Calle 9 car park against the baseline")
+    parcels = [polygon(row) for row in survey["parcels"]]
+    lots = geo.STRtree(parcels)
+    occupied = [Polygon(paths(b[2:])) for b in buildings]
+    occupied += [Polygon(paths(p)) for p in town["pools"]]
+    roofs = geo.STRtree(occupied)
+    additions = []
+
+    def check(p, lot):
+        if not p.is_valid or p.exterior.is_ccw or not lot.buffer(0.08).covers(p):
+            raise ValueError(f"Review trace and parcel around {p.centroid}")
+        for i in roofs.query(p):
+            if p.intersection(occupied[i].buffer(0)).area > 0.1:
+                raise ValueError(f"Existing roof or pool overlaps new trace at {p.centroid}")
+        if any(p.intersection(q).area > 0.1 for q in additions):
+            raise ValueError(f"Overlapping new traces at {p.centroid}")
+        additions.append(p)
+
+    for item in [corner, seto, south, north, shed]:
+        p = polygon(item)
+        matches = lots.query(p.representative_point(), predicate="within")
+        if len(matches) != 1:
+            raise ValueError(f"Ambiguous parcel under new roof at {p.centroid}")
+        lot = parcels[matches[0]]
+        check(p, lot)
+        if "pool" in item:
+            check(Polygon(paths(item["pool"])), lot)
+        row = [item["floors"], 1, *item["p"]]
+        # Reuse the old slot for a bespoke model. Preserve every other
+        # building index so neighbouring houses keep their seeded finishes.
+        if item is corner:
+            buildings[old[0]] = row
+        else:
+            buildings.append(row)
+    town["pools"].append(corner["pool"])
+    # The old court crosses the new pool-side house and its front wall.
+    # Remove just this ring from the map and all surface/route consumers.
+    court = [-1619.87, 1052.91, -1612.75, 1061.54, -1626.39, 1072.74, -1633.52, 1064.1]
+    if town["pitches"].count(court) != 1:
+        raise ValueError("Review the former court at the Calle 4 / Calle 8 junction")
+    town["pitches"].remove(court)
 
 
 def chapel_garden(town):
@@ -446,4 +536,5 @@ if __name__ == "__main__":
         write(town, survey)
         town["pools"] = merge(town, town["pools"], survey)
     chapel_garden(town)
+    recent_sites(town, survey)
     (ROOT / "town.json").write_text(compact(town), encoding="utf8")

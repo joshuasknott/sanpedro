@@ -21,13 +21,16 @@ function install(t: test.TestContext) {
 function draw(mesh: THREE.Mesh, scene: THREE.Scene, camera: THREE.Camera, shadow?: THREE.Camera) {
   const { geometry, material } = mesh
   assert.ok(!Array.isArray(material))
+  const source = geometry.index
   if (shadow) mesh.onBeforeShadow(null!, scene, camera, shadow, geometry, material, null!)
   else mesh.onBeforeRender(null!, scene, camera, geometry, material, null!)
   const range = { ...geometry.drawRange }
+  const packed = geometry.index === source ? undefined : geometry.index!
   if (shadow) mesh.onAfterShadow(null!, scene, camera, shadow, geometry, material, null!)
   else mesh.onAfterRender(null!, scene, camera, geometry, material, null!)
   assert.deepEqual(geometry.drawRange, { start: 0, count: Infinity })
-  return range
+  assert.equal(geometry.index, source)
+  return packed ? { ...range, packed } : range
 }
 
 test('only the installed radial fog clips opaque building runs, independently of shadows and other cameras', (t) => {
@@ -127,20 +130,85 @@ test('Calle 16 keeps every potentially visible terrain, building and frontage tr
         scene.fog = null
         const clear = visible ? draw(mesh, scene, camera) : empty
         scene.fog = new THREE.Fog(0, 5, 180)
-        const { start, count } = visible ? draw(mesh, scene, camera) : empty
-        if (!fades) assert.deepEqual({ start, count }, clear)
+        const submitted = visible ? draw(mesh, scene, camera) : empty
+        const { start, count } = submitted
+        const selected = 'packed' in submitted ? (submitted.packed as THREE.BufferAttribute) : index
+        if (!fades) assert.deepEqual({ start, count }, { start: clear.start, count: clear.count })
         if (visible) {
           const before = fades || pool ? Math.min(clear.count, index.count) : index.count
           saved += before - Math.min(count, index.count)
         }
+        let j = start
+        const end = Math.min(selected.count, start + count)
         for (let i = 0; i < index.count; i += 3) {
-          if (i >= start && i < start + count) continue
+          if (
+            j < end &&
+            index.array[i] === selected.array[j] &&
+            index.array[i + 1] === selected.array[j + 1] &&
+            index.array[i + 2] === selected.array[j + 2]
+          ) {
+            j += 3
+            continue
+          }
           for (let j = 0; j < 3; j++) corners[j].fromBufferAttribute(attributes.position, index.array[i + j])
           if (view.planes.some((p) => corners.every((v) => p.distanceToPoint(v) < 0))) continue
           assert.ok(visible && fades && corners.every((v) => v.distanceTo(camera.position) >= 0.99 * 180))
         }
+        assert.equal(j, end)
       })
     }
     assert.ok(saved > 0, 'expected trimmed indices for order ' + order)
   }
+})
+
+test('a cached interior gap is filled before its first face can enter the view', () => {
+  const scene = new THREE.Scene()
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial())
+  const g = mesh.geometry
+  const positions: number[] = []
+  for (const x of [-1, 8, 1]) {
+    for (let i = 0; i < 500; i++) positions.push(x, 0, -10, x + 0.1, 0, -10, x, 0.1, -10)
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  g.setIndex(Array.from({ length: positions.length / 3 }, (_, i) => i))
+  trimBatch(mesh, 500, { fixed: true, compact: true })
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100)
+  const near = draw(mesh, scene, camera)
+  assert.ok('packed' in near)
+  assert.equal(near.count, 3000)
+  const version = near.packed.version
+  camera.position.x = 1.5
+  camera.updateMatrixWorld()
+  const shifted = draw(mesh, scene, camera)
+  assert.ok('packed' in shifted)
+  assert.equal(shifted.packed, near.packed)
+  assert.equal(shifted.packed.version, version)
+  camera.position.x = 3.2
+  camera.updateMatrixWorld()
+  assert.deepEqual(draw(mesh, scene, camera), { start: 0, count: 4500 })
+  camera.position.x = 0
+  camera.updateMatrixWorld()
+  assert.equal(draw(mesh, scene, camera).count, 3000)
+  camera.right = 9
+  camera.updateProjectionMatrix()
+  assert.deepEqual(draw(mesh, scene, camera), { start: 0, count: 4500 })
+})
+
+test('array cameras keep any visible eye without filling the gap between runs', () => {
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial())
+  mesh.geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute([-4, 0, -10, -3, 0, -10, -4, 1, -10, 4, 0, -10, 5, 0, -10, 4, 1, -10], 3),
+  )
+  mesh.geometry.setIndex([0, 1, 2, 3, 4, 5])
+  trimBatch(mesh, 1, { fixed: true })
+  const left = new THREE.PerspectiveCamera(10, 1, 0.075, 100)
+  const right = left.clone()
+  const rig = new THREE.ArrayCamera([left, right])
+  const frustum = new THREE.FrustumArray()
+  assert.equal(mesh.intersectsFrustum(frustum.setFromArrayCamera(rig)), false)
+  right.position.x = 4
+  right.updateMatrixWorld()
+  assert.equal(mesh.intersectsFrustum(frustum.setFromArrayCamera(rig)), true)
+  assert.deepEqual(draw(mesh, new THREE.Scene(), rig), { start: 0, count: Infinity })
 })

@@ -34,6 +34,27 @@ test('court plants clear the approach, bridge and glazing without stretched tria
   assert.ok(sprays instanceof Mesh && sprays.material.alphaTest > 0)
   assert.ok(sprays.material.map.image.data.byteLength <= 256 * 256 * 4)
   assert.ok(site.main.count + site.fine.count + sprays.geometry.index.count / 3 < 8500)
+  // The upper outer corner of a cream flower card is (1, 0.5).
+  // Check both islands and the gap between them beneath the bay window.
+  const { position, uv } = sprays.geometry.attributes
+  const white = [0, 0]
+  const palms = [0, 0]
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i),
+      z = position.getZ(i)
+    if (x < -5.7 || x > -2.72 || z < -1.45) continue
+    const side = x < -4.28 ? 1 : 0
+    const u = uv.getX(i),
+      v = uv.getY(i)
+    if (u > 0.75 && v === 0.5) {
+      assert.ok(x < -4.64 || x > -4.05)
+      white[side]++
+    }
+    // The two short trunks share the fibrous bark strip.
+    if (u > 0.76 && v > 0.68 && v < 0.81) palms[side] = Math.max(palms[side], position.getY(i))
+  }
+  assert.ok(white[0] >= 16 && white[1] >= 8)
+  assert.ok(palms[0] > 1 && palms[1] > palms[0] + 0.5)
   for (const geometry of [site.main.build(), site.fine.build(), sprays.geometry]) {
     const points = geometry.getAttribute('position')
     const ids = geometry.getIndex()!.array
@@ -46,6 +67,10 @@ test('court plants clear the approach, bridge and glazing without stretched tria
       for (const [j, p] of triangle.entries()) {
         assert.ok(p.distanceTo(triangle[(j + 1) % 3]) < 1.25)
         assert.ok(p.z < 0 && !inside(p.x, p.z, bridge) && !inside(p.x, p.z, driveLane))
+        // Keep the citrus forks above head height where the footpath
+        // turns the corner. The transparent margins of leaf cards can overhang.
+        if (geometry !== sprays.geometry && p.x > 0.2 && p.z > -1.8)
+          assert.ok(p.y >= 2.1, 'low branch over side walk')
         for (const [k, [x, , z]] of pots.entries()) {
           if (Math.hypot(p.x - x, p.z - z) < 1.25) heights[k] = Math.max(heights[k], p.y)
         }

@@ -59,6 +59,16 @@ export class SunScissor {
       crops.set(shadow.camera, shadow.camera.projectionMatrix)
       const map = shadow.map
       if (!map) return
+      // Three r188 samples the PCF depth texture directly. Its unused
+      // colour attachment still has to be renderable, but one channel
+      // suffices. Leave VSM and targets with a custom format untouched.
+      if (
+        map.depthTexture?.compareFunction != null &&
+        map.texture.format === THREE.RGBAFormat &&
+        map.texture.type === THREE.UnsignedByteType &&
+        map.texture.internalFormat === null
+      )
+        map.texture.format = THREE.RedFormat
       const { width, height } = map
       map.scissorTest = false
       map.scissor.set(0, 0, width, height)

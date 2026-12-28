@@ -64,6 +64,24 @@ test('curved decking, island and water cover the terrace once, with three planti
   }
 })
 
+test('the submerged bench continues west while the lower tread returns at the eastern elbow', () => {
+  const { position, color } = surface.attributes
+  const index = surface.index!
+  function isTread(x: number, z: number) {
+    for (let i = 0; i < index.count; i += 3) {
+      const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
+      const face = corners.flatMap((k) => [position.getX(k), position.getZ(k)])
+      // Only the open basin is white in the water shader.
+      if (inside(x, z, face)) return color.getX(corners[0]) <= 0.99
+    }
+    assert.fail('missing water at ' + x + ', ' + z)
+  }
+  assert.ok(isTread(-18, 16.24))
+  assert.ok(!isTread(-18, 16.54))
+  assert.ok(isTread(-16.1, 15.49))
+  assert.ok(!isTread(-15.89, 15.51))
+})
+
 test('pool rims block a walker while paths between seating, pool and house stay open', () => {
   const clearance = (x: number, z: number) => Math.min(...props.map((p) => Math.hypot(p.x - x, p.z - z) - p.r))
   const sample = (path: number[], closed: boolean, check: (x: number, z: number) => boolean) => {
@@ -88,6 +106,34 @@ test('pool rims block a walker while paths between seating, pool and house stay 
     [-29, 13, -29, 19, -29, 24, -26.94, 26.84, -25.45, 27.61, -24, 27.6, -20, 26.9, -15, 24],
   ])
     sample(path, false, (x, z) => clearance(x, z) > 0.31)
+})
+
+test('the four reclining backs fit their frames and the shade clears standing height', () => {
+  const row = [-1.82, -0.72, 0.72, 1.82]
+  const tips = row.map(() => 0)
+  const c = Math.cos(-0.53),
+    s = Math.sin(-0.53)
+  let lowest = Infinity
+  for (const mesh of meshes.slice(0, 2)) {
+    const p = mesh.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) + 26.02,
+        z = p.getZ(i) - 15.58
+      const u = x * c + z * s,
+        d = z * c - x * s,
+        h = p.getY(i) - y
+      if (Math.abs(u) > 2.25 || d < -1.65 || d > 1.85) continue
+      if (h > 1) lowest = Math.min(lowest, h)
+      else if (d < -0.21 && d > -1 && h > 0.42) {
+        const lane = row.findIndex((v) => Math.abs(v - u) < 0.39)
+        assert.ok(lane >= 0, 'backrest intrudes on the aisle')
+        tips[lane] = Math.max(tips[lane], h)
+      }
+    }
+  }
+  assert.ok(lowest > 2 && lowest < 2.2)
+  assert.ok(tips.every((h) => h > 0.5 && h < 0.8))
+  assert.equal(new Set(tips.map((h) => Math.round(h * 100))).size, 4)
 })
 
 test('terrace fits the shared batches with a repeatable plank texture', () => {

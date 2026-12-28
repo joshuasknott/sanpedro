@@ -1,8 +1,10 @@
 import { clamp, ease, type Grid, type Point, type Pose } from '../math.ts'
-import { local, world } from './site.ts'
+import { angle, local, world } from './site.ts'
 
 // Sliding gates are a free-roam interaction. Each wall in the collision
 // grid is anchored at the pocket and can shorten within its closed bounds.
+const openingRate = 1.05
+type Walker = Pose & { speed: number }
 type Edge = Point & { dx: number; dz: number; il: number }
 
 export class Gate {
@@ -42,8 +44,20 @@ export class Gate {
     return Math.hypot(dx - this.dx * d, dz - this.dz * d)
   }
 
-  step(dt: number, walker: Point | undefined, car: Point, facing: number, speed: number) {
-    const onFoot = walker && this.distance(walker) < (this.phase ? 3.5 : 2.32)
+  private approaching(walker: Walker) {
+    const d = this.distance(walker)
+    if (d < (this.phase ? 3.5 : 2.32)) return true
+    // A runner needs a full opening cycle before reaching the panel.
+    // Preserve walking range when moving parallel to or away from it.
+    if (Math.abs(walker.speed) <= 2.3) return false
+    const side = (walker.x - this.x) * this.dz - (walker.z - this.z) * this.dx
+    const closing =
+      Math.sign(side) * walker.speed * (Math.sin(walker.yaw) * this.dz - Math.cos(walker.yaw) * this.dx)
+    return d < 0.36 + closing / openingRate
+  }
+
+  step(dt: number, walker: Walker | undefined, car: Point, facing: number, speed: number) {
+    const onFoot = walker && this.approaching(walker)
     const d = this.distance(car)
     // Lead an approaching bumper by one opening cycle. A car moving
     // parallel to the wall, or away down the street, gets no extra range.
@@ -53,7 +67,7 @@ export class Gate {
     const approach = Math.abs(facing) > 0.56 && d < 4.95 + lead
     // Keep a parked vehicle clear even if the walker leaves the driveway.
     const opening = onFoot || approach || (this.phase > 0 && d < 2.57)
-    const next = clamp(this.phase + dt * (opening ? 1.05 : -0.7))
+    const next = clamp(this.phase + dt * (opening ? openingRate : -0.7))
     if (next === this.phase) return
     this.phase = next
     this.offset = this.length * ease(next)
@@ -75,11 +89,11 @@ export class GardenVisit {
     for (const { edge } of this.gates) walls.add(edge.x, edge.z, edge, 2, edge.x + edge.dx, edge.z + edge.dz)
   }
 
-  step(dt: number, walker: Point | undefined, car: Pose & { speed?: number }) {
+  step(dt: number, walker: Walker | undefined, car: Pose & { speed?: number }) {
     const p = walker ?? car
     if ((p.x < -1478 || p.x > -1401 || p.z < 936 || p.z > 1024) && !this.east.offset && !this.west.offset) return
     const c = local(car.x, car.z)
-    const w = walker && local(walker.x, walker.z)
+    const w = walker && { ...local(walker.x, walker.z), yaw: walker.yaw + angle, speed: walker.speed }
     const front = local(car.x - Math.sin(car.yaw), car.z - Math.cos(car.yaw))
     for (const gate of this.gates)
       gate.step(dt, w, c, (front.x - c.x) * gate.dz - (front.z - c.z) * gate.dx, car.speed ?? 0)

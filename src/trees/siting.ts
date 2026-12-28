@@ -1,3 +1,8 @@
+import { aerialPools } from '../estates/aerial-pools.ts'
+import { isRecent } from '../recent/sites.ts'
+import { pistaRing } from '../recent/pista.ts'
+import { carPark } from '../recent/gravel.ts'
+import corner from '../recent/triangulo.json' with { type: 'json' }
 import { reserveEntrances } from '../estates/access.ts'
 import { fronts } from '../estates/fronts.ts'
 import { practicePins } from '../golf/survey.ts'
@@ -90,10 +95,41 @@ export function plantingSites(streets: Streets) {
       },
       false,
     )
-  for (const b of data.buildings) area(b.slice(2), true)
+  // Keep the same provisional scatter as before the new enclosures.
+  // The finished plots replace both trees and collision discs in one pass.
+  for (const b of streets.buildingSlots) if (!isRecent(b)) area(b.slice(2), true)
   // Preserve the stone pool terraces and the mapped street walls as well
   // as the open forecourts and recessed drives between them.
-  for (const p of data.pools) area(p, false, false, 2.7)
+  // The recovered waterlines lie inside old planting areas. Clear
+  // those terraces after scatter instead of changing all later seeds.
+  const terraces: { p: number[]; margin: number; bounds: ReturnType<typeof bounds> }[] = []
+  if (data.pitches.includes(pistaRing)) terraces.push({ p: pistaRing, margin: 1.25, bounds: bounds(pistaRing) })
+  for (const p of data.pools) {
+    const [x, z] = p
+    if (x === corner.pool[0] && z === corner.pool[1]) continue
+    const aerial = aerialPools.find((r) => r.p[0] === x && r.p[1] === z)
+    if (x === -1443.06 && z === 963.86 && p.length === 58) {
+      // Reserve the cadastral outline while scattering. The narrow
+      // channel was traced later, so check it after the seeded draws.
+      area([...p.slice(0, 8), ...p.slice(28)], false, false, 2.7)
+      terraces.push({ p, margin: 0.98, bounds: bounds(p) })
+    } else if (aerial) terraces.push({ p, margin: aerial.width + 0.7, bounds: bounds(p) })
+    else if (
+      (x === -1415.72 && z === 1131.09) ||
+      (x === -1417.26 && z === 1234) ||
+      (x === -1289.79 && z === 809.27)
+    ) {
+      const margin = z === 1234 ? 2.45 : 1.38
+      terraces.push({ p, margin, bounds: bounds(p) })
+    } else area(p, false, false, 2.7)
+  }
+  function onTerrace(x: number, z: number) {
+    for (const { p, margin, bounds: b } of terraces) {
+      if (x < b.west - margin || x > b.east + margin || z < b.north - margin || z > b.south + margin) continue
+      if (nearPolygon(x, z, p, margin)) return true
+    }
+    return false
+  }
   for (const p of fronts) {
     corridor(p.slice(2), 0.68)
     if (p[0] < 0) continue
@@ -106,8 +142,11 @@ export function plantingSites(streets: Streets) {
       z = p[i + 1] - dx * f
     corridor([x, z, x + dx, z + dz], 0.85)
   }
+  // Keep this site's old canopy exclusion during provisional scatter.
+  // The fitted corner trees take over after all seeded choices have run.
+  area([-1619.87, 1052.91, -1612.75, 1061.54, -1626.39, 1072.74, -1633.52, 1064.1])
   for (const list of [data.parking, data.pitches, clearings, fairways]) {
-    for (const p of list) area(p)
+    for (const p of list) if (p !== carPark && p !== pistaRing) area(p)
   }
   for (const p of data.paths) {
     if (p[0] === 3) area(p.slice(1), false, true)
@@ -210,5 +249,5 @@ export function plantingSites(streets: Streets) {
     if (keepOpen(x, z, extent + 0.55)) return false
     return fits(x, z, crown, shrub, plaza, bed)
   }
-  return { free, fits, reserve, limits }
+  return { free, fits, reserve, limits, onTerrace, reserveCanopy: (p: number[]) => area(p, true) }
 }

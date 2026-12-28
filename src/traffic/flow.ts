@@ -33,12 +33,12 @@ export class Driver {
   yielding = 0
   hold = 0
 
-  constructor(start: Start, id: number, time: number) {
+  constructor(start: Start, id: number, time: number, parked?: Point) {
     const rng = random(start.id * 45351 + id * 743)
     this.id = id
     this.origin = start.id
     this.pace = 0.87 + 0.16 * rng()
-    this.path = new Route(start, rng)
+    this.path = new Route(start, rng, parked)
     this.car = vehicle(this.path, rng, true)
     this.plan(time)
     this.speed = this.goal * (0.72 + 0.23 * rng())
@@ -319,7 +319,7 @@ export class Flow {
         if (cars.some((a) => d2(a.path, side.x, side.z) < 25 ** 2)) continue
         start = side
       }
-      cars.push(new Driver(start, ++this.serial, this.clock))
+      cars.push(new Driver(start, ++this.serial, this.clock, parked))
       this.nextArrival.set(seed.id, this.clock + (seed.lane.road.rank === 1 ? 24 : 14) + (seed.id % 8))
       if (cars.length === count) break
     }
@@ -360,6 +360,7 @@ export class Flow {
       if (this.think < 1e-8) {
         this.think = interval
         for (const a of cars) {
+          a.path.parked = parked
           a.plan(time - dt)
           // Keep yielding on low ramps until the deck clears the road below.
           if (clearance <= 2.87 && d2(a.path, x, z) < 65 ** 2) yieldPlayer(a, x, z, this.vx, this.vz, !!parked)

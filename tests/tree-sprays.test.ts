@@ -4,13 +4,14 @@ import { Vector3 } from 'three'
 import { species } from '../src/trees/crowns.ts'
 import { geometry } from '../src/trees/geometry.ts'
 
-test('edge fading follows the actual broadleaf plane and leaves stems and palms opaque', () => {
+test('edge fading follows flat and folded sprays and leaves stems and palms opaque', () => {
   const a = new Vector3(),
     b = new Vector3(),
     c = new Vector3(),
     plane = new Vector3()
   for (const kind of species) {
     const broadleaf = ['pine', 'gum', 'carob', 'orange'].includes(kind)
+    const shrub = ['hedge', 'bougainvillea', 'oleander'].includes(kind)
     for (const level of [0, 1] as const) {
       const g = geometry(kind, level)
       const { position, treeShape, treePlane } = g.attributes
@@ -32,7 +33,11 @@ test('edge fading follows the actual broadleaf plane and leaves stems and palms 
         for (const j of [ia, ib, ic]) {
           plane.fromBufferAttribute(treePlane, j)
           if (spray) assert.ok(plane.distanceTo(b) < 0.008, kind)
-          else assert.equal(plane.lengthSq(), 0, kind)
+          else if (shrub) {
+            // A folded crown shares vertices on either side of each fold.
+            a.fromBufferAttribute(g.attributes.normal, j)
+            assert.ok(plane.distanceTo(a) < 0.008 && plane.lengthSq() > 0.95, kind)
+          } else assert.equal(plane.lengthSq(), 0, kind)
         }
       }
       assert.equal(sprays > 0, broadleaf)

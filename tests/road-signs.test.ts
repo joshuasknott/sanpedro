@@ -6,11 +6,15 @@ import { boards, ink, numbers, streetSlot, uv } from '../src/roads/atlas.ts'
 import { layout } from '../src/roads/layout.ts'
 import { shift, Track } from '../src/roads/path.ts'
 import { buildPosts } from '../src/roads/signs.ts'
+import { bendFeet } from '../src/roads/sites.ts'
 
 test('street plates share strips without crossing a guide, the works triangle or a beach panel', () => {
   const slots = [
     ...boards.map((_, i) => ink.guide + i * 2),
     ...numbers.map(streetSlot),
+    ink.bend,
+    ink.hotel,
+    ink.dining,
     ink.works,
     ink.deadEnd,
     ink.walk,
@@ -94,6 +98,48 @@ test('both ends of Calle 16 retain clear, two-sided plates beside the directiona
   }
 })
 
+test('Calle 4 rounds the utility building with a three-post finger sign on the paved return', () => {
+  const post = posts.find((p) => p.slot === ink.bend)
+  assert.ok(post)
+  const hit = { kind: 0 }
+  for (const offset of bendFeet) {
+    const { x, z } = shift(post, offset)
+    streets.index!.sample(x, z, hit)
+    assert.equal(hit.kind, 5)
+    assert.ok(solids.some((s) => s.x === x && s.z === z))
+  }
+  // A turning car used to clip the pointed end of the kerb here.
+  for (const [x, z] of [
+    [-1610, 1047.4],
+    [-1607, 1048.5],
+    [-1606, 1050.25],
+  ]) {
+    streets.index!.sample(x, z, hit)
+    assert.equal(hit.kind, 1)
+  }
+  const group = new THREE.Group()
+  const material = new THREE.MeshBasicMaterial({ map: new THREE.Texture() })
+  Array.from(buildPosts(group, [post], streets, material))
+  const base = streets.surface(post.x, post.z)
+  // Sample the printed face, ensuring the lower arrows do not obscure one another.
+  for (const [slot, offset, height] of [
+    [ink.bend, -1.041, 2.51],
+    [ink.hotel, -0.105, 1.993],
+    [ink.dining, 0.741, 1.993],
+  ]) {
+    const eye = shift(post, offset, -6)
+    const ray = new THREE.Raycaster(
+      new THREE.Vector3(eye.x, base + height, eye.z),
+      new THREE.Vector3(post.dx, 0, post.dz),
+    )
+    const face = ray.intersectObject(group)[0]
+    const [u, v] = uv(slot, 0.5, 0.5)
+    assert.ok(face?.uv && Math.hypot(face.uv.x - u, face.uv.y - v) < 0.001, `obscured sign ${slot}`)
+  }
+  material.map?.dispose()
+  material.dispose()
+})
+
 test('Calle 6A stops towards Calle 6 and the beach arrow points down the spur', () => {
   const near = (p: { x: number; z: number }) => Math.hypot(p.x + 622, p.z - 1276) < 15
   const local = posts.filter(near)
@@ -112,4 +158,40 @@ test('Calle 6A stops towards Calle 6 and the beach arrow points down the spur', 
   assert.ok(paint[0].a.dx * p.dx + paint[0].a.dz * p.dz > 0.99)
   const arrow = local.find((q) => q.slot === ink.walk)!
   assert.ok(arrow && arrow.dz * p.dx - arrow.dx * p.dz > 0.99)
+})
+
+test('Calle 5 hatching clears both arms and its give-way line follows Calle 4', () => {
+  const local = marks.filter(({ a }) => Math.hypot(a.x + 1406, a.z - 893) < 14)
+  const bars = local.filter((m) => m.slot === ink.plain)
+  const hatches = bars.filter(({ a }) => a.z > 894 && a.z < 898)
+  const dashes = bars.filter(({ a }) => a.z < 888)
+  const tail = bars.filter(({ a }) => a.z >= 898)
+  assert.equal(hatches.length, 5)
+  assert.equal(tail.length, 1)
+  assert.equal(dashes.length, 5)
+  assert.equal(local.filter((m) => m.slot === ink.triangle).length, 1)
+  const cross = streets.nearest(-1412, 887)!.segment
+  assert.equal(cross.road.name, 'Calle 4')
+  for (const { a } of dashes) assert.ok(Math.abs(a.dx * cross.dx + a.dz * cross.dz) < 0.02)
+  const { a, b } = tail[0]
+  assert.ok(b.z > a.z + 4 && Math.hypot(b.dx, b.dz) < 0.25)
+
+  // Sample the full width before the asphalt clipper can hide a lost tip.
+  const hit = { kind: 0 }
+  for (const m of bars) {
+    for (const side of [-0.5, 0, 0.5]) {
+      const start = shift(m.a, side * m.width)
+      const end = shift(m.b, side * m.width)
+      for (let i = 0; i <= 24; i++) {
+        const x = start.x + ((end.x - start.x) * i) / 24
+        const z = start.z + ((end.z - start.z) * i) / 24
+        streets.index!.sample(x, z, hit)
+        assert.equal(hit.kind, 1, `off asphalt at ${x}, ${z}`)
+        if (hatches.includes(m)) {
+          const snap = streets.nearest(x, z)!
+          assert.ok(snap.edge + snap.segment.road.width / 2 > 1.45, 'hatch across a driving line')
+        }
+      }
+    }
+  }
 })

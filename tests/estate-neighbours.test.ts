@@ -19,12 +19,24 @@ const selected = new Map([
 ])
 
 const plots = layout([])
-const standard = profiles.filter(([key, era]) => key !== 53967 || era <= 0)
+// Two street walls belong to the through plot and two more to the
+// stepped row. The latter retains its short Calle 5 return. The fifth
+// retired segment served a former house on the Calle 9 car park.
+const standard = profiles.filter(([key, era], i) => {
+  const [, , start, z] = fronts[fronts.length - profiles.length + i]
+  if (start === -1428.41 && z === 1708.74) return false
+  return !(key === 53967 && era > 0) && !(key === 25579 && start !== -1395)
+})
 const surveyed = plots.slice(fronts.length - profiles.length)
 
 test('only the seven street elevations receive custom joinery, including their corner returns', () => {
   assert.equal(surveyed.length, standard.length)
-  assert.equal(profiles.length - standard.length, 2) // The through plot has its own street walls.
+  assert.equal(profiles.length - standard.length, 5)
+  assert.ok(!plots.some(({ points }) => points[0].x === -1428.41 && points[0].z === 1708.74))
+  assert.deepEqual(
+    surveyed.filter((_, i) => standard[i][0] === 25579).map((p) => p.points[0]),
+    [{ x: -1395, z: 898.5 }],
+  )
   assert.ok(plots.slice(0, -standard.length).every((p) => p.style.frontage === undefined))
   const gates = new Set<number>()
   for (const [i, { style, gate }] of surveyed.entries()) {

@@ -5,6 +5,8 @@ import type { Frame, Track } from './path.ts'
 import { shift } from './path.ts'
 import { ink, streetPlate, streetSlot, type StreetNumber } from './atlas.ts'
 
+export const bendFeet = [-0.629, 0, 0.846] as const
+
 export interface Post extends Frame {
   slot: number
   span: number
@@ -39,13 +41,16 @@ export class Sites {
 
   place(p: Frame, slot: number, extra?: Post['extra'], size = 1): boolean {
     const board = slot >= ink.guide && slot < ink.street
-    const span = board
-      ? 2.22 * size
-      : slot === ink.walk
-        ? 1.32 * size
-        : streetPlate(slot)
-          ? 1.12
-          : (slot === ink.yield || slot === ink.works ? 0.86 : extra === 'signal' ? 0.32 : 0.66) * size
+    const span =
+      slot === ink.bend
+        ? 2.92
+        : board
+          ? 2.22 * size
+          : slot === ink.walk
+            ? 1.32 * size
+            : streetPlate(slot)
+              ? 1.12
+              : (slot === ink.yield || slot === ink.works ? 0.86 : extra === 'signal' ? 0.32 : 0.66) * size
     const s = this.streets,
       { x, z } = p
     if (z >= s.shore(x) - 5 || isLandmarkArea(x, z, span / 2)) return false
@@ -61,14 +66,15 @@ export class Sites {
     // medians. Check the rendered surface under each foot as well as the
     // nominal centreline clearance. A bare test survey may lack the mesh.
     const foot = board ? span * 0.305 : 0
-    for (const r of board ? [-foot, foot] : [0]) {
+    const feet = slot === ink.bend ? bendFeet : board ? [-foot, foot] : [0]
+    for (const r of feet) {
       const q = shift(p, r)
       if (this.occupied(q.x, q.z)) return false
     }
     const post = { ...p, slot, span, extra, size }
     this.space.add(x, z, post, 6)
     this.posts.push(post)
-    for (const r of board ? [-foot, foot] : [0]) {
+    for (const r of feet) {
       const q = shift(p, r)
       this.solids.push({ x: q.x, z: q.z, r: extra === 'signal' ? 0.11 : 0.082 })
     }
@@ -180,7 +186,6 @@ export function wayfinding(tracks: Track[], sites: Sites) {
     [63225155, 481, 1, '6', 34],
     [66496549, 12, -1, '6A', 80],
     [63223341, 225, 1, '4'],
-    [63223304, 10, 1, '8', 73],
     [63223304, 191, 1, '8'],
     [63223304, 646, -1, '8'],
     [1379142738, 14, 1, '9'],
@@ -208,6 +213,7 @@ export function wayfinding(tracks: Track[], sites: Sites) {
       if (sites.place({ ...shift(f, t.side + offset), dx, dz }, slot)) break
     }
   }
+  if (byId.has(63223304)) sites.place({ x: -1609.42, z: 1050.54, dx: -0.8, dz: 0.6 }, ink.bend)
   const end = byId.get(187611992)
   if (end) sites.beside(end, 15, 1, ink.deadEnd, undefined, 0.9)
   const spur = byId.get(187611988)

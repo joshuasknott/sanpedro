@@ -211,8 +211,19 @@ export function wheels(parent: Group, geometry: ReturnType<typeof wheelGeometry>
   const transform = new Object3D()
   const spin = [0, 0]
   let lastYaw: number | undefined
-  return (distance: number, yaw: number) => {
-    if (!distance && yaw === lastYaw) return
+  // Suspension settles even at rest. Remember values, since the player
+  // reuses the same four offsets from frame to frame.
+  const lastTravel = [0, 0, 0, 0]
+  return (distance: number, yaw: number, travel?: readonly number[]) => {
+    let moved = yaw !== lastYaw
+    for (let i = 0; i < 4; i++) {
+      const offset = travel?.[i] ?? 0
+      if (Math.abs(offset - lastTravel[i]) > 1e-6) {
+        lastTravel[i] = offset
+        moved = true
+      }
+    }
+    if (!distance && !moved) return
     let i = 0
     for (let axle = 0; axle < axles.length; axle++) {
       const a = axles[axle]
@@ -220,10 +231,10 @@ export function wheels(parent: Group, geometry: ReturnType<typeof wheelGeometry>
       for (const side of sides) {
         // Turn left-hand wheels around instead of using a negative instance
         // scale. Spin about each local axle before applying the steering yaw.
-        transform.position.set(a.halfTrack * side, a.radius, a.z)
+        transform.position.set(a.halfTrack * side, a.radius + lastTravel[i], a.z)
         transform.scale.set(a.width / 0.232, a.radius / 0.327, a.radius / 0.327)
         const angle = (axle === 0 ? yaw : 0) + (side < 0 ? Math.PI : 0)
-        if (yaw !== lastYaw) {
+        if (moved) {
           transform.rotation.set(a.z * side > 0 ? Math.PI : 0, angle, 0, 'YXZ')
           transform.updateMatrix()
           calipers.setMatrixAt(i, transform.matrix)
@@ -236,7 +247,7 @@ export function wheels(parent: Group, geometry: ReturnType<typeof wheelGeometry>
     }
     rims.instanceMatrix.needsUpdate = true
     tyres.instanceMatrix.needsUpdate = true
-    if (yaw !== lastYaw) calipers.instanceMatrix.needsUpdate = true
+    if (moved) calipers.instanceMatrix.needsUpdate = true
     lastYaw = yaw
   }
 }

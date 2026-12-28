@@ -3,10 +3,15 @@ import type { Batch, Vertex } from './geometry.ts'
 
 const clay = [0xc9946b, 0xcb966e, 0xb88059, 0xc18a68, 0xd19971, 0xdba57c, 0xc8875e, 0xd19c74]
 
+// The church and San Luis are built in the same synchronous WorldView setup.
+// Leave ownership with their materials once construction finishes.
+let sharedSurface: THREE.DataTexture | undefined
+
 // The upper part of the atlas gives plaster and stone a slightly mottled
 // finish. Below it are twelve rows of sun-bleached tiles. Baking the laps
 // keeps the curved profile without individually modelling 12,000 tile ends.
 export function churchSurface() {
+  if (sharedSurface) return sharedSurface
   const data = new Uint8Array(256 * 512 * 4)
   let seed = 719
   const rand = () => {
@@ -39,6 +44,10 @@ export function churchSurface() {
   map.magFilter = THREE.LinearFilter
   map.anisotropy = 1
   map.needsUpdate = true
+  sharedSurface = map
+  queueMicrotask(() => {
+    sharedSurface = undefined
+  })
   return map
 }
 

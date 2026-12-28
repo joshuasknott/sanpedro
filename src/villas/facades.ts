@@ -1,5 +1,6 @@
 import type { Batch } from '../world/batch.ts'
 import { apartmentFront, lobby } from './lobbies.ts'
+import { palacio } from '../estates/palacio.ts'
 import { forkWall } from './golfFork.ts'
 import { fittedWindows } from './neighbours.ts'
 import { at, houseSurvey } from './plan.ts'
@@ -114,16 +115,17 @@ function sliders(v: Villa, s: Side, i: number, y: number, atlas: Batch, solid: B
     high = y + v.floor * 0.824
   panel(solid, s, u, low - 0.06, 0.018, w + 0.16, high - low + 0.14, wood, 0.8, 0.57)
   const cell = (v.modern ? 34 : 32) + ((v.seed + i + s.id + Math.floor(y)) & 1)
-  const flip = (v.seed + i + Math.round(y * 2)) % 3 === 1
+  // The shader can mirror the decor after projecting the view ray.
+  // U must increase along the wall for the perspective to track the eye.
   atlas.quad(
     at(s, a, low, 0.031),
     at(s, b, low, 0.031),
     at(s, b, high, 0.031),
     at(s, a, high, 0.031),
     0xffffff,
-    flip ? -1 : 1,
     1,
-    flip ? 1 : 0,
+    1,
+    0,
     16 * cell,
   )
 }
@@ -197,6 +199,7 @@ function elevation(v: Villa, sides: Side[], y: number, count: number, ground: bo
   const rowStyle = windowRow(v, y)
   for (const s of sides) {
     if (ground) panel(solid, s, s.w / 2, y - 4.9, 0, s.w, 4.9, v.stone, 0.38, 0.82, true)
+    if (ground && palacio(v, s, solid, atlas)) continue
     if (v.fork && forkWall(v, s, y, solid, atlas)) continue
     if (v.neighbour && fittedWindows(v, s, y, solid, atlas)) continue
     if (garage(v)) {
@@ -430,6 +433,7 @@ function* trim(v: Villa, sides: Side[], y: number, count: number, solid: Batch, 
   const rowStyle = windowRow(v, y)
   for (const s of sides) {
     if (solid.count >= limit) yield solid.build()
+    if (y === v.base && palacio(v, s, solid)) continue
     if (v.fork && forkWall(v, s, y, solid)) continue
     if (v.neighbour && fittedWindows(v, s, y, solid)) continue
     if (plain(v, s)) {

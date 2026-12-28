@@ -73,9 +73,11 @@ Start with **Auto** graphics. Use **Eco** on slower devices or **High** and **Ul
 
 The world extends from the Estepona side of the Río Guadalmina through Guadalmina Baja to central San Pedro and Cortijo Blanco. The map compiler combines 1,339 road sections, 6,527 building outlines, elevation surveys and aerial imagery. These are source counts. Some buildings have bespoke replacements and some road sections are service lanes.
 
-Between Calle 16 and the beach, Spanish cadastral surveys guide the shape of individual buildings, their upper storeys and pools. Parcel edges and IGN aerial photographs informed the walls around 223 plots and 135 lowered kerbs serving 136 entrances. Some gate positions are estimates.
+Between Calle 16 and the beach, Spanish cadastral surveys guide the shape of individual buildings, their upper storeys and pools. Parcel edges and IGN aerial photographs guided the walls on 223 plots. The game has 152 lowered kerbs serving 153 entrances. Some gate positions are estimates.
 
-The setting reflects research through **26 December 2026**. Aerial surveys were flown on different dates. Individual façades, vegetation, works in progress and street furniture are artistic interpretations. Access, races, traffic and the four-hole loop are designed for play. Use current local information for real visits.
+On Calle 16, follow the curve of the driveway to the timber bridge over the pond. At dusk the porch lights come on and the windows reflect the courtyard. Take the side path to the two pools and look for the little palm island in the larger one. The [villa notes](docs/guadalmina.md#the-villa-garden) explain which features we could check against photographs.
+
+The game is set on **26 December 2026**. We checked the sources through 28 December. For the villa on Calle 16 we used a July 2025 aerial survey and exterior photos from July 2020. Individual façades, vegetation, works in progress and street furniture are artistic interpretations. Access, races, traffic and the four-hole loop are designed for play. Use current local information for real visits.
 
 [Guadalmina Baja](docs/guadalmina.md) · [The town](docs/san-pedro.md) · [The shore](docs/strand.md) · [Winter lights](docs/invierno.md) · [Postcard stories](docs/postcards.md)
 

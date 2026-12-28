@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { random } from '../math.ts'
 import { canvasTexture } from './batch.ts'
-import { opening, interiorMask } from './windows.ts'
+import { opening, interiorMask, windowProbes, probeHeight } from './windows.ts'
+import type { Assets } from './assets.ts'
 import { finishFragment, finishVertex } from '../villas/finish.ts'
 
 const shops = [
@@ -183,125 +184,20 @@ function panels() {
   return texture
 }
 
-// A repeating strip of umbrella pines across the street. The window shader
-// projects into this strip in metres, independently of the room atlas.
-let reflection: THREE.CanvasTexture | undefined
-export function treeline() {
-  if (reflection) return reflection
-  const { ctx: c, texture } = canvasTexture(2048, 512)
-  texture.wrapS = THREE.RepeatWrapping
-  const rand = random(3925)
-  const sky = c.createLinearGradient(0, 0, 0, 512)
-  for (const [y, color] of [
-    [0, '#638fc0'],
-    [0.48, '#afcfe5'],
-    [0.63, '#e1e5da'],
-    [0.64, '#718183'],
-    [0.77, '#455455'],
-    [0.78, '#818987'],
-    [0.81, '#525f65'],
-    [1, '#334450'],
-  ] as const)
-    sky.addColorStop(y, color)
-  c.fillStyle = sky
-  c.fillRect(0, 0, 2048, 512)
-
-  function crown(x: number, y: number, w: number, h: number, far: boolean) {
-    for (let i = 0; i < 86; i++) {
-      const a = rand() * Math.PI * 2,
-        r = Math.sqrt(rand())
-      const u = x + w * Math.cos(a) * r,
-        v = y + h * Math.sin(a) * r
-      const size = (0.05 + rand() * 0.22) * h
-      c.fillStyle = far ? '#546865' : v + rand() * h < y ? '#64754f' : rand() < 0.5 ? '#243e39' : '#354b38'
-      c.beginPath()
-      c.ellipse(u, v, size * 1.6, size, 0, 0, Math.PI * 2)
-      c.fill()
-    }
-  }
-  for (let x = 0; x < 2048; x += 48) {
-    const y = 273 + 30 * Math.sin((x * Math.PI) / 256) + rand() * 24
-    crown(x, y + 38, 55, 62, true)
-  }
-  for (const x of [122, 317, 635, 756, 1096, 1395, 1552, 1859]) {
-    const y = 100 + rand() * 120
-    c.strokeStyle = '#364041'
-    c.lineWidth = 9
-    c.beginPath()
-    c.moveTo(x, 379)
-    c.lineTo(x + 6, y + 42)
-    c.stroke()
-    c.lineWidth = 4
-    for (let i = -1; i <= 1; i++) {
-      const u = x + i * (40 + rand() * 37),
-        v = y + Math.abs(i) * 23
-      c.beginPath()
-      c.moveTo(x + 4, y + 88)
-      c.lineTo(u, v)
-      c.stroke()
-      crown(u, v, 43 + rand() * 28, 28 + rand() * 18, false)
-    }
-  }
-  for (let x = 0; x < 2048; x += 35) crown(x, 359 + rand() * 10, 36, 19, false)
-  reflection = texture
-  return texture
-}
-
-function glazing() {
-  const { ctx: c, texture } = canvasTexture(2048, 512)
-  const rand = random(7563)
-  for (let i = 0; i < 4; i++) {
-    c.save()
-    c.translate(i * 512, 0)
-    c.beginPath()
-    c.rect(0, 0, 512, 512)
-    c.clip()
-    const interior = c.createLinearGradient(0, 0, 0, 512)
-    interior.addColorStop(0, i < 2 ? '#453d35' : '#27353c')
-    interior.addColorStop(0.73, i < 2 ? '#7f6a51' : '#34474b')
-    interior.addColorStop(0.75, i < 2 ? '#504636' : '#253136')
-    interior.addColorStop(1, i < 2 ? '#36332d' : '#23313b')
-    c.fillStyle = interior
-    c.fillRect(0, 0, 512, 512)
-    c.fillStyle = '#22262a'
-    c.fillRect(i === 3 ? 35 : 144, 116, i === 3 ? 126 : 198, 247)
-    const art = i === 3 ? 302 : 167
-    c.fillStyle = '#968e7a'
-    c.fillRect(art, 135, 112, 141)
-    c.fillStyle = i === 3 ? '#424748' : '#605547'
-    c.fillRect(art + 6, 141, 100, 129)
-    c.fillStyle = i === 2 ? '#566061' : i === 3 ? '#796f61' : '#a1927f'
-    c.beginPath()
-    c.roundRect(i === 3 ? 292 : 40, 302, 304, 82, 12)
-    c.fill()
-    const curtain = [115, 48, 16, 1][i]
-    for (let x = 0; x < 512; x += 2)
-      if (x < curtain || x > 512 - curtain * (i === 1 ? 4 : 1)) {
-        const k = Math.round(140 + 24 * Math.sin(x * 0.28) + 13 * Math.sin(x * 0.53) + 9 * rand())
-        c.fillStyle = 'rgb(' + (k + 10) + ',' + k + ',' + (k - 14) + ')'
-        c.fillRect(x, 0, 2, 482 + 3 * Math.sin(x * 0.24))
-      }
-    c.fillStyle = '#283639'
-    c.fillRect(252, 0, 8, 512)
-    c.fillStyle = '#849297'
-    c.fillRect(252, 0, 2, 512)
-    const shade = c.createLinearGradient(0, 0, 0, 112)
-    shade.addColorStop(0, 'rgba(7,14,20,.69)')
-    shade.addColorStop(1, 'rgba(7,14,20,0)')
-    c.fillStyle = shade
-    c.fillRect(0, 0, 512, 112)
-    c.restore()
-  }
-  return texture
-}
-
-export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<number> = { value: 0 }) {
+export function facadeMaterial(
+  { plaster, rooms: villa, street }: Assets['textures'],
+  streets: Assets['streets'],
+  night: THREE.IUniform<number> = { value: 0 },
+) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
   const atlas = panels(),
-    villa = glazing(),
-    street = treeline(),
     rooms = interiorMask()
+  const probes = windowProbes.map(({ x, z }) => new THREE.Vector3(x, streets.surface(x, z) + probeHeight, z))
+  const probeMix = { value: 1 }
+  m.userData.probeMix = probeMix
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.windowMix = probeMix
+    shader.uniforms.streetOrigin = { value: probes }
     shader.uniforms.roomNight = night
     shader.uniforms.roomMask = { value: rooms }
     shader.uniforms.facades = { value: atlas }
@@ -314,7 +210,10 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
       attribute float roomAddress, wallRise;
       flat varying float vAddress;
       varying float vRise;
-      varying vec2 vBay, vStreetUV;
+      varying vec4 vRoomRay;
+      uniform vec3 streetOrigin[4];
+      varying vec2 vBay;
+      varying vec3 vStreetRay;
     ` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -325,23 +224,28 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
       vRise = wallRise * .01;
       vFinish = finishPlane(position, normal);
       vFinish.x += .61 * dot(position.xz, normal.xz);
-      // World-space vertical quads. Reflecting the eye ray reverses only
-      // its normal component. Project the other two onto a parallel plane
-      // 12 m away, softening the denominator near grazing incidence.
       vec3 ray = position - cameraPosition;
       vec2 along = normal.zx * vec2(1., -1.);
       float distanceToWall = dot(ray.xz, normal.xz);
-      float scaleToStreet = 12. * inversesqrt(2.25 + distanceToWall * distanceToWall);
-      vec2 hit = vec2(dot(position.xz, along), ray.y) + vec2(dot(ray.xz, along), ray.y) * scaleToStreet;
-      vStreetUV = hit / vec2(80., 20.) + vec2(0., .36);
+      // Depth is measured in camera distances (3 m) in the room bake.
+      vec2 slope = vec2(dot(ray.xz, along) / 1.3, ray.y) * inversesqrt(.04 + distanceToWall * distanceToWall);
+      vRoomRay = vec4(slope, vec2(mod(wallRise, 256.), floor(wallRise / 256.)) * vec2(.02 / 3.9, .02 / 3.));
+      // Project onto the street in the local wall frame. A bounded
+      // tangential offset keeps a distant building from sampling the
+      // same texel across its entire face.
+      vec3 delta = position - streetOrigin[int(roomAddress / 16384.)];
+      delta -= normal * dot(delta, normal);
+      vStreetRay = reflect(ray, normal) + delta * (abs(distanceToWall) * inversesqrt(144. + 4. * dot(delta, delta)));
     `,
       )
     shader.fragmentShader =
       finishFragment +
       `
       uniform sampler2D facades, villaGlass, villaStreet, roomMask;
-      uniform float roomNight;
-      varying vec2 vBay, vStreetUV;
+      uniform float roomNight, windowMix;
+      varying vec2 vBay;
+      varying vec3 vStreetRay;
+      varying vec4 vRoomRay;
       varying float vRise;
       flat varying float vAddress;
     ` +
@@ -364,27 +268,49 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
         vec2 localBay = .016 + fract(vBay) * .968;
         vec2 uvTile = (cell + localBay) / 6.;
         vec2 bayDx = dFdx(vBay), bayDy = dFdy(vBay);
-        vec2 streetDx = dFdx(vStreetUV), streetDy = dFdy(vStreetUV);
+        vec3 streetDx = dFdx(vStreetRay), streetDy = dFdy(vStreetRay);
         vec2 fineDx = dFdx(vFinish), fineDy = dFdy(vFinish);
-        vec2 roomUV = uvTile * vec2(1., .8) + vec2(0., .2);
+        vec2 roomUV = uvTile;
+        vec2 roomGrad = vec2(.968 / 6.);
+        bool lobby = style == 36.;
         float angle = 1. - min(1., abs(dot(normalize(vViewPosition), normalize(vNormal))));
         float transmission = 1. - .7 * angle * angle;
         float fresnel = .095 + .068 * seed + .69 * pow(angle, 5.);
         float pane;
         if (style >= 32.) {
-          // Occasionally draw the full linen curtains in modern rooms too.
-          float suite = style - 32.;
-          if (suite >= 2. && seed < .26) suite -= 2.;
-          vec2 tileScale = vec2(.25, 1.);
-          vec2 uvVilla = (vec2(suite, 0.) + .012 + fract(vBay) * .976) * tileScale;
-          vec3 room = textureGrad(villaGlass, uvVilla, bayDx * tileScale, bayDy * tileScale).rgb;
-          roomUV = uvVilla * vec2(1., .2);
+          // Intersect the viewing ray with a furnished 3.9 x 3 x 3.6 m
+          // recess. Reproject the hit into the bake's pinhole at -3 m.
+          // Keeping all five planes in one projection makes the corners
+          // continuous and the centre stile stays on the actual glass.
+          vec2 span = clamp(vRoomRay.zw, vec2(.33, .39), vec2(.96));
+          vec2 front = (fract(vBay) - .5) * span;
+          front.y -= smoothstep(.55, .73, span.y) * (.46 - .5 * span.y);
+          vec2 dir = vRoomRay.xy;
+          vec2 side = (.5 - sign(dir) * front) / max(abs(dir), vec2(.0001));
+          float depth = min(1.2, min(side.x, side.y));
+          vec2 through = (front + dir * depth) / (1. + depth);
+          if (fract(seed * 15.73) > .5) through.x = -through.x;
+          // Leads to a shared hall, not a bedroom. Neighbouring
+          // windows use disjoint pairs of furnished scenes.
+          float suite = lobby ? (seed < .68 ? 1. : 6.) : mod(2. * style, 8.) + floor(2. * seed);
+          if (!lobby && (suite == 1. || suite == 6.)) suite = suite == 1. ? 5. : 0.;
+          vec2 tile = vec2(mod(suite, 4.), 3. - floor(suite * .25));
+          vec2 uvVilla = (tile + .5 + clamp(through, vec2(-.49), vec2(.49))) * .25;
+          // For the back wall, advance the ray footprint to that plane,
+          // then divide by the projection depth of the baked camera.
+          roomGrad = .25 * span * (1. + depth * 3. / max(.9, length(vViewPosition))) / (1. + depth);
+          vec3 room = textureGrad(villaGlass, uvVilla, bayDx * roomGrad, bayDy * roomGrad).rgb;
+          roomUV = uvVilla - vec2(0., .5);
           float aa = max(.0001, .5 * (abs(bayDx.x) + abs(bayDy.x)));
-          pane = smoothstep(.008 - aa, .008 + aa, abs(fract(vBay.x) - .5));
+          float rail = .0056 / span.x;
+          float u = fract(vBay.x) - .5;
+          pane = lobby ? 1. : smoothstep(rail - aa, rail + aa, abs(u));
           vec2 edge = min(fract(vBay), 1. - fract(vBay));
-          float inset = .61 + .39 * smoothstep(.0, .052, min(edge.x, edge.y));
-          diffuseColor.rgb = room * mix(1., (.24 + .37 * seed) * (1. - fresnel), pane) * inset;
+          float inset = .55 + .45 * smoothstep(.0, .048, min(edge.x, edge.y));
+          vec3 frame = mix(vec3(.115, .124, .125), vec3(.024, .031, .033), smoothstep(-rail, aa, u));
+          diffuseColor.rgb = mix(frame, room * ((.068 + .12 * seed) * (1. - fresnel)), pane) * inset;
           pane *= inset;
+          totalEmissiveRadiance += room * pane * (1. - roomNight) * transmission * (lobby ? .045 : .013);
         } else {
           vec4 detail = textureGrad(facades, uvTile, bayDx / 6., bayDy / 6.);
           // Keep the clear plaster between rooms continuous. Anisotropic
@@ -412,7 +338,17 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
           diffuseColor.rgb *= detail.rgb * mix(finish, vec3((.63 + seed * .38) * (1. - fresnel)), pane);
         }
         if (pane > .001) {
-          vec3 outside = textureGrad(villaStreet, vStreetUV, streetDx, streetDy).rgb;
+          // Octahedral mapping. Use ray derivatives for the mip level
+          // so a fold in the lower hemisphere cannot smear the horizon.
+          float station = floor(vAddress / 16384.);
+          vec2 tile = vec2(mod(station, 2.), 1. - floor(station * .5));
+          float inv = 1. / max(.001, dot(abs(vStreetRay), vec3(1.)));
+          vec2 q = vStreetRay.xz * inv;
+          if (vStreetRay.y < 0.) q = (1. - abs(q.yx)) * (step(vec2(0.), q) * 2. - 1.);
+          vec2 uvStreet = (tile + .5) * .5 + q * (254. / 1024.);
+          float footprint = max(dot(streetDx,streetDx), dot(streetDy,streetDy));
+          float lod = clamp(.5 * log2(max(1., footprint * (254. * 254.) * inv * inv)), 0., 4.);
+          vec3 outside = textureLod(villaStreet, uvStreet, lod).rgb;
           #if NUM_DIR_LIGHTS > 0
             // The existing sun turns amber at dusk and weakens in showers.
             vec3 sunlight = directionalLights[0].color;
@@ -422,7 +358,7 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
             outside *= mix(vec3(1.), vec3(1.04, .65, .43), dusk);
           #endif
           vec3 tint = mix(vec3(.76, .9, 1.), vec3(.96, 1., .89), seed);
-          totalEmissiveRadiance += outside * tint * (pane * fresnel * mix(1., .044, roomNight));
+          totalEmissiveRadiance += outside * tint * (windowMix * pane * fresnel * mix(1., .044, roomNight));
         }
         if (roomNight > 0.) {
           // A shop may occupy a pair of bays. Flats switch independently.
@@ -435,15 +371,21 @@ export function facadeMaterial(plaster: THREE.Texture, night: THREE.IUniform<num
           uint state = key * 747796405u + 2891336453u;
           uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
           uint bits = (word >> 22u) ^ word;
-          vec2 grad = slider ? vec2(.244, .1952) : vec2(.968 / 6., .968 / 7.5);
-          vec2 dx = bayDx * grad, dy = bayDy * grad;
-          if (float(bits & 255u) < 256. * chance) {
-            float light = textureGrad(roomMask, roomUV, dx, dy).r;
+          if (lobby || float(bits & 255u) < 256. * chance) {
             float warmth = float((bits >> 8u) & 255u) / 255.;
             float level = float((bits >> 16u) & 255u) / 255.;
-            vec3 tint = mix(vec3(1., .71, .46), vec3(1., .40, .12), warmth);
             float power = (.48 + 1.22 * level * level) * (shop ? 1.24 : entry ? .57 : 1.);
-            totalEmissiveRadiance += tint * (roomNight * transmission * light * power);
+            vec3 light;
+            if (slider) {
+              // Same furniture and UVs. Only the luminaires change at dusk.
+              if (lobby) power = .53 + .27 * level;
+              vec3 room = textureGrad(villaGlass, roomUV, bayDx * roomGrad, bayDy * roomGrad).rgb;
+              light = room * mix(vec3(.94, 1., 1.09), vec3(1., .79, .59), warmth) * pane;
+            } else {
+              vec3 tint = mix(vec3(1., .71, .46), vec3(1., .40, .12), warmth);
+              light = tint * textureGrad(roomMask, roomUV, bayDx * roomGrad, bayDy * roomGrad).r;
+            }
+            totalEmissiveRadiance += light * (roomNight * transmission * power);
           }
         }
       `,

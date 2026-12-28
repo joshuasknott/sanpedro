@@ -2,8 +2,6 @@ import * as THREE from 'three'
 import { assetURL } from '../files.ts'
 import { decodePace } from '../game/pace.ts'
 import type { Pace } from '../game/pace.ts'
-import { centroid } from '../math.ts'
-import { replacesBuilding } from '../heritage/index.ts'
 import { decodePlacements, placementFile, type Placements } from './placements.ts'
 import { decodeRelief, loadRawRelief, reliefFile } from './relief.ts'
 import { decodeSurface, surfaceFile } from './surface-codec.ts'
@@ -24,6 +22,9 @@ const maps = [
   'bark',
   'tile',
   'plaster',
+  'rooms',
+  'street',
+  'pools',
   'sand',
   'paseo',
   'sky',
@@ -76,8 +77,18 @@ export async function loadAssets(progress: (v: number) => void): Promise<Assets>
         const t = await loader.loadAsync(assetURL('art/' + name + '.webp'))
         t.colorSpace = name === 'foam' || name === 'refraction' ? THREE.NoColorSpace : THREE.SRGBColorSpace
         t.wrapS = t.wrapT = THREE.RepeatWrapping
-        t.anisotropy = ['sky', 'evening', 'showers', 'azahar', 'river'].includes(name) ? 1 : 4
-        if (name === 'region' || name === 'ortho') t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+        t.anisotropy = ['sky', 'evening', 'showers', 'azahar', 'river', 'rooms', 'street', 'pools'].includes(name)
+          ? 1
+          : 4
+        if (name === 'region' || name === 'ortho' || name === 'rooms' || name === 'street')
+          t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+        if (name === 'pools') {
+          // Each strip has a one-pixel longitude wrap. Mipmaps would
+          // bleed other gardens across those boundaries.
+          t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+          t.generateMipmaps = false
+          t.minFilter = THREE.LinearFilter
+        }
         t.name = name
         textures[name] = t
         tick()
@@ -85,10 +96,6 @@ export async function loadAssets(progress: (v: number) => void): Promise<Assets>
     ),
   ])
   const dataSet = JSON.parse(new TextDecoder().decode(town)) as Town
-  dataSet.buildings = dataSet.buildings.filter((b) => {
-    const center = centroid(b.slice(2))
-    return !replacesBuilding(center.x, center.z)
-  })
   const streets = new Streets(dataSet, relief.altitude, ground)
   return {
     streets,

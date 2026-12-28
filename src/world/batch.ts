@@ -168,6 +168,7 @@ export class Batch {
     ux = 1,
     uz = 0,
     bottom = false,
+    backFirst = false,
   ) {
     const dx = ux * w * 0.5,
       dz = uz * w * 0.5,
@@ -183,10 +184,19 @@ export class Batch {
       bb: V = [b[0], high, b[2]]
     const cc: V = [c[0], high, c[2]],
       dd: V = [d[0], high, d[2]]
-    this.quad(a, b, bb, aa, hex)
-    this.quad(b, c, cc, bb, hex)
-    this.quad(c, d, dd, cc, hex)
-    this.quad(d, a, aa, dd, hex)
+    // On long double-sided walls draw the public face first, so depth
+    // rejects the hidden inside without flipping UVs on the cap.
+    if (backFirst) {
+      this.quad(c, d, dd, cc, hex)
+      this.quad(d, a, aa, dd, hex)
+      this.quad(b, c, cc, bb, hex)
+      this.quad(a, b, bb, aa, hex)
+    } else {
+      this.quad(a, b, bb, aa, hex)
+      this.quad(b, c, cc, bb, hex)
+      this.quad(c, d, dd, cc, hex)
+      this.quad(d, a, aa, dd, hex)
+    }
     this.quad(aa, bb, cc, dd, hex)
     if (bottom) this.quad(d, c, b, a, hex)
   }

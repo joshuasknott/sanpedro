@@ -1,13 +1,15 @@
 import { tri, type Site, type Solid } from '../heritage/site.ts'
 import { random, TAU } from '../math.ts'
-import { crowns, type Species } from '../trees/crowns.ts'
+import type { Species } from '../trees/crowns.ts'
 import type { Planting } from '../trees/planting.ts'
 import { Batch, type V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
 import { barkLayer } from './bark.ts'
 import { island, pockets } from './basins.ts'
+import { islandFans } from './fans.ts'
 import { lights } from './garden-lights.ts'
-import { angle, world } from './site.ts'
+import { paddle, sword } from './leaves.ts'
+import { angle, entryCarob, entryOrange, world } from './site.ts'
 
 // In the house frame, +X faces the street, +Z the water. Keep thin stems
 // in the shadow of the street wall, with a gap for the recessed entrance.
@@ -26,10 +28,10 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
 
   // Drive court. High canopies on the returns, varying cover on
   // the long flank so the stepped roof reads from the street.
-  plant('carob', -4.5, -9.66, 0.97, 1.13)
+  plant('carob', ...entryCarob, 0.97, 1.13)
   plant('orange', -7.25, -9.83, 0.58, 0.72)
   plant('orange', -21.2, -9.98, 0.55, 0.68)
-  plant('orange', -1.07, -1.14, 0.49, 0.98)
+  plant('orange', ...entryOrange, 0.49, 0.98)
   plant('orange', 2.58, 4.48, 0.7, 1.11)
   plant('orange', 2.44, 11.06, 1.05, 1.17)
   plant('orange', 2.06, 23.42, 0.88, 1.15)
@@ -44,8 +46,10 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
   plant('carob', -40.07, 25.26, 1.61, 1.4)
   plant('fan', -38.46, 28.83, 0.76, 1.34)
   plant('fan', -36.48, 29.25, 0.66, 1.16)
-  plant('date', -33.17, 25.34, 1.07, 1.21)
-  plant('date', -31.96, 29.78, 1.09, 1.34)
+  // At the west bend the two mature crowns overlap one another.
+  // The nearer palm reaches across the timber to the rocks.
+  plant('date', -33.17, 25.34, 1.36, 1.21)
+  plant('date', -31.96, 29.78, 1.24, 1.34)
   plant('fan', -27.65, 28.56, 0.62, 1.29)
   plant('fan', -26.08, 29.7, 0.73, 1.18)
   plant('date', -20.76, 29.51, 0.88, 1.13)
@@ -67,17 +71,19 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
     dz: number,
     n: number,
     size: number,
-    height: number,
+    height: number | number[],
     flower: 'bougainvillea' | 'oleander',
+    setbacks: Record<number, number> = {},
   ) {
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1)
       const kind = i === 0 || (i === n - 2 && n > 5) ? flower : 'hedge'
-      const h = height * (0.69 + 0.25 * Math.sin(t * Math.PI) + rand() * 0.24)
+      const h =
+        (typeof height === 'number' ? height : height[i]) * (0.69 + 0.25 * Math.sin(t * Math.PI) + rand() * 0.24)
       plant(
         kind,
         x + t * dx + (rand() - 0.5) * size * 0.44,
-        z + t * dz + (rand() - 0.5) * size * 0.43,
+        z + t * dz + (rand() - 0.5) * size * 0.43 + (setbacks[i] ?? 0),
         size * (0.82 + rand() * 0.31),
         h / (kind === 'hedge' ? 0.88 : kind === 'oleander' ? 1.71 : 2.51),
       )
@@ -98,7 +104,7 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
   // Follow the skew of the fluted wall. A straight bed pushes the leaf
   // tips through the last two reveals as the driveway approaches.
   bed(-39.66, 5.78, 0.76, -8.28, 6, 0.77, 2.6, 'oleander')
-  bed(-7.41, -9.83, 5.47, 0.04, 5, 0.54, 1.37, 'oleander')
+  bed(-7.41, -9.74, 5.47, 0.16, 5, 0.46, 1.37, 'oleander')
   // The aerial shows a deep green slot open to the sky between
   // the covered west wing and the polygonal bay on the approach.
   plant('orange', -18.4, -1.57, 0.59, 0.79)
@@ -112,9 +118,10 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
   plant('orange', -35.42, -10.19, 0.72, 0.79)
   plant('carob', -14.8, -9.99, 0.72, 0.88)
   plant('orange', -10.47, -9.92, 0.54, 0.74)
-  bed(-36.68, -10.04, 8.34, 0.1, 8, 0.44, 1.5, 'oleander')
+  bed(-36.68, -10.04, 8.34, 0.1, 8, 0.44, [1.28, 0.88, 0.85, 1.33, 1.68, 1.01, 1.3, 1.69], 'oleander')
   bed(-27.21, -9.99, 5.08, 0.06, 6, 0.42, 1.62, 'bougainvillea')
-  bed(-20.47, -9.96, 9.92, 0.13, 10, 0.41, 1.86, 'oleander')
+  // Set the two broadest crowns back from the flared north coping.
+  bed(-20.47, -9.96, 9.92, 0.13, 10, 0.41, 1.86, 'oleander', { 3: 0.1, 8: 0.16 })
   bed(-9.89, -9.87, 2.04, 0.01, 3, 0.39, 1.19, 'oleander')
   bed(-39.18, -2.48, 0.87, 3.11, 5, 0.52, 1.64, 'bougainvillea')
   // A broad crown fills the north-west corner in the July 2025 mosaic.
@@ -164,6 +171,7 @@ export function garden(_streets: Streets, plants: Planting[], solids: Solid[]) {
 function islandPalm(
   site: Site,
   bark: Batch,
+  sprays: Batch,
   y: number,
   u: number,
   v: number,
@@ -171,6 +179,7 @@ function islandPalm(
   dz: number,
   h: number,
   yaw: number,
+  leaves: number,
 ) {
   const { main, fine } = site
   const x = island.x + u,
@@ -268,52 +277,7 @@ function islandPalm(
         i % 3 ? 0x856e44 : 0x655339,
       )
   }
-  const c = Math.cos(yaw),
-    s = Math.sin(yaw)
-  for (const [i, leaf] of crowns.fan.entries()) {
-    if (i % 3 === 1) continue
-    const point = (t: number, w: number): V => {
-      const [px, py, pz] = leaf.point(t, w)
-      return [
-        x + dx + (px * c - pz * s) * 0.85,
-        y + h + py * 0.89 - t ** 3 * 0.29 * leaf.age,
-        z + dz + (px * s + pz * c) * 0.85,
-      ]
-    }
-    const base = point(0, 0)
-    const hub = stem(1, 0, 0)
-    const midrib = 0x9a963f
-    main.quad(
-      [hub[0] - 0.04, hub[1], hub[2]],
-      [hub[0] + 0.04, hub[1], hub[2]],
-      [base[0] + 0.018, base[1], base[2]],
-      [base[0] - 0.018, base[1], base[2]],
-      midrib,
-    )
-    main.quad(
-      [hub[0], hub[1] - 0.05, hub[2]],
-      [hub[0], hub[1] + 0.05, hub[2]],
-      [base[0], base[1] + 0.023, base[2]],
-      [base[0], base[1] - 0.023, base[2]],
-      midrib,
-    )
-    const tint = leaf.age > 0.95 ? 0x9c833e : leaf.age < 0.21 ? 0xb0ba41 : i % 2 ? 0x829630 : 0x607d33
-    // The pleats radiate from the petiole, parting and drooping at the tips.
-    for (let j = 0; j < 8; j++) {
-      const w = j / 4 - 1
-      const a = point(0.62, w),
-        b = point(0.62, w + 0.25)
-      const tip = point(0.95 + 0.049 * Math.cos(i + j * 2.31), w + 0.12)
-      const l = leaf.brightness * (j % 2 ? 0.75 : 1)
-      const p = main.vertex(a, tint, 0, 0, l),
-        q = main.vertex(b, tint, 0, 0, l)
-      main.triangle(main.vertex(base, tint, 0, 0, 0.55 * l), p, q)
-      main.triangle(q, p, main.vertex(tip, tint, 0, 0, 1.18 * l))
-      const thread = point(1, w + 0.038)
-      thread[1] -= 0.24 + 0.23 * leaf.age
-      tri(fine, a, point(0.66, w + 0.11), thread, tint)
-    }
-  }
+  islandFans(main, fine, sprays, stem(1, 0, 0), yaw, leaves)
 }
 
 // Keep a shaded crown for distant views and for the solid part of the
@@ -384,72 +348,178 @@ function cypress(site: Site, sprays: Batch, x: number, z: number, h: number, r: 
   }
 }
 
-// Broad, ribbed leaves on upright sheaths. Split the older edges and
-// fold both halves down from the midrib as they arch over the boards.
+// A young, upright rolled spear gives way to broader, torn leaves.
+// Keep the highest blades in the shadow caster. The lower, drooping
+// blades join the detailed underplanting on the approach.
 function banana(site: Site, x: number, y: number, z: number, h: number, turn: number) {
-  const { main, fine } = site
-  const top = y + h * 0.48
-  main.cylinder(x, y - 0.07, z, 0.039 * h, 0.025 * h, top - y + 0.08, 7, 0x76803b, false)
-  for (let i = 0; i < 10; i++) {
-    const a = turn + i * 2.4,
-      c = Math.cos(a),
-      s = Math.sin(a)
-    const old = i / 9
-    const tint = i < 2 ? 0x789836 : i % 2 ? 0x577a2d : 0x3e6226
-    const point = (t: number, w: number): V => {
-      // Wall-facing leaves grow more upright beside the glazing.
-      const d = h * (0.09 + old * 0.42) * (0.6 * t + 0.4 * t * t) * (s < 0 ? 1 + s * 0.56 : 1)
-      const spread = h * w * 0.064 * Math.sin(Math.PI * t) ** 0.58
-      return [
-        x + c * d - s * spread,
-        top +
-          h * (-0.25 * old ** 2 + (0.68 - 0.08 * old) * t - (0.13 + 0.52 * old) * t ** 3) -
-          Math.abs(spread) * 0.4,
-        z + s * d + c * spread,
-      ]
+  const top = y + h * 0.45
+  // Overlapping sheaths narrow to the stalks emerging at the crown.
+  const { main } = site
+  const heart = main.vertex([x, top + 0.025, z], 0x9d9e56)
+  const stem = Array.from({ length: 7 }, (_, i) => {
+    const a = turn + (i * TAU) / 7,
+      dx = h * Math.cos(a),
+      dz = h * Math.sin(a)
+    const fade = 0.83 + 0.21 * Math.sin(i * 2.1 + turn)
+    return [
+      main.vertex([x + 0.039 * dx, y - 0.07, z + 0.039 * dz], 0x787044, 0, 0, 0.38 * fade),
+      main.vertex([x + 0.017 * dx, top, z + 0.017 * dz], i % 2 ? 0x98a349 : 0x7b9541, 0, 0, fade),
+    ]
+  })
+  for (const [i, [base, tip]] of stem.entries()) {
+    const [next, edge] = stem[(i + 1) % stem.length]
+    main.triangle(base, tip, edge)
+    main.triangle(base, edge, next)
+    main.triangle(heart, edge, tip)
+  }
+  const bed = pockets[1]
+  if (Math.hypot(x - bed.x, z - bed.z) < bed.r) {
+    // From the rolled central spear to the torn outer leaves. Fan the
+    // longest blades along the glazing and out over the pool walk. The
+    // short shoot's lowest pair fold back into the mulch below head height.
+    // Bearing, reach, rise, tip fall, half-width, roll and colour.
+    const blades =
+      h < 3
+        ? [
+            [0.73, 0.62, 1.85, 0.23, 0.16, -0.05, 0xa0b648],
+            [2.69, 1.05, 2.21, 0.64, 0.22, -0.26, 0x678c35],
+            [5.31, 1.13, 2.52, 1.31, 0.25, 0.31, 0x517c39],
+            [1.62, 1.28, 2.66, 1.42, 0.26, -0.14, 0x749f38],
+            [-0.08, 1.42, 3.13, 1.93, 0.26, 0.11, 0x638332],
+            [3.11, 1.5, 2.21, 1.97, 0.225, -0.17, 0x597a32],
+            [2.41, 1.34, 2.5, 2.11, 0.25, 0.21, 0x8a913f],
+          ]
+        : [
+            [4.1, 0.59, 2.36, 0.13, 0.155, 0.31, 0x96b344],
+            [1.04, 1.19, 2.59, 0.49, 0.31, -0.14, 0x70993b],
+            [3.12, 1.43, 2.94, 0.9, 0.29, 0.23, 0x59803b],
+            [5.8, 1.42, 3.05, 1.37, 0.32, -0.31, 0x478039],
+            [2.08, 1.96, 3.21, 1.82, 0.33, -0.29, 0x749338],
+            [0.26, 2.08, 3.51, 2.32, 0.34, 0.28, 0x578934],
+            [2.69, 2.08, 3.4, 2.37, 0.31, 0.18, 0x466e37],
+            [3.93, 1.01, 2.85, 2.5, 0.24, 0.28, 0x7d8a3e],
+            [1.36, 1.72, 3.61, 2.72, 0.31, -0.19, 0x85953d],
+          ]
+    for (const [i, [a, reach, rise, fall, width, roll, tint]] of blades.entries()) {
+      const age = (i + 0.1) / blades.length
+      const base = top - h * 0.107 * age
+      // The main batch casts the shadow. Keep the two tucked leaves in
+      // the close layer with the stalk keels.
+      const layer = i < blades.length - 2 ? main : site.fine
+      paddle(layer, [x, base, z], a, reach, rise, fall, width, age, roll, tint, 1.32 - 0.19 * age, 1, site.fine)
     }
-    for (let j = 0; j < 6; j++) {
-      const t = j / 6,
-        u = (j + 1) / 6
-      const p = point(t, 0),
-        q = point(u, 0)
-      const rib: V = [p[0] + s * 0.023, p[1] + 0.009, p[2] - c * 0.023]
-      tri(fine, p, rib, q, 0xb1b844)
-      for (const w of [-1, 1]) {
-        const start = point(t + (j && i > 3 && (i + j) % 3 ? 0.02 : 0), w),
-          end = point(u, w)
-        if (!j) tri(main, p, end, q, tint)
-        else if (j === 5) tri(main, p, start, q, tint)
-        else main.quad(p, start, end, q, tint, 1, 1, 0, 0, 0.72 + t * 0.27, 0.83 + u * 0.34)
-      }
-    }
+    return
+  }
+
+  // The separate drive clump keeps its original seeded spiral.
+  const rand = random(Math.round(turn * 4073))
+  const n = 9
+  for (let i = 0; i < n; i++) {
+    const age = (i + 0.2 * rand()) / n
+    const a = turn + 2.4 * i + 0.48 * (rand() - 0.5)
+    const roll = rand() - 0.5
+    const run = h * (0.16 + 0.38 * age) * (0.9 + 0.16 * rand())
+    const reach = run * (1 + Math.min(0, Math.sin(a)) * 0.66)
+    const base = top - h * (0.107 * age + 0.032 * rand())
+    const rise = h * (0.556 + 0.22 * age) * (1.05 - 0.114 * rand()) * 1.1
+    const fall = h * (0.021 + 0.74 * age ** 1.63)
+    const width = h * (i === 0 ? 0.032 : 0.047 + 0.023 * rand())
+    const tint = i === 0 ? 0x99b64c : i === 1 ? 0x84a842 : age > 0.76 ? 0x729041 : i % 2 ? 0x55843c : 0x487840
+    const light = 1.08 + 0.42 * rand() - 0.22 * age
+    paddle(
+      i < n - 2 ? site.main : site.fine,
+      [x, base, z],
+      a,
+      reach,
+      rise,
+      fall,
+      width,
+      age,
+      roll,
+      tint,
+      light,
+      1,
+      site.fine,
+    )
   }
 }
 
 function yucca(site: Site, x: number, y: number, z: number, r: number, young = false) {
   const rand = random(Math.round(712 * x))
-  const n = young ? 9 : 16
+  const n = young ? 5 : 10
+  const turn = rand() * TAU
   for (let i = 0; i < n; i++) {
-    const a = 2.4 * i,
-      c = Math.cos(a),
-      s = Math.sin(a)
-    const d = (0.28 + (0.7 * i) / n) * r,
-      h = (1.63 - (1.29 * i) / 16 + 0.22 * rand()) * r
-    const tip: V = [x + c * d, y + h, z + s * d]
-    const l = 0.097 * r
-    const stem: V = [x, y, z]
-    const knee: V = [x + 0.35 * d * c, y + 0.63 * h + 0.11 * r, z + 0.35 * d * s]
-    const color = i % 3 ? 0x729050 : 0x91a95e
-    if (young) {
-      // A single folded diamond per short blade. The mature plants get
-      // a separate ridge running from the stem to the tip.
-      const lobe = (side: number): V => [knee[0] + s * l * side, knee[1], knee[2] - c * l * side]
-      site.fine.quad(stem, lobe(1), tip, lobe(-1), color, 1, 1, 0, 0, 0.47, 1.08)
-      continue
-    }
-    for (const side of [-1, 1]) {
-      const edge: V = [knee[0] + s * l * side, knee[1] - 0.056 * r, knee[2] - c * l * side]
-      site.fine.quad(stem, edge, tip, knee, color, 1, 1, 0, 0, 0.37, 1.14)
+    const a = turn + i * 2.4 + 0.54 * (rand() - 0.5)
+    const age = (i + rand()) / n
+    const reach = r * (0.22 + 0.69 * age)
+    const rise = r * (1.72 - 0.42 * age + 0.19 * rand())
+    const fall = r * (0.14 + 0.94 * age ** 1.55)
+    const color = i % 3 ? 0x708e49 : 0x9dad65
+    sword(
+      site.fine,
+      [x, y, z],
+      a,
+      reach,
+      rise,
+      fall,
+      r * (0.093 + 0.068 * rand()),
+      (rand() - 0.5) * 0.49,
+      color,
+      0.85 + 0.38 * rand(),
+    )
+  }
+}
+
+// The citrus and banana stems grow out of the same opening in the deck.
+// Stagger the lower skirt and the evergreen sprays behind the tall blades.
+// Keep all foliage below head height inside the opening, including the
+// otherwise transparent corners of the leaf swatches.
+function terraceBed(sprays: Batch, y: number) {
+  const { x, z, r } = pockets[1]
+  const rand = random(713)
+  for (const [u, v, base, rise, spread, n] of [
+    [-0.46, 0.39, -0.047, 0.82, 0.58, 8],
+    [0.17, 0.53, -0.047, 0.71, 0.46, 6],
+    [0.62, -0.18, -0.047, 0.66, 0.51, 7],
+    [-0.46, -0.52, -0.047, 0.74, 0.41, 6],
+    [-0.22, 0.03, -0.047, 1.48, 0.66, 7],
+    [-0.67, -0.03, 0.64, 1.24, 0.58, 8],
+    [-0.64, -0.06, 1.31, 1.47, 0.98, 10],
+    [-0.63, -0.08, 2.19, 1.15, 1.01, 8],
+  ]) {
+    for (let i = 0; i < n; i++) {
+      const a = 2.4 * i + u * 3.16 + rand() * 0.41
+      const c = Math.cos(a),
+        s = Math.sin(a)
+      const bend = 0.61 + 0.44 * rand(),
+        tilt = a + rand() - 0.5
+      const width = spread * (0.37 + 0.41 * rand())
+      const high = rise * (1.17 - 0.48 * bend + 0.28 * rand())
+      const stem = (side: number, t: number): V => {
+        const w = side * width * (0.48 + 0.52 * t)
+        const dx = u + c * bend * spread * t - Math.sin(tilt) * w
+        const dz = v + s * bend * spread * t + Math.cos(tilt) * w
+        const h = base + t * (high + 0.27 * w * Math.sin(a * 2.4))
+        // Higher branches can reach over the decking on the garden
+        // side but never back through the glazing.
+        const skirt = base < 2.16 ? r - 0.058 : 1.85
+        const scale = Math.min(1, skirt / Math.hypot(dx, dz))
+        return [x + dx * scale, y + h, z + Math.max(-1.15, dz * scale)]
+      }
+      const back = i % 2 === 0
+      sprays.quad(
+        stem(-1, 0),
+        stem(1, 0),
+        stem(1, 1),
+        stem(-1, 1),
+        i % 3 ? 0xd2ebe1 : 0xffebbb,
+        back ? -0.25 : 0.25,
+        0.5,
+        back ? 0.25 : 0,
+        0,
+        base < 0 ? 0.26 : 0.47,
+        0.86 + 0.47 * rand(),
+      )
     }
   }
 }
@@ -471,19 +541,13 @@ function underplant(site: Site, y: number) {
   ]) {
     const base: V = [x + dx, y - 0.044, z + dz]
     for (let i = 0; i < 8; i++) {
-      const a = TAU * rand(),
-        c = Math.cos(a),
-        s = Math.sin(a)
-      const reach = size * (0.41 + 0.65 * rand()),
-        rise = size * (0.6 + 0.47 * rand())
-      const w = 0.064 * size
-      const knee: V = [base[0] + c * reach * 0.42, y + rise * 0.77, base[2] + s * reach * 0.42]
-      const tip: V = [base[0] + c * reach, y + rise * (0.2 + 0.76 * rand()), base[2] + s * reach]
-      const tint = i === 7 ? 0x979339 : i % 2 ? 0x728435 : 0x466830
-      for (const side of [-1, 1]) {
-        const edge: V = [knee[0] - side * s * w, knee[1] - w * 0.58, knee[2] + side * c * w]
-        site.fine.quad(knee, base, edge, tip, tint, 1, 1, 0, 0, 0.52, 1.06)
-      }
+      const a = TAU * rand()
+      const reach = size * (0.41 + 0.65 * rand())
+      const rise = size * (0.83 + 0.51 * rand())
+      const fall = rise * (0.27 + 0.42 * rand())
+      if (i % 3 === 1) continue
+      const tint = i === 6 ? 0x979339 : i % 2 ? 0x728435 : 0x466830
+      sword(site.fine, base, a, reach, rise, fall, 0.105 * size, 0.16 * Math.sin(3 * a), tint, 1.03)
     }
   }
   // Old, peeling outer sheaths run up the lower banana stems.
@@ -518,7 +582,7 @@ function underplant(site: Site, y: number) {
   }
   // Fallen lanceolate leaves and husks, slightly curled at the tips.
   const litter = [0x926039, 0xa77d49, 0x704729, 0x82642e, 0x585322]
-  for (let i = 0; i < 76; i++) {
+  for (let i = 0; i < 23; i++) {
     const a = rand() * TAU,
       d = Math.sqrt(rand()) * (r - 0.115)
     const u = x + d * Math.cos(a),
@@ -546,13 +610,14 @@ function underplant(site: Site, y: number) {
 
 export function details(site: Site, y: number) {
   const bark = new Batch()
-  islandPalm(site, bark, y, -0.33, -0.22, -1.02, -0.31, 9.42, 0.39)
-  islandPalm(site, bark, y, 0.24, -0.34, 0.68, -0.86, 11.53, 2.25)
-  islandPalm(site, bark, y, 0.15, 0.33, 1.47, 0.94, 10.34, 4.11)
+  const sprays = new Batch()
+  islandPalm(site, bark, sprays, y, -0.33, -0.22, -1.02, -0.31, 9.42, 0.39, 18)
+  islandPalm(site, bark, sprays, y, 0.24, -0.34, 0.68, -0.86, 11.53, 2.25, 21)
+  islandPalm(site, bark, sprays, y, 0.15, 0.33, 1.47, 0.94, 10.34, 4.11, 19)
 
   barkLayer(site, y, bark)
   underplant(site, y)
-  const sprays = new Batch()
+  terraceBed(sprays, y)
   cypress(site, sprays, 2.53, 19.04, 5.16, 0.54)
   cypress(site, sprays, -39.87, 3.47, 6.85, 0.67)
   const p = pockets[1]

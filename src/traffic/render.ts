@@ -272,6 +272,31 @@ export function renderer(streets: Streets, parked: Grid<Car>) {
     rows.push(v)
   }
 
+  // Only opaque parts that never cast shadows have a single consumer
+  // on a normal forward frame. Finish distance ordering and the detail
+  // budget first, then compact the matrices and paint in that same order.
+  const projection = new THREE.Matrix4(),
+    front = new THREE.Frustum()
+  function visibleParts(mesh: THREE.InstancedMesh) {
+    if (!mesh.boundingSphere) mesh.computeBoundingSphere()
+    const geometry = mesh.geometry.boundingSphere!
+    const poses = mesh.instanceMatrix.array,
+      colors = mesh.instanceColor?.array
+    let count = 0
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, instance)
+      sphere.copy(geometry).applyMatrix4(instance)
+      sphere.radius += 0.1
+      if (!front.intersectsSphere(sphere)) continue
+      if (count !== i) {
+        poses.copyWithin(16 * count, 16 * i, 16 * (i + 1))
+        colors?.copyWithin(3 * count, 3 * i, 3 * (i + 1))
+      }
+      count++
+    }
+    mesh.count = count
+  }
+
   function update(
     x: number,
     z: number,
@@ -280,6 +305,7 @@ export function renderer(streets: Streets, parked: Grid<Car>) {
     detail: number,
     evening: boolean,
     time: number,
+    camera?: THREE.PerspectiveCamera,
   ) {
     for (const mesh of pools) mesh.count = 0
     rows.length = 0
@@ -297,7 +323,21 @@ export function renderer(streets: Streets, parked: Grid<Car>) {
     const budget = clamp(Math.floor((59500 - 590 * n) / 4070), 4, maxDetailed)
     const near2 = clamp(detail * 0.46, 29, 73) ** 2
     for (let i = 0; i < n; i++) draw(rows[i], i < budget && rows[i].d2 <= near2, evening, time)
+    const cull = camera && !(camera instanceof THREE.ArrayCamera) && root.matrixWorld.equals(identity)
+    if (cull) {
+      camera.updateWorldMatrix(true, false)
+      projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      front.setFromProjectionMatrix(projection, camera.coordinateSystem, camera.reversedDepth)
+    }
     for (const mesh of pools) {
+      if (
+        cull &&
+        mesh.count > 1 &&
+        !mesh.castShadow &&
+        !(mesh.material as THREE.Material).transparent &&
+        mesh.matrixWorld.equals(identity)
+      )
+        visibleParts(mesh)
       mesh.visible = mesh.count > 0
       if (!mesh.visible) continue
       const attr = mesh.instanceMatrix

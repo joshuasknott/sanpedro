@@ -13,15 +13,46 @@ const depth = 1.3
 export const kerbWing = 1.95
 
 type Plane = { x: number; z: number; h: number }
-type Cut = { left: Plane; right: Plane; back: Plane }
+type Cut = { left: Plane; right: Plane; back: Plane; bends?: { seam: Plane; back: Plane }[] }
 const cuts = new Grid<Cut>(10)
 const tiles = new Grid<Cut>(160)
-for (const [x, z, dx, dz, half] of mouths) {
+for (const [x, z, dx, dz, half, ...wall] of mouths) {
   const plane = (a: number, b: number, c: number) => ({ x: a * drop, z: b * drop, h: (c - a * x - b * z) * drop })
-  const cut = {
+  const cut: Cut = {
     left: plane(dx / kerbWing, dz / kerbWing, 1 + half / kerbWing),
     right: plane(-dx / kerbWing, -dz / kerbWing, 1 + half / kerbWing),
     back: plane(-dz / depth, dx / depth, 1),
+  }
+  if (wall.length) {
+    // Adjacent ramp planes meet on the bisector of each corner. Their
+    // reductions match along this line all the way back to full height.
+    // Keep one pair of 6% end returns for the entire driveway.
+    cut.bends = []
+    let prevX = 0,
+      prevZ = 0
+    for (let i = 0; i + 3 < wall.length; i += 2) {
+      const a = wall[i],
+        b = wall[i + 1],
+        vx = wall[i + 2] - a,
+        vz = wall[i + 3] - b
+      const length = Math.hypot(vx, vz),
+        tx = vx / length,
+        tz = vz / length
+      const back = plane(-tz / depth, tx / depth, 1 + (tz * (a - x) - tx * (b - z)) / depth)
+      if (i === 0) {
+        cut.back = back
+        cut.left = plane(tx / kerbWing, tz / kerbWing, 1 + (half * (dx * tx + dz * tz)) / kerbWing)
+      } else {
+        const nx = (prevX + tx) / 2,
+          nz = (prevZ + tz) / 2
+        const seam = plane(nx, nz, (x - a) * nx + (z - b) * nz)
+        cut.bends.push({ seam, back })
+      }
+      if (i + 4 === wall.length)
+        cut.right = plane(-tx / kerbWing, -tz / kerbWing, 1 + (half * (dx * tx + dz * tz)) / kerbWing)
+      prevX = tx
+      prevZ = tz
+    }
   }
   const r = Math.hypot(half + kerbWing, depth)
   cuts.add(x, z, cut, r)
@@ -35,7 +66,14 @@ function value(p: Plane, x: number, z: number) {
 // Only cap and footway hits reach this function. Exclude the other side
 // of the street, where extrapolating the back plane would cross the road.
 export function kerbDrop(x: number, z: number) {
-  for (const { left, right, back } of cuts.at(x, z)) {
+  for (const cut of cuts.at(x, z)) {
+    const { left, right } = cut
+    let back = cut.back
+    if (cut.bends)
+      for (const bend of cut.bends) {
+        if (value(bend.seam, x, z) < 0) break
+        back = bend.back
+      }
     const h = value(back, x, z)
     if (h <= 0 || h > drop + 0.02) continue
     const d = Math.min(h, value(left, x, z), value(right, x, z))
@@ -83,7 +121,25 @@ function split(face: Face, p: Plane, q?: Plane) {
   return [inside, outside]
 }
 
-function lower(face: Face, { left, right, back }: Cut, wall: boolean): Face[] {
+function lower(face: Face, cut: Cut, wall: boolean): Face[] {
+  let back = cut.back
+  if (!cut.bends) return lowerSection(face, cut, wall, back)
+  if (face.every((v) => value(cut.left, v.x, v.z) <= 0) || face.every((v) => value(cut.right, v.x, v.z) <= 0))
+    return [face]
+  const parts: Face[] = []
+  let remaining = face
+  for (const bend of cut.bends) {
+    const [next, here] = split(remaining, bend.seam)
+    if (here.length >= 3) parts.push(...lowerSection(here, cut, wall, back))
+    if (next.length < 3) return parts
+    remaining = next
+    back = bend.back
+  }
+  parts.push(...lowerSection(remaining, cut, wall, back))
+  return parts
+}
+
+function lowerSection(face: Face, { left, right }: Cut, wall: boolean, back: Plane): Face[] {
   // The horizontal triangles and the upright strip share their edge.
   // Clip both in plan, retaining the bottom of the strip at road height.
   if (face.every((v) => value(back, v.x, v.z) > drop + 0.02)) return [face]

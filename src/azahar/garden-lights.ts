@@ -19,7 +19,7 @@ export const lights: Light[] = [
   [-27.6, 28.02, -0.14, 0.57],
   [-18.54, 28.64, 0.43, 0.47],
   [-7.71, 26.75, 0.68, 0.03],
-  [1.01, 24.96, 0.38, 0.68],
+  [1.25, 25.64, 0.22, 0.78],
   [1.93, 18.64, 0.5, 0.19],
   [1.86, 11.78, 0.45, -0.53],
   [2.1, 4.93, 0.42, 0.35],
@@ -30,6 +30,7 @@ export const lights: Light[] = [
   [-23.43, -9.22, -0.4, -0.38],
   [-30.15, -9.69, -0.51, -0.43],
   [-18.24, -3.56, -0.11, 0.74],
+  [-37.23, -9.61, -0.42, -0.23],
 ]
 
 export function groundLights(site: Site) {
@@ -114,7 +115,7 @@ export function lightFoliage(material: THREE.MeshLambertMaterial, dusk: THREE.IU
       'attribute float gardenLight; uniform float gardenDusk; varying float gardenGain;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n gardenGain = gardenLight * smoothstep(.025,.7,gardenDusk);',
+        '#include <begin_vertex>\n gardenGain = gardenLight * smoothstep(.025,.52,gardenDusk);',
       )
     shader.fragmentShader =
       'varying float gardenGain;\n' +

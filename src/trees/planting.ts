@@ -5,6 +5,23 @@ import { cover } from './canopy.ts'
 import type { Species } from './crowns.ts'
 import { bounds, keepOpen, plantingSites } from './siting.ts'
 import { treeRows } from './survey.ts'
+import { isRecent } from '../recent/sites.ts'
+import { onRecentSite } from '../recent/planting.ts'
+import { clearingTrees, inClearing } from './clearings.ts'
+import { cornerTrees } from './corners.ts'
+import { inAzoteaPaving } from '../azotea/paving.ts'
+import { nearEnclosure } from '../azotea/enclosures.ts'
+import { azoteaGardens, inAzoteaBed } from './azotea.ts'
+import { adelfasGardens, inAdelfasBed } from './adelfas.ts'
+import { canalPath, canalPoint, canalRim } from '../estates/canal-site.ts'
+import { onApproach } from '../estates/paths.ts'
+import { inBancalBed, bancalGardens } from './bancal.ts'
+import { inLevanteBed, levanteGardens } from './levante.ts'
+import { dates, patioPoint } from '../estates/galerias-site.ts'
+import { casetaGardens, inCasetaBed } from './casetas.ts'
+import { inPistaBed, pistaGardens } from './pista.ts'
+import { inPoolside, poolsideGardens } from './poolside.ts'
+import { inParterre, parterreGardens } from './parterre.ts'
 import { courtyardGardens, inCourtyardBed } from './courtyards.ts'
 import canopies from './canopies.json' with { type: 'json' }
 import { openGround } from '../estates/fronts.ts'
@@ -74,6 +91,8 @@ const squareTrees = [
 // placed two palms, plus the low pair set back from the next drive.
 const roadsideGardens = [
   ...courtyardGardens,
+  ...adelfasGardens,
+  ...azoteaGardens,
   // The dark canopy crosses the north return of the covered drive.
   // Broad crowns extend above the railings, clear of the low flat roof.
   ['carob', -1431.73, 963.31, 1.49, 1.35, 1.52, 0.14],
@@ -341,14 +360,49 @@ export function plantings(streets: Streets) {
   const { data } = streets
   const sites = plantingSites(streets)
   const { fits, reserve, limits } = sites
+  // Leave room for the crowns measured on the old shopping centre and
+  // coastal sites. Low scrub still uses the bare ground between them.
+  sites.reserveCanopy([-1482.86, 923.42, -1478.2, 925.12, -1433.63, 891.86, -1442.8, 885.49, -1482.7, 908.05])
+  sites.reserveCanopy([-946, 1560, -939, 1545, -934, 1574, -945, 1576])
+  // Reserve the former Calle 9 footprint during scattering. The fitted
+  // parking, trees and posts replace the result within this lot below.
+  sites.reserveCanopy([
+    -1465.55, 1704.6, -1450.55, 1716.7, -1444.85, 1718.9, -1427.85, 1703.75, -1431.85, 1700.5, -1440.75, 1704.2,
+    -1456.4, 1698.9,
+  ])
   // Check the fitted groups against the real buildings, walls and drives
   // before automatic planting reserves space in the same beds.
   const fitted = roadsideGardens.filter(([kind, x, z, width]) => {
     const shrub = !trunks[kind]
-    return sites.free(x, z, spacing[kind] * width, shrub, false, shrub ? 1.4 * width : 0)
+    return (
+      !nearEnclosure(x, z, 0.6) &&
+      !inAzoteaPaving(x, z, 0.61) &&
+      sites.free(x, z, spacing[kind] * width, shrub, false, shrub ? 1.4 * width : 0)
+    )
   })
   function replaced(x: number, z: number) {
-    if (inCourtyardBed(x, z)) return true
+    // The 563 forecourt has two palms by the covered parking and another along the wall.
+    if (Math.abs(x + 1070.289) < 0.01 && Math.abs(z - 1264.763) < 0.01) return true
+    // Keep the western carob's original canopy reservation until all
+    // scattering is complete, then fit it with the other canal trees.
+    if (x === -1458.4 && z === 964.2) return true
+    if (x > -1467 && x < -1432 && z > 947 && z < 979 && (inside(x, z, canalRim) || inside(x, z, canalPath)))
+      return true
+    if (
+      onApproach(x, z, 0.57) ||
+      inPistaBed(x, z) ||
+      inBancalBed(x, z) ||
+      inLevanteBed(x, z) ||
+      inCasetaBed(x, z) ||
+      inPoolside(x, z) ||
+      inParterre(x, z) ||
+      inCourtyardBed(x, z) ||
+      inAdelfasBed(x, z) ||
+      inAzoteaBed(x, z) ||
+      nearEnclosure(x, z, 0.6) ||
+      inAzoteaPaving(x, z, 0.61)
+    )
+      return true
     const on16 = x >= -1441 && x <= -1375 && z >= 950 && z <= 1004
     const on8 = x >= -1587 && x <= -1572 && z >= 1183 && z <= 1218
     const on10 = x >= -1369 && x <= -1361 && z >= 1753 && z <= 1761
@@ -356,6 +410,9 @@ export function plantings(streets: Streets) {
     if (!on16 && !on8 && !on10 && !on9A) return false
     // Clear the automatic row between the bins and the fairway hedge.
     if (on9A && x < -1483 && z > 1901 && z < 1908) return true
+    // The two wall plants at the fork already have a fitted border. Keep
+    // the two generated shrubs from overlapping the fitted flower bed.
+    if (on9A && (x + 1474.764) ** 2 + (z - 1920.83) ** 2 < 1.7 ** 2) return true
     // Allow 1.6 m for foliage around the tilted 11.2 × 5 m solar shelter.
     const dx = x - solarCanopy.x,
       dz = z - solarCanopy.z
@@ -601,12 +658,28 @@ export function plantings(streets: Streets) {
     for (let i = 0; i < 4 + 3 * accepted; i++) vary()
   }
   let tail: number[] | undefined
-  for (const b of data.buildings) {
+  for (const b of streets.buildingSlots) {
     if (b[2] === -1447.45 && b[3] === 952.85) {
       tail = b
       retiredBed(4, 'orange')
     } else if (tail && b[2] === -1504.8 && b[3] === 1922.35) retiredBed(2, 'grove')
-    else if (!companionWing(b[2], b[3])) wallBed(b)
+    else if (companionWing(b[2], b[3])) {
+      // The return wings share their main villa's garden. The old Calle 4
+      // wall had two flowers. On the coast all three previous sides were
+      // shorter than a bed, so only eligibility and side were sampled.
+      if (b[2] === -1254.6 && b[3] === 831.9) retiredBed(2, 'grove')
+      else {
+        rand()
+        rand()
+      }
+    } else if (isRecent(b)) {
+      // The corner villa replaces an old wall shorter than a planting bed.
+      // Only that slot used a random pair. The other sites are appended.
+      if (b[2] === -1625.08 && b[3] === 1065.96) {
+        rand()
+        rand()
+      }
+    } else wallBed(b)
   }
   if (tail) wallBed(tail)
   // Wooded outskirts and vacant parcels. Keep the old town, beach, and
@@ -638,11 +711,62 @@ export function plantings(streets: Streets) {
   for (const entries of [plants, solids]) {
     for (let i = entries.length - 1; i >= 0; --i) {
       const { x, z } = entries[i]
-      if (gardenPlot(x, z) || laneClearance(x, z) || replaced(x, z)) entries.splice(i, 1)
+      // The second pine sits in the narrow island on the street side
+      // of the bending driveway. Keep the same crown and collision disc.
+      if (Math.abs(x + 1387.565) < 0.01 && Math.abs(z - 1020.928) < 0.01) {
+        entries[i].x = -1386.095
+        entries[i].z = 1020.548
+        continue
+      }
+      if (
+        sites.onTerrace(x, z) ||
+        onRecentSite(x, z, 0.4) ||
+        gardenPlot(x, z) ||
+        laneClearance(x, z) ||
+        inClearing(x, z) ||
+        replaced(x, z)
+      )
+        entries.splice(i, 1)
     }
   }
-  for (const [kind, x, z, width, height, yaw, tone] of fitted) {
+  // Lot 389, west to east. The July PNOA shows a lighter, broader western
+  // crown and two smaller trees flanking the channel. Vary the height of
+  // the citrus and turn the carobs' low forks away from the stone walks.
+  const channel = [
+    ['carob', -1458.4, 964.2, 0.56, 0.75, 2.61, 0.86],
+    ['orange', ...canalPoint(-2.94, -4.63), 0.66, 0.55, 5.71, 0.08],
+    ['orange', ...canalPoint(2.62, -4.59), 0.68, 0.71, 3.2, 0.58],
+    ['carob', ...canalPoint(6.22, -6.23), 0.48, 0.63, 0.95, 0.23],
+  ] as const
+  const drivePalms = [
+    ['date', ...patioPoint(...dates[0]), 0.624, 0.82, 1.04, 0.64],
+    ['date', ...patioPoint(...dates[1]), 0.682, 0.91, 5.7, 0.38],
+    ['fan', ...patioPoint(-1.87, 29.94), 0.892, 0.79, 3.24, 0.45],
+  ] as const
+  // The raised planter in the eastern Calle 16 forecourt.
+  const bancal = [
+    ['oleander', -1378.28, 955.94, 0.94, 0.85, 1.9, 0.27],
+    ['hedge', -1377.47, 954.86, 1, 1.14, 0.36, 0.19],
+    ['oleander', -1376.55, 954, 0.88, 0.77, 3.5, 0.46],
+  ] as const
+  for (const [kind, x, z, width, height, yaw, tone] of [
+    ...fitted,
+    ...parterreGardens,
+    ...poolsideGardens,
+    ...pistaGardens,
+    ...bancalGardens,
+    ...levanteGardens,
+    ...casetaGardens,
+    ...drivePalms,
+    ...channel,
+    ...bancal,
+  ]) {
     plants.push({ kind, x, z, width, height, yaw, tone })
+    if (trunks[kind]) solids.push({ x, z, r: trunks[kind] * width })
+  }
+  const direction = random(431296)
+  for (const [kind, x, z, width, height] of [...clearingTrees, ...cornerTrees]) {
+    plants.push({ kind, x, z, width, height, yaw: direction() * TAU, tone: 0.14 + 0.69 * direction() })
     if (trunks[kind]) solids.push({ x, z, r: trunks[kind] * width })
   }
   garden(streets, plants, solids)

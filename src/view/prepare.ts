@@ -1,5 +1,22 @@
 import * as THREE from 'three'
 
+// Limit the measured first-frame PCF variants to desktop High/Ultra.
+// The headlight projector changes the light counts in every program key.
+function warmInstances(renderer: THREE.WebGLRenderer, scene: THREE.Scene, shadowMap: THREE.RenderTarget | null) {
+  if (
+    renderer.shadowMap.type !== THREE.PCFShadowMap ||
+    !shadowMap ||
+    shadowMap.width < 2048 ||
+    globalThis.matchMedia?.('(pointer:coarse)').matches
+  )
+    return false
+  let headlamps = false
+  scene.traverseVisible((o) => {
+    if (o instanceof THREE.SpotLight) headlamps = true
+  })
+  return !headlamps
+}
+
 // WebGL can defer reflection on a linked program until its first real draw.
 // That synchronizes the CPU and GPU in the middle of a moving frame. Compile
 // the road users and the small set of materials encountered just after
@@ -52,6 +69,7 @@ export function prepareRoad(
         // r188 carries the source map through to the depth program even
         // for opaque walls. One UV0 map covers every tiled roof. A compile
         // reads the mesh flags only and does not draw the borrowed geometry.
+        const instances = warmInstances(renderer, scene, shadowMap)
         for (const params of [
           { side: THREE.BackSide },
           { side: THREE.DoubleSide },
@@ -60,6 +78,16 @@ export function prepareRoad(
           const material = new THREE.MeshDepthMaterial(params)
           resources.add(material)
           depth.add(new THREE.Mesh(car.geometry, material))
+          if (instances) {
+            // Tyres, street fixtures and glass reuse the three stock depth
+            // materials. Painted traffic also sets the instanceColor bit.
+            depth.add(new THREE.InstancedMesh(car.geometry, material, 1))
+            if (material.side === THREE.DoubleSide && !material.map) {
+              const paint = new THREE.InstancedMesh(car.geometry, material, 1)
+              paint.setColorAt(0, new THREE.Color())
+              depth.add(paint)
+            }
+          }
         }
       }
       if (depth.children.length) {

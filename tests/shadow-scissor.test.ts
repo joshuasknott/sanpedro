@@ -153,6 +153,33 @@ test('sun culling covers every writable texel at every depth and resets for mirr
   assert.ok(trimmed > 0)
 })
 
+test('sun PCF targets keep their depth comparison and shed unused colour channels', () => {
+  const { allocate, draw } = fixture()
+  for (const size of [1024, 1536, 2048, 3072]) {
+    const map = allocate(size)
+    const depth = map.depthTexture!
+    draw()
+    draw()
+    assert.equal(map.texture.format, THREE.RedFormat)
+    assert.equal(map.depthTexture, depth)
+    assert.equal(depth.compareFunction, THREE.LessEqualCompare)
+    assert.equal(depth.image.width, size)
+    assert.equal(depth.image.height, size)
+  }
+  const raw = allocate(1024)
+  raw.depthTexture!.compareFunction = null
+  draw()
+  assert.equal(raw.texture.format, THREE.RGBAFormat)
+  const custom = allocate(1024)
+  custom.texture.type = THREE.HalfFloatType
+  draw()
+  assert.equal(custom.texture.format, THREE.RGBAFormat)
+  const explicit = allocate(1024)
+  explicit.texture.internalFormat = 'RGBA8'
+  draw()
+  assert.equal(explicit.texture.format, THREE.RGBAFormat)
+})
+
 test('secondary views and unsupported projections get a full shadow target', () => {
   const { sky, camera, allocate, draw } = fixture()
   const map = allocate(2048)

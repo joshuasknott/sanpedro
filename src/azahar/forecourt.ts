@@ -2,6 +2,7 @@ import { frame, type Site } from '../heritage/site.ts'
 import { TAU } from '../math.ts'
 import { porch } from './roofs.ts'
 import { emitBulb, emitSpill } from './shade.ts'
+import { angle } from './site.ts'
 
 // The small bronze beside the reflecting pool reads as a dark, curved
 // silhouette in the photographs. The exact casting is an interpretation.
@@ -57,8 +58,36 @@ function bronze(site: Site) {
   m.cylinder(a, b + 0.038, c, 0.057, 0.022, 0.022, 8, 0x968562)
 }
 
+// The pavement shader supplies the soil and a flush stone edge at distance.
+// Match its Calle 16 tangent, which differs slightly from the garden wall.
+function palmSurrounds(site: Site) {
+  const turn = Math.atan2(-0.59326, 0.80501) - angle
+  for (const z of [2.5, 14.6, 25.35]) {
+    const point = frame(5.1, z, turn)
+    function rim(r: number, rise: number) {
+      return [point(-r, 0, -r), point(-r, 0, r), point(r, 0, r), point(r, 0, -r)].map((p) => {
+        p[1] = site.ground(p[0], p[2]) + rise
+        return p
+      })
+    }
+    // Bury both lips in the sloping pavement. Leave the shaded earth
+    // visible between the dark iron liner and the flared trunk.
+    const foot = rim(0.43, -0.003),
+      bevel = rim(0.417, 0.014),
+      stone = rim(0.38, 0.014),
+      iron = rim(0.35, -0.003)
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      site.fine.quad(foot[i], foot[j], bevel[j], bevel[i], 0x88745f, 1, 1, 0, 0, 0.6, 1.14)
+      site.fine.quad(bevel[i], bevel[j], stone[j], stone[i], i % 2 ? 0x897967 : 0x82725e, 1, 1, 0, 0, 1.08, 0.81)
+      site.fine.quad(stone[i], stone[j], iron[j], iron[i], 0x514e46, 1, 1, 0, 0, 1.2, 0.34)
+    }
+  }
+}
+
 export function forecourt(site: Site, y: number) {
   bronze(site)
+  palmSurrounds(site)
   for (const side of [-1, 1]) {
     // Pool lamps are set into the water beside the planters. A low soft
     // bounce reaches the return wall and the mouth of the timber bridge.

@@ -1,4 +1,8 @@
-import { clamp, edges, Grid, heading, inside, mix } from '../math.ts'
+import { withPista } from '../recent/pista.ts'
+import { formerPool, withAerialPools } from '../estates/aerial-pools.ts'
+import { carPark } from '../recent/gravel.ts'
+import { replacesBuilding } from '../heritage/shells.ts'
+import { centroid, clamp, edges, Grid, heading, inside, mix } from '../math.ts'
 import { lawn, occupiedOutline } from '../azahar/site.ts'
 import { bank } from '../mouth/banks.ts'
 import { tableHeight } from '../roads/tables.ts'
@@ -74,12 +78,30 @@ function guadalminaX(z: number) {
 export class Streets {
   readonly terrain: Int16Array
   readonly data: Town
+  // Keep the order of the vintage survey for seed-dependent decoration.
+  // The corrected map below is authoritative for buildings and collisions.
+  readonly buildingSlots: number[][]
   readonly segments: Segment[] = []
   readonly roads = new Grid<Segment>(24)
   readonly lots = new Grid<{ p: number[]; roof: number }>(32)
   readonly index?: SurfaceIndex
   constructor(data: Town, terrain: Int16Array, ground?: Int16Array) {
-    this.data = data
+    // All consumers need the same ordered lots, including the placement
+    // baker and gameplay checks. Keep the source polygons intact for tools.
+    this.buildingSlots = data.buildings.filter((b) => {
+      const { x, z } = centroid(b.slice(2))
+      return !replacesBuilding(x, z)
+    })
+    const buildings = this.buildingSlots.filter((b) => !formerPool(b))
+    // The aerial-fitted gravel apron shares its exact boundary with the
+    // street map, placement baker, pedestrian avoidance and driving surface.
+    this.data = {
+      ...data,
+      buildings,
+      pitches: withPista(data.pitches, buildings),
+      pools: withAerialPools(data.pools, buildings),
+      parking: data.parking.includes(carPark) ? data.parking : [...data.parking, carPark],
+    }
     this.terrain = terrain
     if (ground) this.index = new SurfaceIndex(ground, this.height)
     for (const road of data.roads) {
@@ -97,7 +119,7 @@ export class Streets {
         false,
       )
     }
-    for (const b of data.buildings) {
+    for (const b of buildings) {
       const p = occupiedOutline(b)
       let high = -Infinity
       let x0 = Infinity,

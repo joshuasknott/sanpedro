@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { finish, Work } from '../src/estates/finishes.ts'
+import { DataTexture } from 'three'
+import { finish, finishes, Work } from '../src/estates/finishes.ts'
 import { fronts } from '../src/estates/fronts.ts'
 import { frontage, layout, type Plot } from '../src/estates/layout.ts'
 import { masonry } from '../src/estates/masonry.ts'
@@ -87,4 +88,38 @@ test('only the short 7C return gains a hedge and its bed clears the fitted terra
     }
     geometry.dispose()
   }
+})
+
+test('lime and split limestone keep a broken splash line and local runoff below the coping', () => {
+  const map = finishes().map
+  assert.ok(map instanceof DataTexture)
+  const { data, width } = map.image
+  // Average small patches so isolated grain cannot stand in for visible marks.
+  function patch(strip: number, x: number, y: number, span = 8) {
+    let sum = 0
+    for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < span; i++) {
+        const k = ((strip * 128 + y + j) * width + ((x + i + width) % width)) * 4
+        assert.equal(data[k + 3], 255)
+        sum += data[k + 1]
+      }
+    }
+    return sum / (span * 4)
+  }
+  const line = (strip: number, y: number) => Array.from({ length: width / 8 }, (_, i) => patch(strip, i * 8, y))
+  const mean = (row: number[]) => row.reduce((a, b) => a + b) / row.length
+  const face = line(finish.lime, 84)
+  const foot = line(finish.lime, 31) // Just above the projecting skirting on the white courtyard wall.
+  assert.ok(mean(face) > 228 && Math.max(...face) - Math.min(...face) > 15)
+  assert.ok(mean(foot) < mean(face) - 8 && Math.max(...foot) - Math.min(...foot) > 20)
+  assert.ok(mean(line(finish.ledge, 20)) < mean(line(finish.ledge, 84)) - 10)
+
+  // The courtyard apron hides the top nine texels. Only some slab joints
+  // should still have distinct runs a little below its lower edge.
+  const below = (x: number) => patch(finish.lime, x - 2, 107, 4)
+  const trails = Array.from({ length: 8 }, (_, i) => {
+    const x = i * 32
+    return (below(x - 8) + below(x + 8)) / 2 - below(x)
+  })
+  assert.ok(trails.filter((v) => v > 10).length >= 2 && trails.some((v) => v < 4))
 })

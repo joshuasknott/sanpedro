@@ -1,7 +1,26 @@
 import * as THREE from 'three'
 import { ease, random } from '../math.ts'
+import { settLift } from '../azahar/floor.ts'
+import { approachHeight } from '../estates/approach-height.ts'
 import { axles } from '../car/body.ts'
 import type { Streets } from '../world/town.ts'
+
+// Sample the base once. The raised court and verge cover both loose
+// ground and clay pavement, and take rubber like hard paving (kind 5).
+export function tyreSurface(streets: Streets, x: number, z: number, hit?: { kind: number }) {
+  const drive = approachHeight(streets, x, z)
+  if (drive !== undefined) {
+    if (hit) hit.kind = 5
+    return drive
+  }
+  const lift = settLift(x, z)
+  const base = hit && streets.index ? streets.index.sample(x, z, hit) : streets.surface(x, z)
+  if (hit) {
+    if (lift) hit.kind = 5
+    else if (!streets.index) hit.kind = (streets.nearest(x, z)?.edge ?? 10) <= 0 ? 1 : 0
+  }
+  return base + lift
+}
 
 // The tread is narrower than the sidewalls. Match the three channels of the
 // rear tyre, with feathered shoulders and broken longitudinal rubber deposits.
@@ -115,8 +134,8 @@ export function createTracks(streets: Streets) {
     if (w.linked && d < 0.12 && alpha > 0.01) return
     const dx = half * cs,
       dz = -half * sn
-    const left = streets.surface(x - dx, z - dz),
-      right = streets.surface(x + dx, z + dz)
+    const left = tyreSurface(streets, x - dx, z - dz),
+      right = tyreSurface(streets, x + dx, z + dz)
     // Never span a kerb, including a wheel straddling the riser laterally.
     if (Math.max(Math.abs(left - y), Math.abs(right - y)) > 0.052) {
       w.linked = false

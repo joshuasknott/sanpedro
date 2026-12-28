@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
+import { WebGLLights } from 'three/src/renderers/webgl/WebGLLights.js'
+import { WebGLPrograms } from 'three/src/renderers/webgl/WebGLPrograms.js'
 import { prepareRoad } from '../src/view/prepare.ts'
 import { WorldView } from '../src/view/scene.ts'
 
@@ -153,4 +155,81 @@ test('loss during upload and repeated restores release each shared map once per 
     assert.equal(map.image, images[0])
     assert.equal(alphaMap.image, images[1])
   }
+})
+
+test('desktop PCF warms the four instanced first-frame keys on the same three stock materials', () => {
+  const world = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera()
+  const sun = new THREE.DirectionalLight()
+  const hemi = new THREE.HemisphereLight()
+  sun.castShadow = true
+  const lamp = new THREE.Group().add(new THREE.SpotLight())
+  lamp.visible = false
+  world.add(sun, hemi, lamp)
+  const map = new THREE.DataTexture(new Uint8Array(4), 1, 1)
+  const car = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map }))
+  car.castShadow = true
+  const target = new THREE.WebGLRenderTarget()
+  const shadow = new THREE.WebGLRenderTarget(2048, 2048)
+  sun.shadow.map = shadow
+  const keys: string[] = []
+  const renderer = {
+    shadowMap: { enabled: true, type: THREE.PCFShadowMap },
+    state: { buffers: { depth: { getReversed: () => false } } },
+    getRenderTarget: () => target,
+    setRenderTarget() {},
+    info: { programs: [] },
+    initTexture() {},
+    compile(group: THREE.Group) {
+      for (const mesh of group.children) {
+        if (mesh instanceof THREE.Mesh && mesh.material instanceof THREE.MeshDepthMaterial) keys.push(key(mesh))
+      }
+    },
+  } as unknown as THREE.WebGLRenderer
+
+  // Only evaluate Three's CPU-side key builder. No program acquisition or GL.
+  const extensions = { has: () => false } as unknown as THREE.WebGLRenderer['extensions']
+  const lights = new WebGLLights(extensions)
+  lights.setup([sun, hemi])
+  const args = [
+    renderer,
+    { get: () => null },
+    extensions,
+    { precision: 'highp' },
+    null,
+    { numPlanes: 0, numIntersection: 0 },
+  ] as unknown as ConstructorParameters<typeof WebGLPrograms>
+  const cache = new WebGLPrograms(...args)
+  function key(mesh: THREE.Mesh) {
+    return cache.getProgramCacheKey(
+      cache.getParameters(mesh.material as THREE.Material, lights.state, [sun], world, mesh, []),
+    )
+  }
+  const run = () => {
+    keys.length = 0
+    const resources = new Set<THREE.Texture | THREE.MeshDepthMaterial>()
+    prepareRoad(renderer, camera, world, target, [car], shadow, resources)
+    assert.equal(resources.size, 4)
+    return keys.toSorted()
+  }
+  // Match the traced depth draws with separate geometry and texture identities.
+  const geometry = new THREE.PlaneGeometry()
+  const back = new THREE.MeshDepthMaterial({ side: THREE.BackSide })
+  const plain = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide })
+  const mapped = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, map: new THREE.Texture() })
+  const stock = [back, plain, mapped].map((m) => key(new THREE.Mesh(geometry, m)))
+  const paint = new THREE.InstancedMesh(geometry, plain, 8)
+  paint.setColorAt(0, new THREE.Color(0x425869))
+  const expected = [
+    ...stock,
+    key(paint),
+    ...[back, plain, mapped].map((m) => key(new THREE.InstancedMesh(geometry, m, 4))),
+  ]
+  assert.equal(new Set(expected).size, 7)
+  assert.deepEqual(run(), expected.toSorted())
+  lamp.visible = true
+  assert.deepEqual(run(), stock.toSorted())
+  lamp.visible = false
+  shadow.setSize(1536, 1536)
+  assert.deepEqual(run(), stock.toSorted())
 })

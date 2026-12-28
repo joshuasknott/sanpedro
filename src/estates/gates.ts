@@ -1,8 +1,11 @@
 import { mix, random } from '../math.ts'
-import { apronRows, cornerLip, driveLip } from './apron.ts'
+import { apronCourses, apronFloor as floor, cornerLip } from './apron.ts'
 import { finish, Work } from './finishes.ts'
 import { crossingGate } from './crossing.ts'
 import { courtGate } from './court-entries.ts'
+import { galleryDrive } from './galerias-drive.ts'
+import { galleryGate } from './galerias-site.ts'
+import { galleryEntrance } from './galerias-gate.ts'
 import { roundDrive } from './round-drive.ts'
 import { gateTrim, neighbourPier } from './neighbours.ts'
 import { at } from './layout.ts'
@@ -14,10 +17,6 @@ const bronze = 0x464039,
   iron = 0x303534,
   brass = 0xc4a16c,
   limestone = 0xe6dbca
-
-function floor(s: Streets, x: number, z: number) {
-  return s.index ? s.surface(x, z) : s.height(x, z) + 0.135
-}
 
 // At the Calles 4/5 roundabout the footway turns in front of the ochre
 // gate. Follow the back of its two tile runs, including the short bevels
@@ -41,47 +40,46 @@ function cornerCourt(m: Work, streets: Streets, g: Gate, row: V[], tint: number)
 
 function drive(m: Work, streets: Streets, g: Gate, style: Palette) {
   const corner = style.frontage === 'ochre'
-  const lip = driveLip(streets, g, style)
-  function point(u: number, d: number, lift: number): V {
-    const [x, , z] = at(g, u, 0, d)
-    return [x, floor(streets, x, z) + lift, z]
+  const courses = apronCourses(streets, g, style)
+  if (galleryGate(g.x, g.z)) {
+    // Preserve the existing ramp and its exact inside sill.
+    galleryDrive(m, streets, courses[1])
   }
-  function course(d: number, half: number, lift: number) {
-    const p = (u: number) => point(u, d, lift)
-    return [p(-half), p(0.12 - half), p(0), p(half - 0.12), p(half)]
-  }
-  // Taper from the gate threshold to a nearly flush mouth. Allow extra
-  // clearance where a crest in the footway rises above either straight edge.
-  const mouth = g.span - 0.15
-  let last = course(lip, mouth, 0)
-  let rise = 0
-  for (const side of [-1, 1]) {
-    const mid = point((side * mouth) / 2, lip, 0)
-    const end = last[side < 0 ? 0 : 4]
-    rise = Math.max(rise, mid[1] - (last[2][1] + end[1]) / 2)
-  }
-  for (const p of last) p[1] += 0.007 + 1.5 * rise
+  let last = courses[0]
+  const outer = last.length - 1
+  const stride = outer === 4 ? 2 : 1
+  const repeat = 1 / (outer - 2)
   const end = (a: V): V => [a[0], a[1] - 0.126, a[2]]
   const edge = (a: V, b: V) => m.quad(end(a), end(b), b, a, 0xb5a693)
   if (corner) cornerCourt(m, streets, g, last, style.drive)
-  else {
-    edge(last[0], last[2])
-    edge(last[2], last[4])
-  }
-  function lay(d: number, w: number) {
-    const next = course(d, w, 0.044)
+  else for (let i = 0; i < outer; i += stride) edge(last[i], last[i + stride])
+  for (let j = 1; j < courses.length; j++) {
+    const next = courses[j]
     edge(next[0], last[0])
-    edge(last[4], next[4])
+    edge(last[outer], next[outer])
     m.quad(last[0], last[1], next[1], next[0], limestone)
-    m.quad(last[3], last[4], next[4], next[3], limestone)
-    for (let i = 1; i <= 2; i++) {
-      m.face(last[i], last[i + 1], next[i + 1], next[i], style.drive, finish.pavers, 0.5, (i - 1) * 0.5, 0.94, 1)
+    m.quad(last[outer - 1], last[outer], next[outer], next[outer - 1], limestone)
+    for (let i = 1; i < outer - 1; i++) {
+      // The two short rows across the turning head share one paver strip.
+      const height = outer === 4 ? 116 : 58
+      const start = outer === 4 ? 6 : 6 + (j - 1) * height
+      m.course(
+        last[i],
+        last[i + 1],
+        next[i + 1],
+        next[i],
+        style.drive,
+        finish.pavers,
+        repeat,
+        (i - 1) * repeat,
+        start,
+        height,
+        0.94,
+      )
     }
     last = next
   }
-  apronRows(g, lay)
-  edge(last[4], last[2])
-  edge(last[2], last[0])
+  for (let i = outer; i > 0; i -= stride) edge(last[i], last[i - stride])
 }
 
 type Local = (u: number, h: number, d: number) => V
@@ -313,6 +311,12 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
     right = ground(g.half)
   const local: Local = (u, h, d) => at(g, u, mix(left, right, 0.5 + u / (2 * g.half)) + h, d - g.inset)
   const level = (u: number) => Math.max(left, right) - mix(left, right, 0.5 + u / (2 * g.half))
+  if (galleryGate(g.x, g.z)) {
+    galleryEntrance(m, g, (u, h, d) => local(u, h + level(u), d), fine)
+    if (!fine) drive(m, streets, g, style)
+    return
+  }
+
   // The eastern branch of the same drive has a smaller service gate.
   if (style.court === 'ochre' || (style.court === 'arch' && g.z < 1400)) {
     courtGate(m, g, style, (u, h, d) => local(u, h + level(u), d), fine)
@@ -381,6 +385,40 @@ export function entrance(streets: Streets, g: Gate, style: Palette, m: Work, fin
       } else if (!covered && style.lamps) light(m, g, u, local(u, postTop + 0.082, 0)[1], modern)
       else if (!style.frontage && !covered && !modern) post(postTop + 0.113, g.post - 0.006, 0.071, limestone)
     }
+  }
+
+  if (g.open) {
+    // Paired folding leaves parked against each return. Each panel is
+    // hinged beside its own pier, clear of the through drive.
+    for (const sign of [-1, 1]) {
+      const u = sign * g.half
+      const leaf = (d: number, h: number, offset: number) => local(u + sign * (offset + 0.24 * d), h, -d)
+      for (const offset of [-0.054, 0.054]) {
+        if (!fine) {
+          m.face(
+            leaf(0.11, 0.095, offset),
+            leaf(1.04, 0.095, offset),
+            leaf(1.04, g.height - 0.08, offset),
+            leaf(0.11, g.height - 0.08, offset),
+            style.leaf,
+            finish.iron,
+            0.52,
+            0,
+            0.82,
+          )
+        } else {
+          for (const d of [0.11, 1.04])
+            m.box(...leaf(d, g.height / 2, offset), 0.061, g.height - 0.09, 0.062, style.leaf, g.ux, g.uz)
+          for (const h of [0.126, g.height - 0.087]) {
+            const dx = -g.uz + sign * 0.24 * g.ux,
+              dz = g.ux + sign * 0.24 * g.uz
+            m.box(...leaf(0.575, h, offset), 0.97, 0.075, 0.061, iron, dx / 1.0284, dz / 1.0284)
+          }
+        }
+      }
+    }
+    if (!fine) drive(m, streets, g, style)
+    return
   }
 
   const jamb = g.half - g.post / 2 + 0.012

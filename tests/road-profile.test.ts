@@ -1,5 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { BufferAttribute, Triangle, Vector3 } from 'three'
+import { loadMap } from '../scripts/map/placements.ts'
+import { groundTile } from '../src/world/ground.ts'
+import { TILE } from '../src/world/surface.ts'
 import { streetProfile } from '../src/world/road-profile.ts'
 import { straight, loadStreets } from './fixture.ts'
 
@@ -62,4 +66,67 @@ test('a service road has just one pair of wheel paths', () => {
   assert.equal(uv[0], 0)
   assert.ok(uv[1] < 0)
   assert.ok(Math.abs(uv[1] / 64 + 2.1) < 0.01)
+})
+
+test('Calle 4 keeps its asphalt clear of kerb sediment across the Calle 14 and 16 forks', () => {
+  const { streets, ground } = loadMap()
+  // Sample world positions, so reordering or subdividing the streamed faces is harmless.
+  const probes = [
+    [-1485.12, 943.4], // Unnamed north arm of the Calle 14 junction (way 625812447)
+    [-1494.7, 948.45], // Calle 14
+    [-1455.18, 918.42], // Calle 16
+  ]
+  const [x, z] = probes[0]
+  const east = Math.floor(x / TILE) * TILE,
+    south = Math.floor(z / TILE) * TILE
+  let h = 0
+  while (h < ground.length && (ground[h] !== east || ground[h + 1] !== south))
+    h += 4 + 3 * (ground[h + 2] + ground[h + 3])
+  assert.ok(h < ground.length)
+  const { position, kind, coords, elements } = groundTile(streets, ground, h)
+  const p = new BufferAttribute(position, 3)
+  const face = new Triangle()
+  let cancellations = 0
+  function check(x: number, z: number) {
+    const sample = new Vector3(x, 0, z)
+    const here = `at ${x}, ${z}`
+    const snap = streets.nearest(x, z)!
+    assert.equal(snap.segment.road.name, 'Calle 4', here)
+    assert.ok(snap.edge < -1, here)
+    for (let i = 0; i < elements.length; i += 3) {
+      const a = elements[i],
+        b = elements[i + 1],
+        c = elements[i + 2]
+      if ((kind[a] & 15) !== 1) continue
+      face.setFromAttributeAndIndices(p, a, b, c)
+      face.a.y = face.b.y = face.c.y = 0
+      if (!face.containsPoint(sample)) continue
+      const weights = face.getBarycoord(sample, new Vector3())!.toArray()
+      // Mirror ground.ts: interpolate the magnitude separately from the lane sign.
+      let offset = 0,
+        signed = 0,
+        width = 0,
+        expectedWidth = 0,
+        expectedLane = 0
+      for (const [j, v] of [a, b, c].entries()) {
+        const road = streets.nearest(p.getX(v), p.getZ(v))!.segment.road
+        const w = weights[j]
+        const half = coords[2 * v + 1] / 64
+        offset += (w * coords[2 * v]) / 64
+        signed += w * half
+        width += w * Math.abs(half)
+        expectedWidth += (w * road.width) / 2
+        if (!road.one) expectedLane += (w * road.width) / 4
+      }
+      // One-way arms here are single lanes. The profile rounds to 1/64 m.
+      assert.ok(Math.abs(width - expectedWidth) <= 1 / 128, `half-width ${here}`)
+      assert.ok(Math.abs((width + signed) / 4 - expectedLane) <= 1 / 128, `wheel path ${here}`)
+      assert.ok(width - Math.abs(offset) > 0.51, `inside the kerb band ${here}`)
+      if (Math.abs(signed) < Math.abs(offset)) cancellations++
+      return
+    }
+    assert.fail(`No asphalt face ${here}`)
+  }
+  for (const [x, z] of probes) check(x, z)
+  assert.ok(cancellations > 0, 'Probes must exercise the former signed half-width cancellation')
 })

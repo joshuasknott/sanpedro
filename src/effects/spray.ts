@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { clamp, ease } from '../math.ts'
 import type { Streets } from '../world/town.ts'
+import { tyreSurface } from './tracks.ts'
 import { billboards } from './billboard.ts'
 
 const rubber = new THREE.Color(0xc4c6cb),
@@ -177,7 +178,7 @@ export function createSpray(streets: Streets) {
       q.z += dt * q.vz
       q.y += dt * (q.vy - 4.905 * dt)
       q.vy -= 9.81 * dt
-      const floor = streets.surface(q.x, q.z) + q.size
+      const floor = tyreSurface(streets, q.x, q.z) + q.size
       if (q.age > 0.98 || (q.y <= floor && q.bounce)) {
         q.size = 0
         continue

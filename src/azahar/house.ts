@@ -1,8 +1,9 @@
 import { ShapeUtils, Vector2 } from 'three'
 import { bar, frame, type Frame, type P, type Site } from '../heritage/site.ts'
 import type { Batch, V } from '../world/batch.ts'
+import { balcony, railLeft } from './balcony.ts'
 import { porch, roofs, span } from './roofs.ts'
-import { walls } from './site.ts'
+import { returnEdge, walls } from './site.ts'
 
 const white = 0xf5f3f0
 const stone = 0xe7dfd0
@@ -78,8 +79,10 @@ const upper: P[] = [
   [-25.14, 1.82],
   [-25.14, 4.96],
   [-28.32, 4.96],
-  [-28.07, 10.3],
-  [-20.24, 10.28],
+  // The garden and overhead views place a private balcony in front of
+  // the west bedroom. Infer a 1.38 m setback from the lower glazing.
+  [-28.14, 8.92],
+  [-20.22, 8.9],
   [-20.19, 6.07],
   [-17.93, 4.09],
   [-15.59, 6.25],
@@ -92,8 +95,8 @@ const upper: P[] = [
   [-23.17, 1.65],
 ]
 const upstairs: Record<number, Elevation> = {
-  2: { windows: [[2.86, 4.85, 0.1, 2.62, 2, 0]] },
-  3: { windows: [[0.54, 5.02, 0.08, 2.65, 4, 1]], lights: [6.21] },
+  2: { windows: [[1.49, 3.48, 0.1, 2.62, 2, 0]] },
+  3: { windows: [[0.7, 5.18, 0.08, 2.65, 4, 1]], lights: [6.21] },
   5: { windows: [[0.54, 2.47, 1.81, 2.42, 1, 2]] },
   8: {
     windows: [
@@ -110,7 +113,8 @@ const upstairs: Record<number, Elevation> = {
       [7.34, 9.21, 1.5, 2.34, 1, 2],
     ],
   },
-  10: { windows: [[3.63, 4.94, 0.92, 2.51, 1, 1]] },
+  // Narrow, pale opening over the entry court, measured along the eave.
+  10: { windows: [[5.6, 6.8, 1, 2.41, 1, 2]] },
   11: { windows: [[0.79, 3.03, 0.01, 1.38, 1, 0]] },
   14: { windows: [[0.39, 3.03, 0.83, 2.55, 2, 0]] },
   19: { windows: [[0.51, 1.69, 1.14, 2.36, 1, 2]] },
@@ -151,7 +155,16 @@ function recess(
   reveal.quad(p(left, t, 0), p(left, t, d), p(right, t, d), p(right, t, 0), sheltered ? 0xaeb3b0 : 0xcbc7bc)
   const pad = kind === 3 ? 0.071 : 0.055
   const enamel = kind === 3 ? 0x815139 : aluminium
-  for (const y of [b + pad / 2, t - pad / 2]) bar(m, p(left, y, d + 0.02), p(right, y, d + 0.02), pad, enamel)
+  // The aperture closes the rear of each track and the reveal closes
+  // its outside edge. Keep the visible front and the lip facing the pane.
+  const front = d + 0.02 + pad / 2
+  for (const [lo, hi, lip] of [
+    [b, b + pad, b + pad],
+    [t - pad, t, t - pad],
+  ]) {
+    m.quad(p(left, lo, front), p(right, lo, front), p(right, hi, front), p(left, hi, front), enamel)
+    m.quad(p(left, lip, front), p(right, lip, front), p(right, lip, d), p(left, lip, d), enamel)
+  }
   for (let i = 0; i <= n; i++) {
     const u = left + pad / 2 + ((right - left - pad) * i) / n
     bar(m, p(u, b, d + 0.022), p(u, t, d + 0.022), i === 0 || i === n ? pad : pad * 0.77, enamel)
@@ -167,7 +180,8 @@ function recess(
     0.996,
     0.996,
     (variant * 4 + kind) * 2 + 0.002,
-    0.002,
+    // The integer part of V carries the bay width in centimetres.
+    Math.round((right - left) * 100) + 0.002,
   )
   if (kind === 3) {
     // The tall centre pull sits proud of a glazed leaf. A wider timber
@@ -221,7 +235,7 @@ function elevations(
       if (r - l < 0.001 || hi - lo < 0.001) return
       // Where both storeys share a plane the splash line belongs at
       // ground level and the eave shadow belongs under the upper roof.
-      const stacked = plan === upper ? (i >= 9 && i <= 19) || i === 3 : (i >= 13 && i <= 22) || i === 6
+      const stacked = plan === upper ? i >= 9 && i <= 19 : i >= 13 && i <= 22
       const floor = plan === upper && stacked ? bottom - 3.69 : Math.max(bottom, y - 0.14)
       const height = (plan === walls && stacked ? y + 6.72 : roof) - floor
       site.lime.quad(
@@ -244,6 +258,16 @@ function elevations(
       wall(l, r, bottom, y + sill)
       wall(l, r, y + head, roof)
       recess(site, p, l, r, y + sill, y + head, n, finish, sheltered)
+      // The stone shelf already projects 40 mm. Close its exposed
+      // edge on raised windows, leaving flush sliders and doors alone.
+      if (sill >= 0.2) {
+        const h = y + sill
+        const lip = (u: number, d: number) => p(u, h - 0.034, d)
+        const color = sheltered ? shadedStone : stone
+        site.fine.quad(lip(l, 0.04), lip(r, 0.04), p(r, h, 0.04), p(l, h, 0.04), color, 1, 1, 0, 0, 0.82, 1)
+        site.fine.quad(lip(l, 0), lip(r, 0), lip(r, 0.04), lip(l, 0.04), 0xc4bfb4)
+        for (const u of [l, r]) site.fine.quad(lip(u, 0), lip(u, 0.04), p(u, h, 0.04), p(u, h, 0), color)
+      }
       edge = r
     }
     wall(edge, length, bottom, roof)
@@ -265,6 +289,45 @@ function rail(site: Site, glass: Batch, y: number, [x, z]: P, [a, b]: P) {
   bar(site.main, p(0, y + 0.97, 0), p(w, y + 0.97, 0), 0.023, 0xd2dedc)
 }
 
+// The two open terraces have a narrow stone overhang above the
+// render. Stop the courses at the adjoining return, keeping the
+// original parapet levels. Flush joints appear only at close range.
+function coping(site: Site, y: number) {
+  function course(x: number, z: number, w: number, d: number, h: number, alongZ = false) {
+    const top = y + 3.54 + h
+    site.lime.box(x, top - (h + 0.054) / 2, z, w, h - 0.054, d, white)
+    // The high return meets the end of the coping. The lower one
+    // runs into the render beneath it. Keep the wall continuous below.
+    const start = alongZ ? x - w / 2 - 0.022 : -33.26 + 0.23 / 2 + (h === 1.04 ? 0.022 : 0)
+    const end = x + w / 2 + 0.022
+    const centre = (start + end) / 2
+    const p = frame(centre, z, alongZ ? Math.PI / 2 : 0)
+    site.lime.box(centre, top - 0.03, z, end - start, 0.06, d + 0.044, 0xeeeae2, 1, 0, true)
+    const length = alongZ ? d + 0.044 : end - start
+    const edge = (alongZ ? w : d) / 2 + 0.025
+    const n = Math.round(length / 1.15)
+    for (let i = 1; i < n; i++) {
+      const u = length * (i / n - 0.5)
+      const joint = (offset: number, depth: number, height = top + 0.003) => p(u + offset, height, depth)
+      const grout = 0xcac6bd
+      site.fine.quad(joint(-0.005, edge), joint(0.005, edge), joint(0.005, -edge), joint(-0.005, -edge), grout)
+      for (const v of [-edge, edge])
+        site.fine.quad(
+          joint(-0.005, v, top - 0.06),
+          joint(0.005, v, top - 0.06),
+          joint(0.005, v),
+          joint(-0.005, v),
+          grout,
+        )
+    }
+  }
+  course(-33.26, 7.96, 0.23, 5.97, 1.04, true)
+  course(-30.81, 5.06, 4.9, 0.2, 1.04)
+  const west = -33.26 + 0.23 / 2
+  course((west + railLeft) / 2, 10.83, railLeft - west, 0.24, 0.96)
+  course(-0.165, 15.43, 0.21, 11.17, 0.6, true)
+}
+
 export function house(site: Site, y: number, glass: Batch) {
   const { lime: m, main, fine } = site
   elevations(site, walls, y - 1.25, y, y + 3.55, downstairs)
@@ -284,16 +347,14 @@ export function house(site: Site, y: number, glass: Batch) {
   // The little walls flanking the open roof terraces are set back from
   // the lower outline. Keep an edge course visible below their parapets.
   slab(-26.18, -19.69, -4.09, 1.8, 3.55, 0.23, stone)
-  slab(-33.38, -28.29, 4.98, 10.95, 3.55, 0.22, stone)
-  slab(-28.31, -27.91, 5.01, 10.85, 3.549, 0.224, stone)
+  // One continuous slab joins the west terrace to the loggia beam.
+  slab(-33.38, -20.4, 4.98, 10.95, 3.55, 0.22, 0xf1eee8)
   slab(-15.63, -0.04, 9.76, 13.89, 3.55, 0.34, stone)
   slab(-7.68, -0.04, 13.89, 21.05, 3.55, 0.34, stone)
   // Capped parapets break at the low glass balustrades.
+  coping(site, y)
+  balcony(site, y, glass)
   for (const [x, z, w, d, h] of [
-    [-33.26, 7.96, 0.23, 5.97, 1.04],
-    [-30.81, 5.06, 4.9, 0.2, 1.04],
-    [-30.82, 10.83, 4.93, 0.24, 0.96],
-    [-0.165, 15.43, 0.21, 11.17, 0.6],
     [-3.89, 20.94, 7.68, 0.226, 0.38],
     [-7.56, 19.04, 0.217, 3.67, 0.41],
   ])
@@ -372,14 +433,72 @@ export function house(site: Site, y: number, glass: Batch) {
     bar(fine, [-21.02 + i, y + 0.034, 9.8], [-21.02 + i, y + 0.034, 13.91], 0.006, 0xb7b09e)
   for (let j = 1; j < 5; j++)
     bar(fine, [-21.0, y + 0.034, 9.66 + j * 0.88], [-7.7, y + 0.034, 9.66 + j * 0.88], 0.006, 0xa9a699)
+  // The two views of the entrance show a white return behind the
+  // eastern palm. Hold its point back from the rim of the stone pot.
+  const cap = returnEdge.map(([x, z]) => m.vertex([x, y + 3.55, z], white))
+  m.triangle(cap[0], cap[1], cap[2])
+  for (let i = 0; i < 2; i++) {
+    const [x, z] = returnEdge[i],
+      [a, b] = returnEdge[i + 1]
+    site.lime.quad(
+      [x, y - 0.24, z],
+      [a, y - 0.24, b],
+      [a, y + 3.5, b],
+      [x, y + 3.5, z],
+      white,
+      0.22,
+      1,
+      0,
+      0,
+      0.7,
+      1,
+    )
+    m.quad([x, y + 3.5, z], [a, y + 3.5, b], [a, y + 3.55, b], [x, y + 3.55, z], 0xebe7df)
+  }
   const [landingX, , landingZ] = porch(0, 0, 0.469)
   // The marble landing projects into both ponds and meets the timber
   // causeway just below the top plank. It also supports the ceramic pots.
   m.box(landingX, y + 0.047, landingZ, 4.39, 0.19, 1.51, 0xe7dfd2, -0.6417, -0.76696)
+  for (const u of [-1.0975, 1.0975]) {
+    const joint = (du: number, d: number, h = 0.145) => porch(u + du, y + h, d)
+    fine.quad(joint(-0.005, 1.227), joint(0.005, 1.227), joint(0.005, 0.013), joint(-0.005, 0.013), 0xc0bbaf)
+    fine.quad(
+      joint(-0.005, 1.227, 0.062),
+      joint(0.005, 1.227, 0.062),
+      joint(0.005, 1.227),
+      joint(-0.005, 1.227),
+      0xb7b2a6,
+    )
+  }
   const pillar: Frame = (u, h, d) => porch(u, h, d + 0.61)
   for (const u of [-1.66, 1.66]) {
     const [x, , z] = porch(u, 0, span - 0.27)
-    m.box(x, y + 1.99, z, 0.426, 4.67, 0.473, white, -0.6417, -0.76696)
+    // The pier meets dark paving and disappears into the bearer.
+    // V still spans the whole post so the lime finish never restarts.
+    const ring = (h: number) => [
+      porch(u - 0.213, y + h, span - 0.0335),
+      porch(u + 0.213, y + h, span - 0.0335),
+      porch(u + 0.213, y + h, span - 0.5065),
+      porch(u - 0.213, y + h, span - 0.5065),
+    ]
+    let lo = -0.345,
+      shade = 0.57
+    let foot = ring(lo)
+    for (const [hi, light] of [
+      [0.16, 1],
+      [3.82, 1],
+      [4.325, 0.72],
+    ]) {
+      const head = ring(hi)
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4
+        m.quad(foot[i], foot[j], head[j], head[i], white, 1, (hi - lo) / 4.67, 0, (lo + 0.345) / 4.67, shade, light)
+      }
+      lo = hi
+      foot = head
+      shade = light
+    }
+    m.quad(foot[0], foot[1], foot[2], foot[3], white)
     site.solid(x, z, 0.254)
     const [a, , b] = porch(u, 0, 0.33)
     m.box(a, y + 2.11, b, 0.44, 4.42, 0.56, white, -0.6417, -0.76696)

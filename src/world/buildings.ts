@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { formerPool } from '../estates/aerial-pools.ts'
 import { centroid, edges, random, inside } from '../math.ts'
 import type { Assets } from './assets.ts'
 import { Batch, colorMaterial } from './batch.ts'
@@ -7,13 +8,16 @@ import { trimBatch, type Chunks } from './chunks.ts'
 import { fadeLimit } from './region.ts'
 import { assembleTrim, buildingStream } from './buildingStream.ts'
 import { isSanLuis } from '../sanluis/index.ts'
+import { isAzotea } from '../azotea/index.ts'
+import { isRecent } from '../recent/sites.ts'
+import { isArcada } from '../arcada/index.ts'
 import { isAzahar } from '../azahar/site.ts'
 import { isCentro } from '../centro/index.ts'
 import { isFabrica } from '../fabrica/index.ts'
 import { replacesIngenio } from '../ingenio/index.ts'
 import { facadeMaterial } from './facade.ts'
 import { streetUniforms, streetShader } from '../urban/night.ts'
-import { addressRooms } from './windows.ts'
+import { addressRooms, lampUV } from './windows.ts'
 import { masonryMaterial, tileFaces } from '../villas/material.ts'
 import type { Tiles } from '../villas/material.ts'
 import { estate, plan } from '../villas/plan.ts'
@@ -257,17 +261,21 @@ function lightWalls(
     compile.call(material, shader, renderer)
     Object.assign(shader.uniforms, streetUniforms(streets), { wallNight: night })
     shader.vertexShader =
-      'varying vec3 vWallWorld;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWallWorld = position;')
+      'varying vec4 vWallWorld;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>\nvWallWorld = vec4(position, uv.x == ${lampUV}. ? uv.y : 0.);`,
+      )
     shader.fragmentShader =
       streetShader +
-      'uniform float wallNight; varying vec3 vWallWorld;\n' +
+      'uniform float wallNight; varying vec4 vWallWorld;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
         if (wallNight > 0.) {
           vec3 wallNormal = inverseTransformDirection(normal, viewMatrix);
-          outgoingLight += diffuseColor.rgb * streetWall(vWallWorld, wallNormal) * wallNight;
+          vec3 fixture = vec3(1., .62, .35) * vWallWorld.w;
+          outgoingLight += diffuseColor.rgb * (streetWall(vWallWorld.xyz, wallNormal) + fixture) * wallNight;
         }
         #include <opaque_fragment>
       `,
@@ -276,15 +284,16 @@ function lightWalls(
 }
 
 export class Buildings {
+  readonly arcadaMaterials: { facades: THREE.Material; stone: THREE.Material; flat: THREE.Material }
   readonly wallLight: THREE.IUniform<number> = { value: 0 }
-  readonly night: THREE.IUniform<number> = { value: 0 }
   root = new THREE.Group()
   private shells: Chunks<House>
   private extras: Chunks<House>
   constructor({ textures, streets }: Assets) {
-    const facades = facadeMaterial(textures.plaster, this.night)
+    const facades = facadeMaterial(textures, streets, this.wallLight)
     const flat = colorMaterial()
     const stone = masonryMaterial(textures.tile, textures.plaster)
+    this.arcadaMaterials = { facades, stone, flat }
     for (const material of [facades, stone, flat]) lightWalls(material, streets, this.wallLight)
     const glass = colorMaterial()
     glass.transparent = true
@@ -355,14 +364,25 @@ export class Buildings {
       panes.addTo(group, glass)
     })
     let seed = 0
-    for (const b of streets.data.buildings) {
+    for (const b of streets.buildingSlots) {
       const floors = b[0],
         style = b[1],
         p = b.slice(2)
       const { x, z } = centroid(p)
       const rand = random(++seed * 1967)
       // Keep the original collision outlines and seeds for bespoke models.
-      if (isAzahar(b) || isSanLuis(b) || isCentro(b) || isFabrica(b) || replacesIngenio(x, z)) continue
+      if (
+        formerPool(b) ||
+        isAzahar(b) ||
+        isArcada(b) ||
+        isRecent(b) ||
+        isAzotea(b) ||
+        isSanLuis(b) ||
+        isCentro(b) ||
+        isFabrica(b) ||
+        replacesIngenio(x, z)
+      )
+        continue
       let signed = 0,
         min = Infinity,
         max = -Infinity

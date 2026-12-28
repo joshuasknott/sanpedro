@@ -5,11 +5,22 @@ import { rimShader } from './waterline.ts'
 
 export type Lighting = {
   map: THREE.Texture
+  rooms: THREE.Texture
   rim: THREE.Texture
   height: number
   night: THREE.IUniform<number>
   wet: THREE.IUniform<number>
 }
+
+// Orders are shared by the offline capture and the two shader atlas halves.
+// Local metres relative to the villa platform. The gateway is a long
+// way from the porch, so only the west wing should see that panorama.
+export const villaProbes = [
+  [-3.1, 1.75, -5.4],
+  [-18.4, 1.52, 20.7],
+  [-34.42, 1.54, -5.56],
+] as const
+const [porch, pool, gate] = villaProbes.map((p) => 'vec3(' + p.join(',') + ')')
 
 const varyings = `
   varying vec3 azPoint, azRay, azNormal;
@@ -24,19 +35,24 @@ const projected = `
   uniform float dusk, shower, probeMix;
 
   vec3 surroundings(vec3 ray, bool garden) {
+    bool westWing = !garden && azPoint.x < -19.59 && azPoint.z < -.25;
     vec3 lo = garden ? vec3(-39.,0.,9.5) : vec3(-41.,0.,-10.1);
-    vec3 hi = garden ? vec3(1.85,12.,30.) : vec3(3.,11.,.1);
-    vec3 origin = garden ? vec3(-18.4,1.52,20.7) : vec3(-3.1,1.75,-5.4);
+    vec3 hi = garden ? vec3(1.85,12.,30.) : westWing ? vec3(-16.9,8.,-3.72) : vec3(3.,11.,.1);
+    vec3 origin = garden ? ${pool} : westWing ? ${gate} : ${porch};
     vec3 box = mix(lo,hi,step(vec3(0.),ray));
     vec3 start = clamp(azPoint, lo+.15, hi-.15);
     vec3 t = abs(box - start) / max(vec3(.0001),abs(ray));
     float travel = min(min(t.x,t.z),t.y);
     vec3 r = normalize(start - origin + ray*max(1.15,travel));
     float lon = .5 + atan(r.x,r.z)*.159154943;
-    float lat = .5 + asin(clamp(r.y,-.9999,.9999))*.318309886;
+    // Cylindrical equal-area, inverse of scripts/map/reflections.mjs.
+    // Preserve the angular resolution along the horizon without spending
+    // a third of the panorama on the sky and paving directly above/below.
+    float lat = .5 + .5*r.y;
     // Keep the longitude wrap out of the texture derivatives, and keep
     // mip samples from spilling into the next row at the two poles.
-    vec2 uv = vec2(lon,(garden?.50:.75)+.25*clamp(lat,.023,.977));
+    float row = garden ? 1. : westWing ? 2. : 0.;
+    vec2 uv = vec2(lon,(5.-row+clamp(lat,.012,.988))/6.);
     vec2 dx = dFdx(uv), dy = dFdy(uv);
     dx.x -= floor(dx.x+.5);
     dy.x -= floor(dy.x+.5);
@@ -66,6 +82,7 @@ export function coat<T extends THREE.Material>(
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       azSky: { value: lighting.map },
+      azDisplays: { value: lighting.rooms },
       poolRim: { value: lighting.rim },
       azHeight: { value: lighting.height },
       dusk: lighting.night,
@@ -98,8 +115,7 @@ export function coat<T extends THREE.Material>(
 }
 
 export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
-  const m = waterMaterial()
-  m.map = refraction
+  const m = waterMaterial(refraction)
   m.normalScale.set(0.109, 0.096)
   m.specular.setHex(0xd5f4fa)
   m.shininess = 178
@@ -118,7 +134,7 @@ export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
     // door pools stay calmer than the open water between the palms.
     vec2 ring = vNormalMapUv * mat2(1.83,-1.22,1.22,1.83) - 1.87*vMapUv.yx;
     vec2 chisel = texture2D(normalMap,ring+n.zx*.22).xy-.5;
-    n.xz = (n.xz + chisel*.139)*(swim?.82+shower*.35:.57);
+    n.xz = (n.xz + chisel*(swim?.095:.139))*(swim?.82+shower*.35:.57);
     n = normalize(n);
     float graze = 1.-clamp(abs(dot(n,sight)),0.,1.);
     vec3 reflection = surroundings(reflect(sight,n), swim);
@@ -141,11 +157,21 @@ export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
     float crossNet = texture2D(map,mat2(.75,-1.12,1.12,.75)*uv - .94*vNormalMapUv + n.xz*.052).r;
     float caustic = net*.69 + crossNet*.31;
     float crest = max(net,crossNet);
-    float focus = (.47+.8*deep)*(1.-.81*shower);
+    // Sun caustics fade as the recessed pool lights take over. Retain
+    // the mean floor energy so that the change in contrast never flashes.
+    float lit = smoothstep(.015,.63,dusk);
+    float sunlight = swim ? 1.-.72*lit : 1.;
+    float focus = (.47+.8*deep)*(1.-.81*shower)*sunlight;
     vec3 water = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * vec3(.53,.736,.714);
     if (basin) {
       float tint = smoothstep(14.35,18.1,-foot.x+.29*(foot.y-19.));
-      water *= mix(vec3(.386,.759,.65),vec3(.012,.46,.54),tint);
+      // In the midday aerial the sunlit basin tends towards emerald
+      // where the tiled shelf ends. At the rock garden very little
+      // direct light reaches the floor under the spreading date palms.
+      vec2 west = (p - vec2(-28.25,24.55))*vec2(.305,.346);
+      float cover = (1.-smoothstep(.29,1.18,dot(west,west)))*sunlight;
+      vec3 poolTile = mix(vec3(.38,.884,.675),vec3(.007,.837,.615),tint);
+      water *= poolTile *(1.-cover*vec3(.42,.42,.30));
     }
     // Filter the mortar lines out when individual glass tiles are smaller
     // than a few pixels. This keeps the far edge free of moire.
@@ -159,12 +185,11 @@ export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
     float scatter = swim ? 1.-edge : 0.;
     // The small pools by the door pick up the porch lights, with no
     // underwater pool lamps. Vary the illumination across the main pool.
-    float lit = smoothstep(.015,.63,dusk);
     vec2 d1 = p-vec2(-10.,15.2), d2 = p-vec2(-25.8,25.);
     float illumination = .46 + 2.4/(1.+dot(d1,d1)*.41) + 3.1/(1.+dot(d2,d2)*.44);
     if (p.x>-7.) illumination=.71+1.2/(1.+dot(p-vec2(-3.4,22.),p-vec2(-3.4,22.)));
     vec3 glow = swim ? vec3(.008,.246,.47)*illumination : vec3(.034,.041,.038);
-    water += glow*lit*(.47+.6*caustic+.41*crest);
+    water += glow*lit*mix(.74,.47+.6*caustic+.41*crest,sunlight);
     // Teak shades the upper tiles and cuts a fine line below the lip.
     water *= (1.-scatter*vec3(.61,.45,.32));
     if(swim) water *= .57+.43*smoothstep(.018,.115,rim);
@@ -174,7 +199,13 @@ export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
       float d=dot(q,vec2(.76694,-.64172));
       float strip=exp(-3.*abs(u-1.02))*(1.-smoothstep(3.51,4.46,d));
       float rim=1.-smoothstep(.02,.45,abs(u-1.7));
-      water+=vec3(.335,.174,.052)*lit*strip;
+      water+=vec3(.446,.205,.057)*lit*strip;
+      // The strip sits just above the water. Project the reflected
+      // view ray to it, letting the softened ripples fragment the line.
+      vec3 r=reflect(sight,n);
+      float hitU=abs(dot(q+r.xz*(.025/max(.055,r.y)),vec2(-.64172,-.76694)));
+      float ribbon=1.-smoothstep(.008,.043+min(.11,fwidth(hitU)),abs(hitU-.954));
+      reflection+=vec3(1.75,.68,.18)*lit*ribbon*strip;
       reflection+=vec3(.72,.29,.055)*lit*rim*exp(-abs(d-1.14+n.x*.44));
     }
     outgoingLight = mix(water,reflection*1.08,fresnel) + reflectedLight.directSpecular;

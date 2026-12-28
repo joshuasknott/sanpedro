@@ -46,7 +46,8 @@ export function gateMaterial(
   }
   const travel = new THREE.Vector2()
   const gate = new THREE.MeshPhongMaterial({
-    side: THREE.DoubleSide,
+    // Both panels and every fitting are closed, outward-facing boxes.
+    shadowSide: THREE.DoubleSide,
     vertexColors: true,
     shininess: 48,
     specular: 0x52483c,
@@ -69,6 +70,13 @@ export function gateMaterial(
         `#include <begin_vertex>
       surfacePoint = position.x > -5. ? ${panel(visit.east)} : ${panel(visit.west)};`,
       )
+    // Measure the stock from the same buried edge as portal(). Using
+    // the clear height alone would shift the lower folds up the slope.
+    function pitch(g: Gate, head: number, count: number) {
+      const low = site.ground(g.x, g.z)
+      const high = site.ground(g.x + g.dx * g.length, g.z + g.dz * g.length)
+      return ((head + 0.065 + Math.abs(high - low)) / count).toFixed(6)
+    }
     shader.fragmentShader =
       `
     varying vec3 surfacePoint;
@@ -79,6 +87,12 @@ export function gateMaterial(
       p+=dot(p,p.yzx+19.19);
       return fract((p.x+p.y)*p.z);
     }
+    float coatNoise(vec2 p){
+      vec2 i=floor(p), f=fract(p);
+      f*=f*(3.-2.*f);
+      return mix(mix(patina(i),patina(i+vec2(1.,0.)),f.x),
+                 mix(patina(i+vec2(0.,1.)),patina(i+1.),f.x),f.y);
+    }
     ` +
       shader.fragmentShader
         .replace(
@@ -86,36 +100,82 @@ export function gateMaterial(
           `
       #include <color_fragment>
       vec2 s=surfacePoint.xy;
-      float aa=fwidth(s.y);
-      float brushed=(patina(floor(s*vec2(5.,312.)))-.5)*(1.-smoothstep(.001,.008,aa));
-      float grain=(patina(floor(s*vec2(7.,92.)))-.5)*(1.-smoothstep(.003,.021,aa));
-      float drip=sin(s.x*38.+.33*sin(s.y*2.6))*sin(s.x*57.56-s.y*1.46);
-      float grit=(1.-smoothstep(.045,.37,s.y+.038*drip))*(1.-shower*.63);
-      diffuseColor.rgb *= 1.+brushed*.163+grain*.089+drip*.019;
+      bool street=surfacePoint.z>6.;
+      float fall=clamp((street ? 2.52 : 2.23)-s.y,0.,3.);
+      float pitch=street ? ${pitch(visit.east, 2.52, 5)} : ${pitch(visit.west, 2.23, 3)};
+      float fold=mod(fall,pitch);
+      vec2 sx=dFdx(s), sy=dFdy(s), aa=abs(sx)+abs(sy);
+      // Soft changes in powder density break up the broad reflection.
+      // Resolve the individual brush lines only within arm's reach.
+      float cloud=coatNoise(s*vec2(1.47,2.8))-.5;
+      float brush=(patina(floor(s*vec2(4.,267.)))-.5)*(1.-smoothstep(.001,.005,aa.y));
+      // Each recessed joint catches a different amount of water. Break
+      // up the long vertical combs across the five bronze panels.
+      float panelRow=floor(fall/pitch);
+      float wetLine=coatNoise(vec2(s.x*20.+cloud*.43+panelRow*4.8,panelRow*6.7+fold*.91));
+      float wetness=smoothstep(.29,.78,wetLine+.36*cloud);
+      float runoff=wetness*smoothstep(.6,.96,wetLine)*
+                   (1.-smoothstep(.005,.14+.17*wetness+.16*cloud,fold))*
+                   (1.-smoothstep(.01,.065,aa.x));
+      float grit=(1.-smoothstep(.04,.34,s.y+.092*cloud))*(1.-shower*.63);
+      float brass=smoothstep(.36,.52,diffuseColor.r);
+      float touch=(1.-smoothstep(.04,.39,s.x))*(1.-smoothstep(.06,.49,abs(s.y-1.14)));
+      float joint=1.-.19*(1.-smoothstep(.008,.054,min(fold,pitch-fold)));
+      // Viewed from Calle 16 the east leaf runs right to left. Keep
+      // the slot shadow and polished surround off the plain reverse.
+      if(street && sx.x*sy.y<sx.y*sy.x){
+        float rebate=min(abs(s.x-.93),abs(surfacePoint.z-s.x-1.32));
+        joint*=.8+.2*smoothstep(.004,.042,rebate);
+        vec2 rim=abs(s-vec2(.462,1.219))-vec2(.1985,.0635);
+        float dist=length(max(rim,0.));
+        float outside=smoothstep(-.003,.004,max(rim.x,rim.y));
+        joint*=1.-.41*outside*(1.-smoothstep(0.,.045,dist));
+        touch=max(touch,(1.-smoothstep(.0,.17,dist))*(.76+.41*cloud));
+      }
+      diffuseColor.rgb*=1.+cloud*.118+brush*.086-runoff*.061+touch*.049;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.237,.164,.1),grit*.24);
+      `,
+        )
+        .replace(
+          '#include <lights_phong_fragment>',
+          `
+      // Roll the outer lip towards the sky. The narrow glint loses
+      // contrast as it becomes smaller than a pixel.
+      vec3 gateUp=viewMatrix[1].xyz;
+      float lip=abs(fold-(street ? .013 : .009));
+      float bevel=(1.-smoothstep(.002,.009+aa.y,lip))*.009/(.009+aa.y);
+      bevel*=1.-abs(dot(normal,gateUp));
+      normal=normalize(normal+gateUp*(.23*bevel+.019*cloud));
+      float polish=clamp(.42+cloud*.43+.29*touch+.21*shower+.23*bevel-.16*runoff+.42*brass,0.,1.);
+      #include <lights_phong_fragment>
+      material.specularShininess=shininess*mix(.44,1.94,polish);
+      material.specularStrength*=mix(.48,1.19,polish);
       `,
         )
         .replace(
           '#include <opaque_fragment>',
           `
-      bool street = surfacePoint.z > 6.;
-      float under = s.x + (street ? travel.x : travel.y);
-      float fall = clamp((street ? 2.52 : 2.23) - s.y,0.,3.);
-      float edge = min(under,surfacePoint.z-under);
+      // Everything above moves with the leaf. Only the opening and
+      // the three pools from the east lintel stay fixed in the street.
+      float under=s.x+(street ? travel.x : travel.y);
+      float edge=min(under,surfacePoint.z-under);
       float occlusion=smoothstep(.0,.19,edge)*smoothstep(.0,.33,fall);
-      float grazing=pow(max(0.,1.-abs(dot(normalize(vViewPosition),normal))),3.);
-      float lobe=1./(1.+pow(abs(s.y-1.32)*.97,2.));
-      outgoingLight *= mix(street ? .65 : .79,1.,occlusion);
-      // Broad cool reflection in the upper leaves, warm light reflected off
-      // the setts below. Feather both at the inset jambs and the head.
-      vec3 sheen=mix(vec3(.066,.045,.028),vec3(.041,.059,.071),smoothstep(.32,2.12,s.y));
-      outgoingLight+=sheen*(.24+.47*lobe+1.63*grazing)*(1.-dusk)*(.7+.64*shower)*(.35+.65*occlusion);
-      if (street) {
-        float along = min(abs(under-1.34),min(abs(under-3.34),abs(under-5.34)));
+      vec3 eye=normalize(vViewPosition);
+      float grazing=pow(max(0.,1.-abs(dot(eye,normal))),3.);
+      float horizon=dot(reflect(-eye,normal),gateUp);
+      vec3 sheen=mix(vec3(.066,.045,.028),vec3(.041,.059,.071),smoothstep(-.28,.32,horizon));
+      outgoingLight*=mix(street ? .65 : .79,1.,occlusion);
+      outgoingLight+=sheen*(.28+.54*polish+1.48*grazing)*(1.-dusk)*(.73+.61*shower)*(.35+.65*occlusion);
+      float glint=bevel*(.48+.65*polish+grazing);
+      outgoingLight+=vec3(.064,.068,.071)*glint*occlusion*(1.-.88*dusk);
+      if (street && dusk>.03) {
+        float along=min(abs(under-1.34),min(abs(under-3.34),abs(under-5.34)));
         float k=along/(.135+.52*fall);
-        float wash = (.085+exp(-1.8*k*k)*smoothstep(.00,.22,fall))/(1.+fall*fall*1.34);
-        outgoingLight+=vec3(1.,.64,.28)*diffuseColor.rgb*wash*2.65*smoothstep(.03,.53,dusk)*smoothstep(0.,.38,edge);
+        float wash=(.085+exp(-1.8*k*k)*smoothstep(.00,.22,fall))/(1.+fall*fall*1.34);
+        outgoingLight+=vec3(1.,.64,.28)*(diffuseColor.rgb*(2.28+.69*polish)+.15*glint)*
+                       wash*smoothstep(.03,.53,dusk)*smoothstep(0.,.38,edge);
       }
+      outgoingLight*=joint;
       #include <opaque_fragment>
       `,
         )
@@ -203,7 +263,19 @@ function wall(site: Site, start: P, end: P, kind: 'east' | 'west' | 'side', soli
     const point = (u: number, h: number, d: number) => p(lo + u, h, d)
     const box = (u: number, w: number, h: number, upper: number, t: number, c: number) => {
       const [x, , z] = point(u, (h + upper) * 0.5, 0)
-      m.box(x, (h + upper) * 0.5, z, w, upper - h, t, c, Math.cos(bearing), Math.sin(bearing))
+      m.box(
+        x,
+        (h + upper) * 0.5,
+        z,
+        w,
+        upper - h,
+        t,
+        c,
+        Math.cos(bearing),
+        Math.sin(bearing),
+        false,
+        kind === 'east' && h === foot,
+      )
     }
     if (kind === 'west' && width > 2.7) {
       box(width / 2, width, foot, top - 1.07, 0.251, white)
@@ -262,7 +334,7 @@ function portal(site: Site, g: Gate, east: boolean) {
     c: number,
   ) => {
     const [x, , z] = point(u, h, d)
-    batch.box(x, h, z, width, height, thickness, c, dx, dz, true)
+    batch.box(x, h, z, width, height, thickness, c, dx, dz, true, east && batch === site.lime)
   }
   const end = g.point(w)
   const base = Math.min(site.ground(g.x, g.z), site.ground(end.x, end.z)) - 0.065
@@ -270,7 +342,6 @@ function portal(site: Site, g: Gate, east: boolean) {
   // Only the large covered portal has bronze bands and a brass inset.
   // The opposite return is shallower, with a broad satin panel and
   // restraint rails visible from the drive.
-  body(moving, w / 2, base + h / 2, 0, w + 0.04, h, 0.085, 0x302c27)
   if (east) {
     const bands = [0x634f42, 0x735745, 0x705743, 0x765d49, 0x6c5341]
     for (const [i, color] of bands.entries()) {
@@ -294,10 +365,18 @@ function portal(site: Site, g: Gate, east: boolean) {
   }
   for (const u of [-0.2, w + 0.2]) {
     const a = g.point(u, sign * 0.345)
-    site.lime.box(a.x, y + 1.034, a.z, 0.41, 3.07, 0.55, white, dx, dz)
+    site.lime.box(a.x, y + 1.034, a.z, 0.41, 3.07, 0.55, white, dx, dz, false, east)
     const b = g.point(u, -sign * 0.634)
-    site.lime.box(b.x, y + 1.1, b.z, 0.41, 3.2, 0.95, white, dx, dz)
+    site.lime.box(b.x, y + 1.1, b.z, 0.41, 3.2, 0.95, white, dx, dz, false, east)
     site.barrier([a.x, a.z], [b.x, b.z], 0.217)
+    // The centre barrier ends at the box centres. Cover the square ends
+    // and the longer inner cheeks without rounding off the whole opening.
+    for (const d of [-1.05, -0.837, 0.56]) {
+      for (const side of [-0.15, 0.15]) {
+        const corner = g.point(u + side, sign * d)
+        site.solid(corner.x, corner.z, 0.089)
+      }
+    }
     if (east) {
       const light = y + 1.63
       body(site.main, u, light, 0.639, 0.232, 0.116, 0.043, 0x685e50)
@@ -327,6 +406,8 @@ function portal(site: Site, g: Gate, east: boolean) {
     body(site.main, w / 2, top + 0.182, -0.035, w + 0.88, 0.037, 0.314, 0xd4cebf)
     body(site.main, w / 2, top - 0.012, 0.098, w, 0.032, 0.022, 0x7a7065)
   }
+  // The recessed body only shows through joints in the outer bands.
+  body(moving, w / 2, base + h / 2, 0, w + 0.04, h, 0.085, 0x302c27)
   return moving
 }
 

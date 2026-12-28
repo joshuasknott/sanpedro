@@ -13,8 +13,11 @@ test('Calle 16 aprons taper to the footway and clear crests on steeper streets',
     const calle16 = streets.nearest(gate.x, gate.z)?.segment.road.name === 'Calle 16'
     const work = new Work()
     let halves = 0
-    work.face = (a, b, c, d, _color, strip) => {
-      if (strip !== finish.pavers || halves >= 2) return
+    // The segmented apron uses rows of a single paver strip, while
+    // the rounded forecourt still draws full faces.
+    const panels = gate.x === -1042.42 && gate.z === 1497.05 ? 8 : 2
+    work.course = work.face = (a, b, c, d, _color, strip) => {
+      if (strip !== finish.pavers || halves >= panels) return
       halves++
       for (let i = 0; i <= 16; i++) {
         const t = i / 16
@@ -29,7 +32,7 @@ test('Calle 16 aprons taper to the footway and clear crests on steeper streets',
       }
     }
     entrance(streets, gate, style, work, false)
-    assert.equal(halves, 2)
+    assert.equal(halves, panels)
     if (calle16) local++
   }
   assert.ok(local >= 4)

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { kerb, TILE } from './surface.ts'
 import { trimBatch } from './chunks.ts'
 import { lowerKerbs } from './kerbs.ts'
+import { fieldMap, fieldShader } from '../groundcover/fields.ts'
 import { sandTrail } from '../bajada/sand.ts'
 import { mouthDrift } from '../mouth/drift.ts'
 import { streetProfile } from './road-profile.ts'
@@ -12,6 +13,7 @@ import { streetUniforms, streetShader } from '../urban/night.ts'
 import { aerialShader, orthoBounds, type Air } from './region.ts'
 import type { Planting } from '../trees/planting.ts'
 import { fronts } from '../estates/fronts.ts'
+import { applyTerraces } from '../estates/terraces.ts'
 import { hardstanding } from '../estates/hardstanding.ts'
 
 function contactMap(streets: Streets, plants: Planting[], maxTextureSize: number) {
@@ -62,10 +64,13 @@ function contactMap(streets: Streets, plants: Planting[], maxTextureSize: number
   dab.width = dab.height = 32
   const brush = dab.getContext('2d')!
   const fall = brush.createRadialGradient(16, 16, 0, 16, 16, 16)
-  fall.addColorStop(0, '#111921bc')
-  fall.addColorStop(0.38, '#15202865')
-  fall.addColorStop(0.71, '#1924272e')
-  fall.addColorStop(1, '#19242700')
+  // The mask is read as linear irradiance. Let the canopy absorb
+  // skylight without extinguishing the bounce from the surrounding
+  // paving and walls, even where several dozen shrubs overlap.
+  fall.addColorStop(0, '#383838bc')
+  fall.addColorStop(0.38, '#3b3b3b65')
+  fall.addColorStop(0.71, '#4040402e')
+  fall.addColorStop(1, '#40404000')
   brush.fillStyle = fall
   brush.fillRect(0, 0, 32, 32)
   for (const p of plants) {
@@ -106,6 +111,7 @@ function surfaceMaterial(
 ) {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })
   const ao = contactMap(streets, plants, maxTextureSize)
+  const clearings = fieldMap()
   m.onBeforeCompile = (shader) => {
     const maps = {
       tAsphalt: textures.asphalt,
@@ -116,22 +122,23 @@ function surfaceMaterial(
       tBeach: textures.sand,
       tPaseo: textures.paseo,
       tContact: ao,
+      tField: clearings,
     }
     Object.assign(shader.uniforms, air, streetUniforms(streets))
     const b = orthoBounds
     shader.uniforms.orthoBounds = { value: new THREE.Vector4(b.x, b.z, b.w, b.h) }
     for (const [name, value] of Object.entries(maps)) shader.uniforms[name] = { value }
     shader.vertexShader =
-      'attribute float kind; attribute vec2 streetUV; varying vec2 gStreet; varying vec4 gFloor; flat varying float gFinish;\n' +
+      'attribute float kind; attribute vec2 streetUV; varying vec3 gStreet; varying vec4 gFloor; flat varying float gFinish;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\ngFinish=floor(kind/16.); gFloor = vec4(position.xz,kind-16.*gFinish,position.y); gStreet=streetUV/64.;',
+        '#include <begin_vertex>\ngFinish=floor(kind/16.); gFloor = vec4(position.xz,kind-16.*gFinish,position.y); gStreet=vec3(streetUV,abs(streetUV.y))/64.;',
       )
     shader.fragmentShader =
       streetShader +
       aerialShader +
       pavingShader +
-      'uniform vec4 orthoBounds; uniform float tideClock; uniform vec3 tideSun; varying vec2 gStreet; varying vec4 gFloor; flat varying float gFinish; uniform sampler2D ' +
+      'uniform vec4 orthoBounds; uniform float tideClock; uniform vec3 tideSun; varying vec3 gStreet; varying vec4 gFloor; flat varying float gFinish; uniform sampler2D ' +
       Object.keys(maps).join(',') +
       ';\n' +
       shader.fragmentShader
@@ -169,9 +176,12 @@ function surfaceMaterial(
         if (k==6.) {
           surf *= 1.33;
         } else {
-          float width=abs(gStreet.y);
+          // The sign encodes lane count. Measure width at each vertex,
+          // before different signs cancel across a junction. Only the
+          // two-lane vertices contribute a wheel-track offset.
+          float width=gStreet.z;
           float crossRoad=abs(gStreet.x);
-          float lane=gStreet.y<0. ? 0. : .5*width;
+          float lane=.25*(width+gStreet.y);
           float wander=clamp(.78*(repairMask-.09)+.44*(noiseA-.09),-.17,.17);
           // One pair of softened, partly polished wheel bands per travel lane.
           float path=abs(abs(crossRoad-lane+wander)-.765);
@@ -194,7 +204,7 @@ function surfaceMaterial(
         float patina=.38+2.46*grit+1.46*noiseA;
         // The same aggregate breaks up the lip of the mortar by about 1 mm.
         float jointWidth=clamp(.010-.019*grit,.005,.009);
-        vec2 footprint=fwidth(gStreet);
+        vec2 footprint=fwidth(gStreet.xy);
         if(k==5.) {
           // 30 cm squares between brick runners. On Calle 16 the wider
           // footway has a double course of reddish clay on the road side.
@@ -282,7 +292,19 @@ function surfaceMaterial(
         }
         // Garden overlays can use k==9. here, excluding the public trail.
       } else if (k == 5.0 || k == 10.0) {
-        surf = texture2D(tPaving, p * 0.35).rgb * vec3(1.65,1.68,1.74);
+        if(k==10. && gStreet.y>1.5) {
+          // Raked albero and warm limestone chips beneath the orchard.
+          float chip=texture2D(tSoil,p*1.14).r;
+          vec3 fines=texture2D(tBeach,mat2(.799,-.601,.601,.799)*p*.33).rgb;
+          surf=mix(fines*vec3(1.41,1.23,.93),vec3(1.63,1.32,.91)*chip,.37)*(.83+noiseA);
+          trail=.76;
+        } else if(k==10. && gStreet.y>.5) {
+          // Align pale stone courses with the two wings on Calle 14.
+          vec2 axis=mat2(.99369,-.11216,.11216,.99369)*p;
+          float pores=texture2D(tSoil,axis*.59).r;
+          vec3 stone=texture2D(tPaving,axis*.41).rgb;
+          surf=stone*vec3(1.71,1.60,1.41)*(.8+.72*pores+.52*noiseA);
+        } else surf = texture2D(tPaving, p * 0.35).rgb * vec3(1.65,1.68,1.74);
       } else {
         vec3 grass = texture2D(tLawn,p * 0.22).rgb * vec3(.52,.81,.47);
         vec3 soil = texture2D(tSoil,p * 0.11).rgb * vec3(1.2,1.06,.84);
@@ -310,6 +332,7 @@ function surfaceMaterial(
           vec3 ochre=soil*vec3(1.64,1.48,1.27)*(.62+1.68*grit+.93*noiseA-.13*wheel);
           surf=mix(surf,ochre,disturbed);
         }
+        ${fieldShader}
         // Windblown sand extends past the mapped beach line in broken
         // patches. Match dry sand at the seam and leave hard surfaces alone.
         if(k==0. && gStreet.x<9.) {
@@ -457,6 +480,7 @@ export function groundTile(streets: Streets, src: Int16Array, start: number) {
   const tile = lowerKerbs(east, south, streetProfile(streets, pos, normals, kind, indices))
   sandTrail(streets, east, south, tile)
   hardstanding(streets, east, south, tile)
+  applyTerraces(east, south, tile)
   return tile
 }
 

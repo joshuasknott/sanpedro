@@ -1,31 +1,33 @@
 import * as THREE from 'three'
+import { foliage, paddle } from './leaves.ts'
 import { bar, tri, type Site } from '../heritage/site.ts'
 import { mix, random, TAU } from '../math.ts'
 import { Batch, type V } from '../world/batch.ts'
 import { trimVilla } from './cull.ts'
-import { branches, leafCluster, leafSwatch } from './entry-beds.ts'
-import { court, pavingPoint } from './floor.ts'
+import { branches, westVine, leafCluster, leafSwatch } from './entry-beds.ts'
+import { court, marginProfile, marginRuns, marginX, pavingPoint } from './floor.ts'
 import { gardenBounce, lightFoliage } from './garden-lights.ts'
 import { porcelain, porchSwatches } from './porch-pots.ts'
 import { porch } from './roofs.ts'
-import { emitSpill } from './shade.ts'
+import { emitStrip } from './shade.ts'
+import { entryCarob, entryOrange } from './site.ts'
 
 // The survey leaves a narrow verge between the back of the clay footway
 // and the garden walls. A flush run of weathered setts closes the gap on
 // this block, interrupted only by the two splayed edges of the apron.
 function margin(site: Site, stone: Batch, start: number, end: number) {
   const course = (v: number) => {
-    const u = 3.33 + v * 0.01035
+    const u = marginX(v)
     const point = (offset: number, raise: number, light: number) => {
       const x = u + offset
       return stone.vertex([x, site.ground(x, v) + raise, v], 0xdebea0, offset / 1.81, v / 2.12, light)
     }
     const wash = 1 + Math.sin(v * 0.8) * 0.084 + Math.sin(v * 2.44) * 0.043
     return [
-      point(0.07, 0.017, 0.67 * wash),
-      point(0.265, 0.013, 1.55 * wash),
-      point(0.497, 0.007, 1.63 * wash),
-      point(0.509, -0.007, 0.54 * wash),
+      point(...marginProfile[0], 0.67 * wash),
+      point(...marginProfile[1], 1.55 * wash),
+      point(...marginProfile[2], 1.63 * wash),
+      point(...marginProfile[3], 0.54 * wash),
     ]
   }
   let row = course(start)
@@ -41,8 +43,7 @@ function margin(site: Site, stone: Batch, start: number, end: number) {
 }
 
 function paving(site: Site, stone: Batch) {
-  margin(site, stone, -56.05, -9.249)
-  margin(site, stone, -2.418, 31.15)
+  for (const [start, end] of marginRuns) margin(site, stone, start, end)
   const row = (u: number, a: number, b: number) => {
     const positions = [
       a,
@@ -72,7 +73,13 @@ function paving(site: Site, stone: Batch) {
       (edge ? 2.09 : 1.46) * wash * fade,
     )
   }
+  const skirt = (a: V, b: V) => {
+    const [x, h, z] = a,
+      [u, y, v] = b
+    site.main.quad([x, h - 0.15, z], [u, y - 0.15, v], b, a, 0x807060)
+  }
   for (let i = 1; i < court.length; i++) {
+    const edgeStart = last.slice()
     const from = court[i - 1],
       to = court[i],
       n = Math.ceil((to[0] - from[0]) / 0.56)
@@ -89,10 +96,21 @@ function paving(site: Site, stone: Batch) {
         stone.triangle(a, b, c)
         stone.triangle(a, c, d)
       }
+      // The granite surface keeps every sampled row. On the narrow
+      // vertical skirt join coplanar spans, retaining both vertices of
+      // each bend and any change of grade at the splayed aprons.
       for (const k of [0, last.length - 1]) {
-        const [x, h, z] = last[k],
-          [u, y, v] = next[k]
-        site.main.quad([x, h - 0.15, z], [u, y - 0.15, v], next[k], last[k], 0x807060)
+        const a = edgeStart[k],
+          b = next[k]
+        const [x, h, z] = a,
+          [u, y, v] = b
+        const top = last[k]
+        const t = (top[0] - x) / (u - x)
+        if (Math.abs(mix(h, y, t) - top[1]) > 0.00001 || Math.abs(mix(z, v, t) - top[2]) > 0.00001) {
+          skirt(a, top)
+          edgeStart[k] = top
+        }
+        if (j === n) skirt(edgeStart[k], b)
       }
       last = next
     }
@@ -341,6 +359,9 @@ function palm(
       const point = bark(j / (radii.length - 1), a, r * (0.92 + 0.15 * rand()))
       if (fan && j === radii.length - 1) rim.push(point)
       const light = 0.64 + rand() * 0.53
+      // Half the rings suffice on the short fibrous stems. Sample
+      // every ring for the same colour and placement on later plants.
+      if (!fan && j < 7 && j % 2) continue
       if (fan) ring.push(main.vertex(point, j < 4 ? 0x836b51 : 0x69482c, 0, 0, light))
       else {
         // Wrap the existing fibrous swatch around the entire thinner stem.
@@ -350,6 +371,7 @@ function palm(
         if (!i) ring[sides] = main.vertex(point, 0xffffff, u, 206 / 256, light)
       }
     }
+    if (!ring.length) continue
     if (j) {
       for (let i = 0; i < sides; i++) {
         const k = fan ? (i + 1) % sides : i + 1
@@ -587,54 +609,6 @@ function tuft(
   }
 }
 
-// Folded strap leaves open at different heights. The outer blades
-// arch back to the ground while young shoots stand nearly upright.
-function foliage(site: Site, x: number, z: number, r: number, h: number, tint: number, rand: Rand) {
-  const y = site.ground(x, z)
-  const broad = h > 1.9
-  const count = broad ? 14 : r > 0.4 ? 16 : 9
-  for (let i = 0; i < count; i++) {
-    const a = i * 2.4 + x,
-      c = Math.cos(a),
-      s = Math.sin(a)
-    const age = (i + rand()) / count
-    const d = r * (broad ? 0.39 + 0.75 * age : 0.19 + 0.87 * age)
-    const rise = h * (0.92 - 0.16 * age + (broad ? 0.24 : 0.29) * rand())
-    const roll = (rand() - 0.5) * 0.76
-    const width = r * (broad ? 0.28 + rand() * 0.14 : 0.066 + rand() * 0.068)
-    const light = 0.64 + rand() * 0.74
-    const point = (t: number, w: number): V => {
-      const side =
-        width * w * (broad ? (t < 0.5 ? 0.12 : 1) : Math.sin(Math.PI * (0.11 + 0.86 * t))) + roll * d * t * t
-      const along = d * (0.19 * t + 0.81 * t ** 1.52)
-      return [
-        x + c * along - s * side,
-        y + t * rise - h * age ** 1.75 * 0.68 * t ** 3 - Math.abs(w) * width * 0.39,
-        z + (s * along + c * side) * (broad ? 0.39 : 1),
-      ]
-    }
-    const tip = point(1, 0)
-    for (const side of [-1, 1]) {
-      const start = broad ? 0.35 : 0.41,
-        finish = broad ? 0.688 : 0.78
-      const p = point(start, side),
-        q = point(finish, side)
-      const ridge = point(start, 0),
-        b = point(finish, 0)
-      const l = light * (side === -1 ? 0.75 : 1)
-      const vertex = (v: V, value: number) => site.main.vertex(v, tint, 0, 0, l * value)
-      const i = vertex(p, 0.66),
-        j = vertex(q, 1.03),
-        k = vertex(ridge, 0.83),
-        m = vertex(b, 1.19)
-      site.main.triangle(vertex(point(0, 0), 0.32), i, k)
-      site.main.triangle(i, j, m)
-      site.main.triangle(i, m, k)
-      site.main.triangle(m, j, vertex(tip, 1.04))
-    }
-  }
-}
-
 function bedding(site: Site, water: number, dusk: THREE.IUniform<number>, sprays: Batch) {
   const rand = random(89626)
   for (const u of [-2.47, 2.47]) {
@@ -655,8 +629,10 @@ function bedding(site: Site, water: number, dusk: THREE.IUniform<number>, sprays
       const edge = mix(a[side], b[side], (x - a[0]) / (b[0] - a[0]))
       const size = r * (0.63 + 0.27 * Math.sin(t * Math.PI) + 0.41 * rand())
       const slope = (b[side] - a[side]) / (b[0] - a[0])
+      // Looser growth below the citrus hangs over the edge of the soil.
+      const inset = house && x > -2.9 ? 0.92 + 0.22 * Math.sin(x * 5.42) : 1.17
       const z =
-        edge + (house ? 1 : -1) * (size * 1.17 * Math.hypot(1, slope) + 0.035 + rand() * r * (house ? 0.31 : 0.9))
+        edge + (house ? 1 : -1) * (size * inset * Math.hypot(1, slope) + 0.035 + rand() * r * (house ? 0.31 : 0.9))
       tuft(
         sprays,
         x,
@@ -669,9 +645,13 @@ function bedding(site: Site, water: number, dusk: THREE.IUniform<number>, sprays
       )
     }
   }
-  drift(-5.35, -3.84, 11, 0.35, wine, true)
-  drift(-3.83, -2.9, 8, 0.278, cream, true)
-  drift(-2.87, -1.73, 9, 0.268, wine, true)
+  // Two islands of white under the bay window. A smaller group
+  // returns beside the bronze. Keep the original 36 tufts so the
+  // following beds and palm crowns use the same seeded draws.
+  drift(-5.39, -4.91, 4, 0.29, cream, true)
+  drift(-4.89, -3.83, 7, 0.32, wine, true)
+  drift(-3.78, -3.02, 8, 0.256, cream, true)
+  drift(-2.97, -1.78, 9, 0.243, wine, true)
   drift(-1.72, -0.49, 8, 0.32, 0, true)
   drift(-35.5, -33.3, 5, 0.29, 0)
   drift(-28.6, -26.3, 6, 0.27, wine)
@@ -681,27 +661,44 @@ function bedding(site: Site, water: number, dusk: THREE.IUniform<number>, sprays
   drift(-12.38, -11.19, 5, 0.29, 0)
   drift(-9.71, -8.4, 6, 0.287, cream)
   drift(-7.25, -6.12, 5, 0.32, 0)
-  drift(-5.8, -4.11, 9, 0.285, wine)
-  drift(-3.96, -2.76, 6, 0.262, wine)
-  drift(-2.41, -0.94, 6, 0.31, wine)
+  // Keep low scarlet clumps on the bend with breaks at the spikes.
+  drift(-5.74, -4.32, 9, 0.262, wine)
+  drift(-3.82, -2.77, 6, 0.327, wine)
+  drift(-2.22, -1.67, 6, 0.217, wine)
 
   drift(-6.43, -4.05, 6, 0.216, cream)
-  drift(-3.74, -1.72, 6, 0.217, wine)
+  drift(-3.85, -2.92, 6, 0.232, wine)
   const shoots = random(54182)
-  for (const [x, z, r, height] of [
+  for (const [x, z, r, height, fork = 0] of [
     [-9.22, -9.69, 0.42],
     [-7.95, -9.24, 0.44],
     [-6.17, -8.42, 0.38],
     [-5.36, -8.98, 0.53, 1.14],
     [-4.69, -8.25, 0.57, 0.93],
     [-4.08, -8.71, 0.46],
-    [-3.51, -8.78, 0.45, 1.04],
-    [-2.52, -8.35, 0.42, 0.89],
+    [-3.51, -8.78, 0.48, 1.04, 0.66],
+    [-2.52, -8.52, 0.44, 1.03, 0.47],
     [-1.27, -9.04, 0.51],
   ]) {
     const y = site.ground(x, z)
     tuft(sprays, x, y, z, r, 0, rand)
-    if (height) leafCluster(sprays, [x, y, z], x, shoots, height)
+    // Raise the two glossy sprays behind the flowers into a staggered
+    // screen. Cross two narrow stems below each branching point.
+    if (fork) {
+      for (const [u, v] of [
+        [0.019, 0],
+        [0, 0.019],
+      ]) {
+        site.fine.quad(
+          [x - u, y - 0.02, z - v],
+          [x + u, y - 0.02, z + v],
+          [x + 0.6 * u, y + fork, z + 0.6 * v],
+          [x - 0.6 * u, y + fork, z - 0.6 * v],
+          0x766238,
+        )
+      }
+    }
+    if (height) leafCluster(sprays, [x, y + fork, z], x, shoots, height)
   }
 
   foliage(site, -11.58, -9.61, 1.16, 2.78, 0x4c774f, rand)
@@ -709,9 +706,65 @@ function bedding(site: Site, water: number, dusk: THREE.IUniform<number>, sprays
   foliage(site, -18.28, -9.58, 0.91, 2.23, 0x64854b, rand)
   foliage(site, -8.88, -9.39, 0.53, 1.05, 0x69823b, rand)
   foliage(site, -5.64, -8.53, 0.59, 0.86, 0x783d36, rand)
-  foliage(site, -3.29, -8.12, 0.47, 0.78, 0x617535, rand)
-  foliage(site, -1.68, -8.71, 0.56, 1.16, 0x496644, rand)
-  foliage(site, -2.22, -0.31, 0.26, 0.52, 0x794534, rand)
+  foliage(site, -3.29, -8.12, 0.49, 1.04, 0x627735, rand)
+  // The cordyline on the bend has a dark upright heart and a lower
+  // skirt of weathered blades. Keep the two groups' five draws per leaf
+  // so the neighbouring grasses and palms stay in place.
+  function rosette(skirt: boolean) {
+    const { main } = site
+    const x = -1.48,
+      z = -8.63,
+      y = site.ground(x, z) - 0.018
+    const count = skirt ? 9 : 16
+    for (let i = 0; i < count; i++) {
+      const age = (i + rand()) / count
+      const a = i * 2.4 + (skirt ? 1.31 : 0) + 0.39 * rand()
+      const c = Math.cos(a),
+        s = Math.sin(a)
+      const reach = (skirt ? 0.39 + 0.17 * age : 0.1 + 0.53 * age) + 0.075 * rand()
+      const rise = (skirt ? 0.79 : 1.04 + 0.25 * age) * (0.92 + 0.15 * rand())
+      const fall = skirt ? 0.37 + 0.29 * age : 0.065 + 0.91 * age ** 1.55
+      const base = (skirt ? 0.072 : 0.022) + 0.043 * age
+      const twist = 1.4 * rand() - 0.7
+      const tint = (skirt ? [0x52363a, 0x654039, 0x4d3037] : [0x442937, 0x58313a, 0x47272c])[i % 3]
+      // Twist each ribbon about its tangent. The existing sword UVs
+      // place a narrow highlight along the midrib even around the bend.
+      const blade = (t: number, side: number) => {
+        const roll = twist * (1.9 * t - 0.45)
+        const width = side * (0.04 + 0.008 * Math.sin(a)) * (1 - 0.42 * t)
+        const slope = Math.atan2(rise - 3 * fall * t * t, reach * (0.52 + 0.96 * t))
+        const fold = width * Math.sin(roll)
+        const along = base + reach * t * (0.52 + 0.48 * t) - fold * Math.sin(slope)
+        const high = rise * t - fall * t ** 3 + fold * Math.cos(slope)
+        const across = width * Math.cos(roll)
+        const point: V = [x + c * along - s * across, y + high, z + s * along + c * across]
+        const dry = t === 1 && (skirt ? i % 2 === 0 : i % 5 === 3)
+        return main.vertex(
+          point,
+          dry ? 0x987252 : tint,
+          0.5 + 0.5 * side,
+          1024 + 0.2 * t,
+          0.37 + 0.79 * t + side * 0.21,
+        )
+      }
+      // Give the longest, most curved leaves one more section.
+      const root = blade(0, 0)
+      let left = blade(0.32, -1),
+        right = blade(0.32, 1)
+      main.triangle(root, right, left)
+      for (const t of !skirt && i >= 9 ? [0.57, 0.8] : [0.71]) {
+        const l = blade(t, -1),
+          r = blade(t, 1)
+        main.triangle(left, right, r)
+        main.triangle(left, r, l)
+        left = l
+        right = r
+      }
+      main.triangle(left, right, blade(1, 0))
+    }
+  }
+  rosette(false)
+  foliage(site, -2.33, -0.36, 0.36, 0.93, 0xac7237, rand)
   for (const [x, z, r] of [
     [-8.42, -8.92, 0.37],
     [-5.28, -8.01, 0.33],
@@ -719,23 +772,23 @@ function bedding(site: Site, water: number, dusk: THREE.IUniform<number>, sprays
     [-3.81, -7.74, 0.24],
     [-2.62, -8.43, 0.31],
     [-2.2, -8.16, 0.25],
-    [-1.18, -8.82, 0.29],
-    [-4.35, -0.59, 0.3],
-    [-2.79, -0.25, 0.2],
   ]) {
     foliage(site, x, z, r, r * 1.64, 0x799344, rand)
   }
+  rosette(true)
+  foliage(site, -4.27, -0.45, 0.39, 0.39 * 1.64, 0x753034, rand)
+  foliage(site, -2.5, -0.33, 0.39, 0.39 * 1.64, 0x8f9436, rand)
   for (const [x, z, h, scale] of [
-    [-4.76, -0.52, 1.49, 0.63],
-    [-3.45, -0.3, 1.03, 0.56],
+    [-4.76, -0.52, 1.76, 0.55],
+    [-3.45, -0.3, 1.13, 0.51],
     [-6.71, -8.88, 0.64, 0.71],
   ]) {
     const y = site.ground(x, z)
     palm(site, sprays, x, y, z, h, scale, x, rand)
   }
   for (const [x, z, r] of [
-    [-5.05, -1.13, 0.53],
-    [-4.68, -0.85, 0.51],
+    [-4.99, -0.93, 0.54],
+    [-4.83, -0.81, 0.48],
     [-1.23, -0.27, 0.49],
     [-0.49, -0.44, 0.5],
     [-10.03, -9.51, 0.8],
@@ -743,8 +796,43 @@ function bedding(site: Site, water: number, dusk: THREE.IUniform<number>, sprays
     [-17.17, -9.61, 0.74],
   ])
     feathers(sprays, [x, site.ground(x, z), z], r, rand, true)
-  branches(site, sprays, -0.89, -0.74, rand)
-  branches(site, sprays, -4.5, -9.66, rand)
+  // The bend is banked with young arching palms between the ground
+  // flowers and the citrus crowns. Lay the longest ribs along the wall,
+  // leaving the curved edge of the drive clear even at full extension.
+  const frondRand = random(51954)
+  for (const [x, z, h, r, count] of [
+    [-8.27, -9.26, 1.84, 1.13, 9],
+    [-6.74, -9.04, 2.34, 1.34, 11],
+    [-5.23, -9.16, 1.94, 1.08, 9],
+  ]) {
+    const base: V = [x, site.ground(x, z), z]
+    for (let i = 0; i < count; i++) {
+      const age = (i + 0.74 * frondRand()) / count
+      const length = r * (0.32 + 0.84 * Math.sin(1.84 * age))
+      const a = i * 2.4 + x
+      const lift = h * (0.92 + frondRand() * 0.17 + age * 0.3)
+      const fan = 0.16 + 0.17 * age
+      spray(sprays, base, a, length, lift, h * (0.1 + 0.66 * age), r * fan, 0.84 + frondRand() * 0.58)
+    }
+  }
+  branches(site, sprays, ...entryOrange, rand)
+  branches(site, sprays, ...entryCarob, rand)
+  westVine(site, sprays, random(13686))
+
+  // The narrow end of the border dips below the oranges and comes
+  // back up in upright clusters, leaving the gateway and paving clear.
+  const westShoots = random(15490)
+  for (const [x, z, h] of [
+    [-35.28, -9.93, 1.55],
+    [-33.95, -9.84, 1.75],
+    [-30.11, -9.82, 1.36],
+  ]) {
+    // Fork within the underlying shrub, below its leaf envelope.
+    leafCluster(sprays, [x, site.ground(x, z) + h - 1.04, z], x, westShoots, 1.04, -9.4)
+  }
+  const fan: V = [-34.19, site.ground(-34.19, -9.86), -9.86]
+  paddle(site.main, fan, 0.87, 0.71, 2.36, 0.18, 0.165, 0.24, -0.24, 0x59874c, 1.32, 0.4)
+  paddle(site.main, fan, 2.62, 0.88, 2.21, 0.4, 0.183, 0.57, 0.26, 0x4f8042, 1.22, 0.4)
   for (const side of [-1, 1]) {
     const top = porcelain(site, sprays, water + 0.074, side)
     // The stem starts below the alpha cutout at the foot of each frond.
@@ -821,7 +909,7 @@ export function drive(
     const strip = (s: number, d: number) => p(lip, h - 0.057 + s, d)
     bar(site.fine, strip(0, 1.2), strip(0, 4.39), 0.014, 0xe8aa66)
     const edge = (s: number, d: number) => p(lip * 1.009, h - 0.057 + s, d)
-    emitSpill(site, edge(-0.029, 1.09), edge(-0.029, 4.54), edge(0.029, 4.54), edge(0.029, 1.09), 0xff9b43, 1.94)
+    emitStrip(site, edge(-0.036, 1.2), edge(-0.036, 4.47), edge(0.036, 4.47), edge(0.036, 1.2), 2.6)
   }
   site.stone.quad(
     p(-0.95, h, 4.54),

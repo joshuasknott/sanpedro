@@ -10,7 +10,8 @@ import { bench, bollard, cabinet, hydrant, island, litter, postal } from './furn
 import { street, villa } from './model.ts'
 import type { Model } from './model.ts'
 import { printSheet } from './print.ts'
-import { bakeStreetLights } from './night.ts'
+import { bakeStreetLights, streetUniforms } from './night.ts'
+import { furnitureSelection } from './selection.ts'
 import { transit } from './transit.ts'
 
 const models = {
@@ -72,7 +73,7 @@ function halo(count: number) {
 }
 
 export function createUrban({ streets, placements }: Assets) {
-  const { sites, solids } = import.meta.env.PROD ? placements!.urban : urbanLayout(streets)
+  const { sites, solids } = import.meta.env?.PROD ? placements!.urban : urbanLayout(streets)
   const root = new THREE.Group()
   root.name = 'Alumbrado y mobiliario urbano'
   const plain = colorMaterial(),
@@ -132,9 +133,6 @@ export function createUrban({ streets, placements }: Assets) {
       mesh.castShadow = mesh.receiveShadow = !low
       mesh.count = 0
       mesh.visible = false
-      // The compacted instance list changes with the camera. Do not reuse an
-      // automatic bounding sphere computed for an earlier neighbourhood.
-      mesh.frustumCulled = false
       pools.push(mesh)
       root.add(mesh)
       return mesh
@@ -158,8 +156,20 @@ export function createUrban({ streets, placements }: Assets) {
     })
     capacity += n * model.bulbs.length
   }
+  const selection = furnitureSelection(pools)
   bakeStreetLights(streets, sites, (s) => pairs.get(s.kind)?.bulbs)
   const { points, position, color } = halo(capacity)
+  // All three shaders skip this field in daylight. Keep its baked bytes
+  // for the next evening, including when the player changes time in place.
+  const { tStreet } = streetUniforms(streets)
+  const field = tStreet.value!
+  let lit: boolean | undefined
+  // WorldView releases the permanent halo geometry on context loss. Detach
+  // the texture from the same context before a new one can upload it.
+  points.geometry.addEventListener('dispose', () => {
+    if (lit) field.dispose()
+    lit = undefined
+  })
   root.add(points)
   const step = 96,
     cells = new Grid<Instance>(step)
@@ -176,9 +186,15 @@ export function createUrban({ streets, placements }: Assets) {
     lastDetail = 0
   const bulb = new THREE.Vector3()
   function update(x: number, z: number, _seconds: number, range: number, evening = false, detail = 105) {
-    points.visible = evening
-    lights.emissiveIntensity = evening ? 2.35 : 0
-    lanterns.emissiveIntensity = evening ? 2.85 : 0
+    selection.reset()
+    if (evening !== lit) {
+      tStreet.value = evening ? field : null
+      if (lit) field.dispose()
+      lit = evening
+      points.visible = evening
+      lights.emissiveIntensity = evening ? 2.35 : 0
+      lanterns.emissiveIntensity = evening ? 2.85 : 0
+    }
     const reach = Math.min(525, Math.round(range / 10) * 10)
     const fine = Math.min(104, Math.round(detail / 5) * 3.5)
     if ((x - lastX) ** 2 + (z - lastZ) ** 2 < 16 && reach === lastRange && fine === lastDetail) return
@@ -229,5 +245,8 @@ export function createUrban({ streets, placements }: Assets) {
       }
     buses.update(x, z, Math.min(220, reach))
   }
-  return { root, solids, update }
+  function select(camera?: THREE.Camera, sun?: THREE.DirectionalLight) {
+    if (lit === false) selection.select(camera, sun)
+  }
+  return { root, solids, update, select }
 }

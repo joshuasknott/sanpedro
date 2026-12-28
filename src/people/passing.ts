@@ -72,7 +72,9 @@ export function pass(
   const encounter = -along * inverse * c
   const span = actor.mode === 'jog' ? 3.7 : 3.1
   const gap = umbrella ? 0.91 : 0.78
-  if (Math.abs(along) >= span || Math.abs(across) >= gap) return
+  // On the chapel bend a walker can be clear now but headed straight at
+  // the player. Ease out from the start of the pass even on that approach.
+  if (Math.abs(along) >= span || (Math.abs(across) >= gap && (!actor.singleFile || Math.abs(centre) >= gap))) return
 
   // Reserve the width of both shoes on the paving and a wider envelope
   // at shoulder height. The world already indexes gates, trunks and lamps.

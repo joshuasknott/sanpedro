@@ -10,6 +10,11 @@ export const courtyardGardens = [
   // Turn the narrow side of the crown towards the shared garden wall.
   ['carob', -1244.29, 842.54, 1.01, 1.09, 0.88, 0.29],
 
+  // The former Calle 7C scatter pair fell on Seto's cleared basin apron.
+  // Keep their sizes on the surviving strip just inside the diagonal wall.
+  ['oleander', -1253.88, 851.18, 1.330847, 1.81, 0.388, 0.775],
+  ['hedge', -1252.18, 848.96, 0.918726, 0.75, 4.47, 0.765],
+
   // Calle 5. A fan palm and pale eucalyptus flank the northern arch.
   // The other palm stands on the lawn outside the carriage loop.
   ['fan', -855.62, 1379.58, 0.76, 0.7, 0.27, 0.31],

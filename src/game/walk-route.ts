@@ -1,3 +1,4 @@
+import { inArcadaPath } from '../arcada/paths.ts'
 import { gardenWater } from '../azahar/floor.ts'
 import { gardenPlot, local, world } from '../azahar/site.ts'
 import type { GardenVisit } from '../azahar/visit.ts'
@@ -215,6 +216,22 @@ function inGarden(p: Point, garden: GardenVisit) {
   return side(garden.west) > 0 && side(garden.east) < 0
 }
 
+// The two long wings separate the pool garden from the surrounding streets.
+// This outline runs through the buildings and only selects a route via the
+// Calle 17 opening. The collision grid still checks every step on both legs.
+const adelfasCourt = [-1545, 899, -1548, 835, -1444, 782, -1438, 812, -1473, 863, -1518, 882, -1533, 899]
+const adelfasEntrance = { x: -1426.42, z: 782.65 }
+function viaAdelfasGate(start: Point, goal: Point) {
+  const inCourt = (p: Point) =>
+    p.x >= -1548 && p.x <= -1438 && p.z >= 782 && p.z <= 899 && inside(p.x, p.z, adelfasCourt)
+  const leaving = inCourt(start)
+  if (leaving === inCourt(goal)) return false
+  const outside = leaving ? goal : start
+  // Keep the west car park and internal lane on the local search. The
+  // separate parking apron south of the hedge is on the street side.
+  return outside.x > -1498 && (outside.z >= 870 || !inArcadaPath(outside.x, outside.z, 3))
+}
+
 /** One local query at dismount or retarget. Includes a snapshot of the
  * walker, which is the entire route if the postcard is already in reach. */
 export function findWalkRoute(
@@ -346,6 +363,17 @@ export function findWalkRoute(
       }
       return
     }
+    // On the east side of Las Adelfas the long wings make the direct
+    // search run out of room. Split street trips at the open Calle 17 gate,
+    // retaining the normal search for local walks and a blocked opening.
+    if (!preferred && !fromRamp && !toRamp && span <= localRange && span > radius && viaAdelfasGate(start, goal)) {
+      const first = groundRoute(collision, start, car, adelfasEntrance, 0, { connector: true })
+      const last = first && groundRoute(collision, adelfasEntrance, car, goal, radius, { connector: true })
+      if (first && last) {
+        first.at(-1)!.precise = true
+        return first.concat(last.slice(1))
+      }
+    }
     return groundRoute(collision, start, car, goal, radius, { preferred, bridge })
   }
 }
@@ -425,6 +453,8 @@ function groundRoute(
     // The baked lot cost penalises every step around the house equally.
     if (yard) return 1
     streets.index?.sample(x, z, hit)
+    // The Las Adelfas paths are surfaced over soil. Keep the lot cost everywhere off the paving.
+    if (hit.kind === 0 && inArcadaPath(x, z)) return 1
     return costByKind[hit.kind] ?? 3.5
   }
 

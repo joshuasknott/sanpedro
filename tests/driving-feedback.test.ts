@@ -9,6 +9,23 @@ import { decodePace } from '../src/game/pace.ts'
 const streets = loadStreets()
 const runs = decodePace(Uint8Array.from(data('pace.bin')).buffer)
 
+test('Calle 8 bend gives road grip on asphalt and loose grip on the adjacent verge', () => {
+  const { car } = new Session(streets)
+  const hit = { kind: 0 }
+  for (const [z, kind] of [
+    [1047.11, 1],
+    [1049.44, 5],
+    [1047.11, 1],
+  ]) {
+    car.place({ x: -1608.12, z, yaw: 2.27 })
+    streets.index!.sample(car.x, car.z, hit)
+    assert.equal(hit.kind, kind)
+    car.step(fixedDt, neutral())
+    assert.ok(car.edge > 1.4)
+    assert.equal(car.offroad, kind !== 1)
+  }
+})
+
 test('Grand roundabout counts down to the chosen exit on Avenida Carlos Cano', () => {
   const g = new Session(streets, runs)
   g.race(1)

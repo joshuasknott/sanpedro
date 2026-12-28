@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Assets } from '../world/assets.ts'
 import { trimLocalBatch } from '../world/localBatch.ts'
 import { Site } from './site.ts'
-import type { P, Solid } from './site.ts'
+import type { Solid } from './site.ts'
 import { materials } from './materials.ts'
 import { baths } from './baths.ts'
 import { watchtower } from './towers.ts'
@@ -10,33 +10,6 @@ import { basilica } from './basilica.ts'
 import { chapel } from './chapel.ts'
 import { hotel } from './resort.ts'
 import { orderHotelWorks } from './hotelOrder.ts'
-
-// Vertex means of the actual compiled shells. Keep the house in the crook
-// of the hotel, the apartment blocks on its east side and the Atalaya outbuilding.
-const shells: P[] = [
-  [-507.2, 1328.2],
-  [-200.3, 893.8],
-  [-1425.6, 875.6],
-  [-1432.2, 1821.2],
-  [-1432.4, 1811.8],
-  [-1420.7, 1808.8],
-  [-1395.1, 1787.1],
-  [-1378.5, 1792.0],
-  [-1378.9, 1807.9],
-  [-1407.7, 1855.5],
-  [-1389.5, 1877],
-  [-1352.0, 1863.4],
-  [-1354.4, 1895.9],
-  [-1304.7, 1895.5],
-  [-1306.1, 1912.0],
-  [-1364.7, 1939.2],
-  [-1376.8, 1916.8],
-]
-
-export function replacesBuilding(x: number, z: number): boolean {
-  if (z < 870 || x > -198 || x < -1435 || z > 1942) return false
-  return shells.some(([u, v]) => (x - u) ** 2 + (z - v) ** 2 < 1.25 ** 2)
-}
 
 export function createHeritage(assets: Assets) {
   const root = new THREE.Group()
@@ -69,7 +42,7 @@ export function createHeritage(assets: Assets) {
   }
 
   add('Hotel Guadalmina · obras', -1360, 1860, 132, hotel)
-  add('Capilla de la Inmaculada', -1432.609, 868.816, 23, chapel, (-50 * Math.PI) / 180)
+  add('Capilla de la Inmaculada', -1432.609, 868.816, 36, chapel, (-50 * Math.PI) / 180)
   add('Termas romanas de Las Bóvedas', -507.2, 1328.2, 47, baths)
   add('Torre de Las Bóvedas', -456.9, 1309.7, 6, watchtower)
   add('Basílica de Vega del Mar', -200.3, 893.8, 67, basilica, 0.059)

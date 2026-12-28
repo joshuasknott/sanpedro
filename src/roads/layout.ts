@@ -151,10 +151,51 @@ function oneWay(t: Track, sites: Sites, paint: Paint) {
   }
 }
 
+// IGN PNOA MA: the five white bars south of the Calle 5 island. Shorten
+// them against the larger, more northerly kerb in the compiled street mesh.
+function calle5Island(five: Track, paint: Paint) {
+  for (const [x, z, length] of [
+    [-1409.54, 895.71, 0.85],
+    [-1408.81, 895.99, 1.04],
+    [-1408.1, 895.98, 1.36],
+    [-1407.28, 895.8, 1.94],
+    [-1406.65, 896.07, 1.24],
+  ]) {
+    paint.print({ x, z, dx: 0.23, dz: -0.9732 }, 0.3, length)
+  }
+  // Beyond the merge the fan tapers into the two-way centre line.
+  const base = five.at(five.length - 1.35, -1)
+  const tip = five.at(five.length - 7.45, -1)
+  paint.marks.push({
+    a: base,
+    b: { ...tip, dx: tip.dx * 0.16, dz: tip.dz * 0.16 },
+    width: 0.56,
+    slot: ink.plain,
+    colour: 0xe6e3d9,
+    cycle: false,
+  })
+
+  // The northbound give-way dashes follow the diagonal edge of Calle 4.
+  // Retain the control station, warning triangle and sign from controls().
+  const edge = { x: -1403.23, z: 885.06, dx: -0.66856, dz: -0.74366 }
+  const dashes = paint.marks.filter(
+    ({ a, slot }) => slot === ink.plain && Math.abs(a.x - edge.x) < 2.5 && Math.abs(a.z - edge.z) < 0.6,
+  )
+  if (dashes.length !== 5) return
+  for (const [i, dash] of dashes.entries()) {
+    const offset = (i - 2) * 1.36
+    dash.a = shift(edge, offset, -0.195)
+    dash.b = shift(edge, offset, 0.195)
+    dash.width = 0.84
+  }
+}
+
 // Field-specific treatments on the two split islands, beach loop and golf
 // crossing. Keep the general villa lanes free of motorway edge lines.
 function guadalmina(tracks: Track[], sites: Sites, paint: Paint) {
   const byId = new Map(tracks.map((t) => [t.road.id, t]))
+  const five = byId.get(63225157)
+  if (five && byId.has(454601381) && byId.has(454601382)) calle5Island(five, paint)
   const split = byId.get(1379142743)
   if (!split) return
   for (const [x, z, dx, dz] of [

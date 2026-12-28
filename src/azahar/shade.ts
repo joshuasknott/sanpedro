@@ -4,7 +4,7 @@ import { clamp } from '../math.ts'
 import type { V } from '../world/batch.ts'
 
 // One transparent pass. U selects the profile: 0 wall beam, 2 contact,
-// 4 spill, 6 bulb. Signed V carries both the vertical corner and gain.
+// 4 spill, 6 bulb, 8 linear reveal. Signed V carries both the vertical corner and gain.
 export function emitContact(site: Site, p: Frame, width: number, depth: number, strength = 0.24) {
   const u = width / 2,
     d = depth / 2,
@@ -16,6 +16,12 @@ export function emitContact(site: Site, p: Frame, width: number, depth: number, 
 
 export function emitSpill(site: Site, a: V, b: V, c: V, d: V, hex: number, strength: number) {
   site.veil.quad(a, b, c, d, hex, 1, 2 * strength, 4, -strength)
+}
+
+// The concealed linear fitting has a bright diffuser and short, soft
+// ends. A radial spill alone produces a bright dot halfway down the rail.
+export function emitStrip(site: Site, a: V, b: V, c: V, d: V, strength: number) {
+  site.veil.quad(a, b, c, d, 0xffae5b, 1, 2 * strength, 8, -strength)
 }
 
 export function emitBulb(site: Site, x: number, y: number, z: number, gain = 1) {
@@ -48,7 +54,7 @@ export function wash() {
       float kind = floor(uv.x*.5);
       vec2 corner = vec2((uv.x-kind*2.)*2.-1.,sign(uv.y));
       washUV = kind<.5 ? vec4(uv*2.-1.,0.,1.) : vec4(corner,kind,abs(uv.y));
-      if(kind>2.5) {
+      if(kind>2.5 && kind<3.5) {
         // Face the camera just in front of the glass bulb. The cane still
         // occludes the glow from outside the shade.
         mvPosition = modelViewMatrix * vec4(position-vec3(corner*.25,0.),1.);
@@ -79,10 +85,19 @@ export function wash() {
           '#include <opaque_fragment>',
           `
         if(kind<.5) {
-          float beam=1.-smoothstep(.019+.45*d.y,.16+.89*d.y,d.x);
-          float hot=exp(-23.*length(d*vec2(.61,1.)));
-          float light=beam*exp(-3.8*d.y)+hot*1.9 +.21*exp(-6.*length(d));
+          // A finite opening gives two soft cones on the plaster. Keep
+          // the hottest strip just outside the opaque bronze housing.
+          float beam=1.-smoothstep(.10+.68*d.y,.43+1.19*d.y,d.x);
+          float hot=exp(-16.*length(vec2(.48*d.x,d.y-.052)));
+          float light=1.98*beam*exp(-3.4*d.y)+hot*2.85+.45*exp(-4.4*length(d));
           diffuseColor.a*= light*(1.-smoothstep(.69,1.,max(d.x,d.y)));
+        } else if(kind>3.5) {
+          // Give a distant subpixel strip the same integrated intensity.
+          float px=min(2.,fwidth(washUV.y));
+          float w=.27+.52*px;
+          float lens=(1.-smoothstep(.0,w,d.y))*.27/w;
+          float fade=1.-smoothstep(.91,1.,d.x);
+          diffuseColor.a *= washUV.w*fade*(lens+.16*(1.-smoothstep(0.,1.,d.y)));
         } else {
           float falloff = 1.-smoothstep(0.,1.,length(d));
           if(kind>2.5) falloff *= 1.45*exp(-8.*dot(d,d))+.16;

@@ -5,7 +5,7 @@ import { axles } from '../car/body.ts'
 import { clamp, damp, ease, mix, random, turn } from '../math.ts'
 import { billboards } from './billboard.ts'
 import { createSpray } from './spray.ts'
-import { createTracks } from './tracks.ts'
+import { createTracks, tyreSurface } from './tracks.ts'
 
 const axle = axles[1]
 const amber = new THREE.Color(0xff7627),
@@ -61,7 +61,7 @@ export function createEffects(streets: Streets) {
     const sn = Math.sin(car.yaw),
       cs = Math.cos(car.yaw)
     const at = (ahead: number, right: number) =>
-      streets.surface(car.x - sn * ahead + cs * right, car.z - cs * ahead - sn * right)
+      tyreSurface(streets, car.x - sn * ahead + cs * right, car.z - cs * ahead - sn * right)
     const fl = at(1.3, -0.76),
       fr = at(1.3, 0.76),
       bl = at(-1.31, -0.76),
@@ -107,18 +107,21 @@ export function createEffects(streets: Streets) {
     heat %= 1
   }
 
-  function contact(px: number, pz: number, cs: number, sn: number) {
+  function looseSurface(kind: number) {
+    return kind === 0 || kind === 9 || kind === 8
+  }
+
+  function contact(px: number, pz: number, cs: number, sn: number, rolling: boolean) {
     for (let side = 0; side < 2; side++) {
       const wheel = contacts[side],
         offset = (side * 2 - 1) * axle.halfTrack
       wheel.x = px + offset * cs + axle.z * sn
       wheel.z = pz - offset * sn + axle.z * cs
-      if (streets.index) wheel.y = streets.index.sample(wheel.x, wheel.z, wheel)
-      else {
-        wheel.y = streets.surface(wheel.x, wheel.z)
-        wheel.kind = (streets.nearest(wheel.x, wheel.z)?.edge ?? 10) <= 0 ? 1 : 0
-      }
+      wheel.y = tyreSurface(streets, wheel.x, wheel.z, wheel)
     }
+    // A dry rolling tyre on hard ground emits nothing. Skip both front
+    // samples when there is no active track to finish.
+    if (rolling && !looseSurface(contacts[0].kind) && !looseSurface(contacts[1].kind)) return
     // Residual of the four-wheel support plane at the left rear. Allow
     // modest suspension travel but don't lay rubber from an unloaded wheel.
     const front = axles[0]
@@ -126,8 +129,8 @@ export function createEffects(streets: Streets) {
       fz = pz + front.z * cs
     const dx = front.halfTrack * cs,
       dz = -front.halfTrack * sn
-    const fl = streets.surface(fx - dx, fz - dz),
-      fr = streets.surface(fx + dx, fz + dz)
+    const fl = tyreSurface(streets, fx - dx, fz - dz),
+      fr = tyreSurface(streets, fx + dx, fz + dz)
     return (fl - fr + contacts[1].y - contacts[0].y) * 0.25
   }
 
@@ -144,7 +147,7 @@ export function createEffects(streets: Streets) {
     const sign = side * 2 - 1
     const { x: wx, y, z: wz, kind } = contacts[side]
     const beach = kind === 9
-    const loose = kind === 0 || beach || kind === 8
+    const loose = looseSurface(kind)
     if (gap > 0.052 || kind === 2 || kind === 7 || (beach && wz >= streets.shore(wx) - 1.5)) {
       tracks.wheels[side].linked = false
       return
@@ -250,9 +253,10 @@ export function createEffects(streets: Streets) {
     const water = wet ? ease((speed - 3) / 6) * clamp(0.24 + 0.54 * ease((speed - 5) / 26) + scrub * 0.4) : 0
     const distance = Math.hypot(x - car.x, z - car.z),
       rotation = turn(car.yaw - yaw)
+    const rolling = !wet && !scrub && !tracks.wheels[0].linked && !tracks.wheels[1].linked
     if (car.impact || distance > speed * dt * 1.6 + 0.75 || Math.abs(rotation) > 0.75) {
       for (const w of tracks.wheels) w.linked = false
-    } else if (wet ? water > 0 : scrub || tracks.wheels.some((w) => w.linked) || (car.edge > -2 && speed > 1.5)) {
+    } else if (wet ? water > 0 : !rolling || (car.edge > -2 && speed > 1.5)) {
       // Bound both the length of a chord and the time between emissions.
       const n = Math.min(48, Math.ceil(Math.max((distance + 1.55 * Math.abs(rotation)) / 0.36, dt * 45)))
       for (let i = 1; i <= n; i++) {
@@ -262,7 +266,8 @@ export function createEffects(streets: Streets) {
           sn = Math.sin(a)
         const px = mix(x, car.x, t),
           pz = mix(z, car.z, t)
-        const gap = contact(px, pz, cs, sn)
+        const gap = contact(px, pz, cs, sn, rolling)
+        if (gap === undefined) continue
         if (wet) {
           const dir = Math.sign(car.speed)
           wetTyre(0, gap, cs, sn, dir, water, dt / n, dt * t)

@@ -61,6 +61,12 @@ function atlas() {
     const row = (v: number) => mix(grain(i, v), grain((i + 1) % (size / step), v), u)
     return mix(row(j), row(j + 1), y / step - j)
   }
+  // A dry foot can clear the skirting altogether. Let neighbouring damp
+  // patches wick higher through porous lime and the bottom stone courses.
+  const splash = (y: number, cloud: number, fleck: number) => {
+    const wet = clamp(1 - (y - 17) / (10 + 26 * (1 - cloud) + 13 * (1 - fleck)))
+    return wet * (9 + 25 * (1 - fleck) + 21 * wet)
+  }
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < size; x++) {
       const dust = rnd() * 17 - 9
@@ -81,16 +87,22 @@ function atlas() {
 
       const cloud = washField(x, y, 32),
         fleck = washField(x, y, 8)
+      // Fine trowel marks interrupt the broad mineral patches. Keep the
+      // midtones below white so the sun-facing render retains its relief.
+      const lime = washField((x + 8 * fleck) % size, y + 5 * cloud + 73, 16)
+      const wash = 209 + dust * 0.55 + cloud * 19 + lime * 22 + fleck * 20
+
+      // The courtyard drip edge covers the last nine rows of the wall.
+      // Narrow runoff and its softer fringe extend below that return.
       const joint = (x + 16) >> 5,
-        dx = Math.abs(((x + 16) % 32) - 16 + fleck - 0.5)
-      const trail = grain(joint % 8, 42)
-      const drip = Math.max(0, 1 - dx / (1.6 + 3 * trail)) * Math.max(0, 1 - (122 - y) / (9 + 29 * trail))
-      const lip = Math.max(0, (y - 115) / 7)
-      const splash = Math.max(0, 1 - (y - 19) / (14 + 15 * cloud + 7 * fleck))
-      const damp = Math.max(0, 1 - Math.abs(y - 17) / (7 + 16 * fleck + 18 * cloud))
-      const stain = (15 + 16 * fleck) * splash ** 2 + (8 + 23 * trail) * drip ** 2 + damp * (11 + 22 * cloud)
-      const wash = 231 + dust * 0.59 + cloud * 18 + fleck * 10 - lip * 42 - stain
-      pixel(finish.lime, x, y, wash, wash - stain * 0.09, wash - stain * 0.23 - 2)
+        trail = grain(joint % 8, 42)
+      const dx = Math.abs(((x + 16) % 32) - 16 + 2 * fleck - 1)
+      const fall = clamp(1 - (122 - y) / (12 + 35 * trail))
+      const drip = fall * (clamp(1 - dx / (1.4 + 2 * trail)) + 0.46 * clamp(1 - dx / 7))
+      const lip = clamp((y - 108 - 6 * lime) / 12)
+      const stain = splash(y, cloud, fleck) + (8 + 24 * trail) * drip
+      const tone = wash - 37 * lip - stain
+      pixel(finish.lime, x, y, tone, tone - stain * 0.09, tone - stain * 0.23 - 2)
 
       // Ashlar with staggered courses, stepped edges, shaded joints and a lit arris.
       const cy = Math.floor((y + 0.9 * grain(x >> 3, y >> 4)) / 17)
@@ -163,8 +175,9 @@ function atlas() {
         for (let j = 0; j < rows && bottom + j < height; j++) {
           const y = bottom + j
           const edge = j === 0 || i === 0 ? -54 : j === rows - 1 ? 16 : 0
-          const value = tone + edge + washField(x, y, 4) * 22 + grain(x, y) * 21 - 21
-          pixel(finish.ledge, x, y, value, value - warmth * 0.42, value - warmth)
+          const damp = y < 66 ? splash(y, washField(x, y, 32), washField(x, y, 8)) : 0
+          const value = tone + edge + washField(x, y, 4) * 22 + grain(x, y) * 21 - 21 - damp * 0.48
+          pixel(finish.ledge, x, y, value, value - warmth * 0.42, value - warmth - damp * 0.1)
         }
       }
       start += width
@@ -259,20 +272,32 @@ function atlas() {
   return t
 }
 
-export function finishes() {
+function finishMaps() {
   // One tiny mask lets the dusk toggle light only the frosted glass, without
   // separate per-gate materials, draw calls, point lights or shader patches.
   const glow = new Uint8Array(maskRows * 4)
   glow.fill(255, 7 * 4, 8 * 4)
   const mask = new THREE.DataTexture(glow, 1, maskRows)
   mask.needsUpdate = true
+  return { map: atlas(), emissiveMap: mask }
+}
+
+// WorldView constructs all four districts synchronously. Drop our references
+// before the next load so only the materials own the textures after setup.
+let sharedMaps: ReturnType<typeof finishMaps> | undefined
+export function finishes() {
+  if (!sharedMaps) {
+    sharedMaps = finishMaps()
+    queueMicrotask(() => {
+      sharedMaps = undefined
+    })
+  }
   return new THREE.MeshLambertMaterial({
     name: 'Guadalmina · muros y cancelas',
     vertexColors: true,
     side: THREE.DoubleSide,
-    map: atlas(),
+    ...sharedMaps,
     alphaTest: 0.35,
-    emissiveMap: mask,
     emissive: 0xffc070,
     emissiveIntensity: 0,
   })

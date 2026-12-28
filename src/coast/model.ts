@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Assets } from '../world/assets.ts'
 import { Batch, canvasTexture, colorMaterial } from '../world/batch.ts'
 import type { V } from '../world/batch.ts'
+import { trimBatch } from '../world/chunks.ts'
 import { kerb } from '../world/surface.ts'
 import { makeAtlas, patches } from './atlas.ts'
 import type { Patch } from './atlas.ts'
@@ -79,6 +80,7 @@ class Bands<T extends Batch> {
       const batch = make()
       for (const draw of rows) draw(batch)
       const mesh = batch.addTo(root, material, shadows, shadows)
+      if (shadows) trimBatch(mesh, 48, { compact: true })
       if (mesh) this.meshes.push(mesh)
     }
     this.rows.clear()

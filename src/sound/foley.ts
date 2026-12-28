@@ -1,3 +1,7 @@
+import { onPista } from '../recent/pista.ts'
+import { inAzoteaPaving } from '../azotea/paving.ts'
+import { pavedGarden } from '../estates/paths.ts'
+import { inArcadaPath } from '../arcada/paths.ts'
 import { gardenFloor, pavedDrive } from '../azahar/floor.ts'
 import { local } from '../azahar/site.ts'
 import { overChopo } from '../game/paths/chopo.ts'
@@ -68,6 +72,8 @@ function contact(frame: NonNullable<Frame>, pace: number, side: number): Contact
   if (frame.deck !== undefined) return { surface: z < -700 ? 'asphalt' : 'bridge', pace, side }
   const garden = gardenFloor(x, z, streets)
   if (garden) return { surface: garden.sound, pace, side }
+  if (inArcadaPath(x, z) || inAzoteaPaving(x, z) || pavedGarden(x, z) || onPista(x, z))
+    return { surface: 'asphalt', pace, side }
   if (boardwalk(x, z) || overChopo(x, z)) return { surface: 'bridge', pace, side }
   // Query the actual paving triangle only on contact, even near the shore.
   const hit = { kind: 0 }

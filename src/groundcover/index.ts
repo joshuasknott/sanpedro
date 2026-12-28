@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { clamp, random, TAU } from '../math.ts'
 import type { Assets } from '../world/assets.ts'
+import { fieldCell, FIELD_STEP } from './fields.ts'
 import { atlas } from './atlas.ts'
 import { nursery, STEP, STRIDE, TRIALS } from './sites.ts'
 
@@ -138,29 +139,34 @@ function layer(
 
 const key = (i: number, j: number) => i * 65536 + j
 
-export function createGroundcover(assets: Assets) {
+// Stream both cover layers through the same queue and geometry. Tall
+// tussocks occupy far fewer cells, at half the linear sampling density.
+// Their silhouettes stay visible from the opposite side of a plot.
+function stream(grow: ReturnType<typeof nursery>, map: THREE.Texture, tall: boolean) {
   const root = new THREE.Group()
-  root.name = 'Guadalmina · hierbas y sotobosque'
-  const grow = nursery(assets)
+  const step = tall ? FIELD_STEP : STEP
   const focus = new THREE.Vector4()
-  const map = atlas()
-  // Both passes share a single compact stream. Keep the nearest cells ready
-  // even on a relocation and amortise the rest over successive updates.
   const cells = new Map<number, Float32Array>()
   const instances = new THREE.InstancedInterleavedBuffer(new Float32Array(15 * 15 * TRIALS * STRIDE), STRIDE)
   instances.setUsage(THREE.DynamicDrawUsage)
   const tufts = layer(false, instances, map, focus),
-    litter = layer(true, instances, map, focus)
-  root.add(tufts, litter)
+    litter = tall ? undefined : layer(true, instances, map, focus)
+  root.add(tufts)
+  if (litter) root.add(litter)
+  else tufts.name = 'Avena silvestre y matorral'
   let lastX = Infinity,
     lastZ = Infinity,
     lastRadius = 0
+  function hide() {
+    if (root.visible) lastX = Infinity
+    root.visible = false
+  }
   const queue: { i: number; j: number; d: number }[] = []
 
-  function update(x: number, z: number, time: number, _range: number, _evening = false, detail = 103) {
-    const radius = clamp(12 + 0.075 * detail, 16, 20.5)
+  function update(x: number, z: number, time: number, detail: number) {
+    const radius = tall ? clamp(34 + 0.16 * detail, 40, 53) : clamp(12 + 0.075 * detail, 16, 20.5)
     focus.set(x, z, radius, time)
-    const moved = (x - lastX) ** 2 + (z - lastZ) ** 2 > 1.5 ** 2 || radius !== lastRadius
+    const moved = (x - lastX) ** 2 + (z - lastZ) ** 2 > (tall ? 3 : 1.5) ** 2 || radius !== lastRadius
     if (moved) {
       lastX = x
       lastZ = z
@@ -169,14 +175,15 @@ export function createGroundcover(assets: Assets) {
       for (const id of cells.keys()) {
         const i = Math.round(id / 65536),
           j = id - i * 65536
-        if (((i + 0.5) * STEP - x) ** 2 + ((j + 0.5) * STEP - z) ** 2 > (radius + 8) ** 2) cells.delete(id)
+        if (((i + 0.5) * step - x) ** 2 + ((j + 0.5) * step - z) ** 2 > (radius + 2 * step) ** 2) cells.delete(id)
       }
-      const u = Math.floor(x / STEP),
-        v = Math.floor(z / STEP)
+      const u = Math.floor(x / step),
+        v = Math.floor(z / step)
       for (let i = u - 7; i <= u + 7; i++) {
         for (let j = v - 7; j <= v + 7; j++) {
-          const d = ((i + 0.5) * STEP - x) ** 2 + ((j + 0.5) * STEP - z) ** 2
-          if (d < (radius + 5) ** 2 && !cells.has(key(i, j))) queue.push({ i, j, d })
+          const d = ((i + 0.5) * step - x) ** 2 + ((j + 0.5) * step - z) ** 2
+          if (d < (radius + (tall ? 9 : 5)) ** 2 && (!tall || fieldCell(i, j)) && !cells.has(key(i, j)))
+            queue.push({ i, j, d })
         }
       }
       queue.sort((a, b) => b.d - a.d)
@@ -184,7 +191,7 @@ export function createGroundcover(assets: Assets) {
     if (!moved && !queue.length) return
     for (let n = 0; n < 4 && queue.length; n++) {
       const { i, j } = queue.pop()!
-      cells.set(key(i, j), grow(i, j))
+      cells.set(key(i, j), grow(i, j, tall))
     }
     let end = 0
     for (const rows of cells.values()) {
@@ -193,11 +200,31 @@ export function createGroundcover(assets: Assets) {
         for (let k = 0; k < STRIDE; k++) instances.array[end++] = rows[i + k]
       }
     }
-    tufts.geometry.instanceCount = litter.geometry.instanceCount = end / STRIDE
+    tufts.geometry.instanceCount = end / STRIDE
+    if (litter) litter.geometry.instanceCount = end / STRIDE
     root.visible = end > 0
+    if (!end) return
     instances.clearUpdateRanges()
     instances.addUpdateRange(0, end)
     instances.needsUpdate = true
+  }
+  return { root, update, hide }
+}
+
+export function createGroundcover(assets: Assets) {
+  const root = new THREE.Group()
+  root.name = 'Guadalmina · hierbas y sotobosque'
+  const grow = nursery(assets)
+  const map = atlas()
+  const short = stream(grow, map, false)
+  const tall = stream(grow, map, true)
+  root.add(short.root, tall.root)
+  function update(x: number, z: number, time: number, _range: number, _evening = false, detail = 103) {
+    short.update(x, z, time, detail)
+    const near = (x > -1550 && x < -1014 && z > 812 && z < 1284) || (x > -1026 && x < -810 && z > 1336 && z < 1706)
+    if (near) tall.update(x, z, time, detail)
+    else tall.hide()
+    root.visible = short.root.visible || tall.root.visible
   }
   return { root, update, solids: [] }
 }

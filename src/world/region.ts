@@ -195,7 +195,7 @@ export function createRegion(a: Assets, air: Air) {
       const mesh = new THREE.Mesh(geo, material)
       // A full strip is two triangles per column. Coarser spacing than
       // town geometry makes metre bins here nearly one box per triangle.
-      trimBatch(mesh, step * 2, { fixed: true })
+      trimBatch(mesh, 24, { fixed: true, compact: true })
       mesh.renderOrder = 6
       root.add(mesh)
     }

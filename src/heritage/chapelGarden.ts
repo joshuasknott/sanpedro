@@ -1,6 +1,7 @@
 import { random, TAU } from '../math.ts'
 import { crowns } from '../trees/crowns.ts'
 import type { V } from '../world/batch.ts'
+import { island } from './island.ts'
 import { frame, tri, type Site } from './site.ts'
 
 // The paired spires seen from Calle 17. A continuous shaded core keeps the
@@ -110,7 +111,69 @@ function datePalm({ main, fine }: Site, x: number, y: number, z: number) {
   }
 }
 
+// A low, walkable inset on the Calle 4/5 splitter. Project each point in
+// the chapel's rotated frame, including the outer skirt below the paving.
+function splitter(site: Site) {
+  const { main, fine, root } = site
+  const local = frame(0, 0, root.rotation.y)
+  function point(dx: number, dz: number, lift: number): V {
+    const [u, , v] = local(island.x - root.position.x + dx, 0, island.z - root.position.z + dz)
+    return [u, site.ground(u, v) + lift, v]
+  }
+
+  const outer = island.radius,
+    inner = outer - 0.23
+  const rand = random(454601381)
+  const earth = 0x655347
+  const centre = main.vertex(point(0, 0, 0.019), earth)
+  const blocks = Array.from({ length: 32 }, (_, i) => {
+    const a = (i * TAU) / 32
+    const at = (r: number, lift: number) => point(r * Math.cos(a), r * Math.sin(a), lift)
+    const section = [
+      at(inner, 0.019),
+      at(inner, 0.054),
+      at(inner + 0.018, 0.072),
+      at(outer - 0.021, 0.072),
+      at(outer, 0.051),
+      at(outer, -0.025),
+    ]
+    return { section, edge: main.vertex(section[0], earth, 0, 0, 0.57 + rand() * 0.24) }
+  })
+  for (const [i, block] of blocks.entries()) {
+    const next = blocks[(i + 1) % blocks.length]
+    main.triangle(centre, next.edge, block.edge)
+    const stone = [0xded4bf, 0xe6ddca, 0xd7cdb9, 0xe2d9c8][Math.floor(rand() * 4)]
+    const p = block.section,
+      q = next.section
+    const tones = [0.45, 0.8, 1, 1, 0.9, 0.48]
+    for (let k = 0; k < p.length - 1; k++) {
+      main.quad(p[k], q[k], q[k + 1], p[k + 1], stone, 1, 1, 0, 0, tones[k], tones[k + 1])
+    }
+  }
+
+  // The orthophoto resolves three pale patches, but no identifiable fixture.
+  // Taper the edges into the fill like the smaller chips of aggregate.
+  function fleck(x: number, z: number, r: number, sides: number, tint: number) {
+    const top = fine.vertex(point(x, z, 0.027 + r * 0.09), tint)
+    const edge = Array.from({ length: sides }, (_, i) => {
+      const a = (i * TAU) / sides
+      const d = r * (0.82 + rand() * 0.33)
+      return fine.vertex(point(x + d * Math.cos(a), z + d * Math.sin(a), 0.017), tint, 0, 0, 0.68)
+    })
+    for (let i = 0; i < sides; i++) fine.triangle(top, edge[(i + 1) % sides], edge[i])
+  }
+  fleck(-0.03, -0.03, 0.15, 10, 0xbab09f)
+  fleck(-0.64, 0.4, 0.14, 9, 0xb2a794)
+  fleck(0.09, 0.76, 0.16, 10, 0xbfb4a1)
+  for (let i = 0; i < 96; i++) {
+    const a = rand() * TAU,
+      d = Math.sqrt(rand()) * (inner - 0.06)
+    fleck(d * Math.cos(a), d * Math.sin(a), 0.019 + rand() * 0.03, 4, i % 3 ? 0x8c7761 : 0x473e38)
+  }
+}
+
 export function chapelGarden(site: Site) {
+  splitter(site)
   cypress(site, 4.24, 2.55, 14.18, 1.32, 411)
   cypress(site, -4.2, 2.86, 12.51, 1.24, 559)
 

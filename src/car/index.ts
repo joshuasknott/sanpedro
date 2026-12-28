@@ -122,8 +122,9 @@ export function createCar(paint = 0xb30919, rival = false) {
     headlights: boolean,
     reversing = false,
     signal = 0,
+    travel?: readonly number[],
   ) {
-    roll(dt * speedMps, steerRadians)
+    roll(dt * speedMps, steerRadians, travel)
     mask.repeat.x = signal
     head.emissiveIntensity = headlights ? 3.6 : 0
     tail.emissiveIntensity = headlights ? 0.81 : 0.25

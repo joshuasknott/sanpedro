@@ -50,12 +50,15 @@ class Plant extends Batch {
     else this.wraps.set(index, [index, copy])
   }
 
-  canopy() {
+  canopy(shrub: boolean) {
     const g = this.build()
     // Save the true plane before rounding the normals for lighting. Zero
-    // marks solid wood, palms and shrubs which don't use the spray mask.
+    // marks solid wood and palms which don't use the spray mask.
     const plane = new THREE.Int8BufferAttribute(g.attributes.position.count * 3, 3, true)
     const normal = g.attributes.normal
+    if (shrub) {
+      for (let i = 0; i < normal.count; i++) plane.setXYZ(i, normal.getX(i), normal.getY(i), normal.getZ(i))
+    }
     const n = new THREE.Vector3()
     for (const group of this.wraps.values()) {
       n.set(0, 0, 0)
@@ -765,7 +768,7 @@ export function geometry(kind: Species, level: Level) {
       m.crown(tile, -0.55, h * 0.51, -0.23, 0.67, h * 0.84, 1.1, 2, 0.86)
     }
   } else broadleaf(m, kind, level)
-  const g = m.canopy()
+  const g = m.canopy(kind === 'hedge' || kind === 'bougainvillea' || kind === 'oleander')
   g.name = kind + ' · ' + level
   return g
 }

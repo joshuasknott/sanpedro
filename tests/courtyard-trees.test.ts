@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { reserveEntrances } from '../src/estates/access.ts'
 import { layout, type Solid } from '../src/estates/layout.ts'
-import { clamp, distance, edges } from '../src/math.ts'
+import { clamp, distance, edges, inside } from '../src/math.ts'
+import seto from '../src/recent/seto.json' with { type: 'json' }
 import { courtyardGardens } from '../src/trees/courtyards.ts'
 import { geometry } from '../src/trees/geometry.ts'
 import { plantings } from '../src/trees/planting.ts'
+import { nearPolygon } from '../src/trees/siting.ts'
 import { loadStreets } from './fixture.ts'
 
 const streets = loadStreets()
@@ -37,15 +39,33 @@ test('Calle 4A keeps the carob clear of the divider and the pool wall', () => {
   assert.ok(carobs[0].width >= 1)
 })
 
-test('the divider preserves the next street tree, the canopy scatter and the hedge beyond the wall', () => {
+test('the divider preserves the next street tree and the canopy scatter', () => {
   for (const [x, z, kind, width] of [
-    [-1274.591, 866.643, 'gum', 1.096603],
-    [-628.75, 848.75, 'date', 0.865583],
-    [-1256.573, 855.531, 'hedge', 1.089376],
+    [-1274.591, 866.643, 'gum', 1.246671],
+    [-628.75, 848.75, 'date', 0.826447],
   ] as const) {
     const plant = plants.find((p) => distance(p, { x, z }) < 0.01)
     assert.equal(plant?.kind, kind)
     assert.ok(Math.abs(plant.width - width) < 0.00001)
+  }
+})
+
+test('Seto keeps both shrubs behind the divider and clears the former bed by the dry basin', () => {
+  for (const [x, z] of [
+    [-1256.689, 855.138],
+    [-1258.079, 856.994],
+  ]) {
+    assert.ok(plants.every((p) => distance(p, { x, z }) > 1.5))
+  }
+  for (const [x, z, kind, width] of [
+    [-1253.88, 851.18, 'oleander', 1.330847],
+    [-1252.18, 848.96, 'hedge', 0.918726],
+  ] as const) {
+    const plant = plants.find((p) => distance(p, { x, z }) < 0.01)
+    assert.equal(plant?.kind, kind)
+    assert.ok(Math.abs(plant.width - width) < 0.00001)
+    assert.ok(inside(x, z, seto.plot))
+    for (const ring of [seto.pool, seto.p]) assert.ok(!nearPolygon(x, z, ring, 1.4 * width + 0.4))
   }
 })
 

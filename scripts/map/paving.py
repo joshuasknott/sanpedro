@@ -50,6 +50,21 @@ for road in data["roads"]:
         # The edge of the footway on Calle 16 stays 4.7 m from the centre.
         w = 4.7 - road["width"] / 2
     add(5, LineString(paths(road["p"])).buffer(road["width"] / 2 + w, quad_segs=3).simplify(0.15))
+# Calle 4 / Calle 8. Follow the broad, rounded return around the small
+# tiled transformer in PNOA MA (July 2025). The two straight road buffers
+# leave a pointed tip nearly three metres into the swept turn.
+if any(road["id"] == 63223304 for road in data["roads"]):
+    radius = Polygon([(-1613.6, 1046.9), (-1612.5, 1048.35), (-1611.5, 1047.95),
+                      (-1610.45, 1047.8), (-1609.45, 1047.9), (-1608.5, 1048.2),
+                      (-1607.65, 1048.7), (-1607, 1049.4), (-1606.6, 1050.25),
+                      (-1606.35, 1051.25), (-1605.4, 1051.25), (-1605.4, 1042)])
+    # Union at tile scale. Re-unioning the whole road network perturbs
+    # the precision grid at distant kerbs.
+    add(1, radius)
+    add(2, radius.buffer(0.28, quad_segs=2))
+    add(5, Polygon([(-1640.3, 1070.05), (-1640.3, 1072.15), (-1617.35, 1055.25),
+                    (-1608.85, 1057.2), (-1607.45, 1057.2), (-1607.65, 1048.45),
+                    (-1611, 1047.65)]))
 for p in data["paths"]:
     xy = paths(p[1:])
     if p[0] == 3:

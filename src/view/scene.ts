@@ -36,6 +36,12 @@ import { createParking as createPlayaParking } from '../playa/parking.ts'
 import { createGrounds } from '../playa/grounds.ts'
 import { createLane } from '../playa/lane.ts'
 import { createPatio } from '../patio/index.ts'
+import { createArcadaPaths } from '../arcada/paths.ts'
+import { createAzotea } from '../azotea/index.ts'
+import { createAzoteaPaving } from '../azotea/paving.ts'
+import { createEnclosures } from '../azotea/enclosures.ts'
+import { createArcada } from '../arcada/index.ts'
+import { createRecent } from '../recent/index.ts'
 import { createAzahar } from '../azahar/index.ts'
 import { createPasaje } from '../pasaje/index.ts'
 import { createBajada } from '../bajada/index.ts'
@@ -46,6 +52,7 @@ import { createLie, type Sample } from '../links/lie.ts'
 import { GreenView } from '../links/view.ts'
 import { createShoreView } from '../skim/view.ts'
 import { createInvierno } from '../invierno/index.ts'
+import { createSolana } from '../strand/solana.ts'
 import { createStrand } from '../strand/index.ts'
 import { createBeachfront } from '../beachfront/index.ts'
 import { createLitoral } from '../litoral/index.ts'
@@ -98,6 +105,7 @@ export class WorldView {
   private rain?: ReturnType<typeof createRain>
   private stones?: ReturnType<typeof createShoreView>
   readonly systems: District[] = []
+  private readonly urban?: ReturnType<typeof createUrban>
   private readonly roadMaterials: THREE.Object3D[] = []
   private readonly roadResources = new Set<THREE.Texture | THREE.MeshDepthMaterial>()
   private prepared = false
@@ -150,7 +158,7 @@ export class WorldView {
     this.effects = createEffects(assets.streets)
     this.scene.add(this.effects.root, this.lamps.root)
     this.sky = new Horizon(this.scene, assets)
-    const trees = createTrees(assets)
+    const trees = createTrees(assets, this.camera)
     const beachfront = createBeachfront(assets)
     const litoral = createLitoral(assets)
     const grounds = createGrounds(assets)
@@ -184,10 +192,11 @@ export class WorldView {
       createRoadwear,
       createCoast,
       createStrand,
+      createSolana,
       createUrban,
       () => trees,
       pedestrians,
-      createEstates,
+      () => createEstates(assets, this.buildings.wallLight),
       () => {
         const golf = createGolf(assets, this.sky.air, () =>
           this.rig.cockpit.root.visible ? undefined : this.camera.position,
@@ -209,6 +218,12 @@ export class WorldView {
       createLane,
       () => grounds,
       createPatio,
+      () => createArcada(assets, this.buildings.arcadaMaterials),
+      () => createRecent(assets, this.buildings.arcadaMaterials),
+      createArcadaPaths,
+      () => createAzotea(assets, this.buildings.arcadaMaterials),
+      createEnclosures,
+      createAzoteaPaving,
       () => createAzahar(assets, game.garden, this.buildings.wallLight),
       createPasaje,
       createBajada,
@@ -218,7 +233,7 @@ export class WorldView {
       createMouth,
       createClearing,
     ]) {
-      const system = module(assets)
+      const system = module === createUrban ? (this.urban = createUrban(assets)) : module(assets)
       if (
         module === pedestrians ||
         module === createPueblo ||
@@ -227,6 +242,7 @@ export class WorldView {
         module === createGroundcover ||
         module === createHeritage ||
         module === createMouth ||
+        module === createSolana ||
         module === createClearing
       )
         this.roadMaterials.push(system.root)
@@ -378,8 +394,7 @@ export class WorldView {
       sky.setLight(skyMode, wet)
       this.renderer.toneMappingExposure = skyMode === 'night' ? 1.16 : skyMode === 'evening' ? 1.01 : 0.96
     }
-    this.buildings.night.value = +(sky.light === 'night')
-    this.buildings.wallLight.value = sky.light === 'evening' ? 0.32 : this.buildings.night.value
+    this.buildings.wallLight.value = sky.light === 'evening' ? 0.32 : +(sky.light === 'night')
     this.rig.update(dt, motion, backward)
     if (this.green) {
       this.green.root.visible = !!g.golf
@@ -443,7 +458,25 @@ export class WorldView {
     }
     const clearance = g.walking && g.deck !== undefined ? g.deck - g.streets.surface(x, z) : 0
     const dt = clamp(motion, 0, 0.25)
-    this.traffic.update(x, z, dt, range, evening || this.sky.wet, detail, now, !!g.trial, clearance, parked)
+    // A parked, off-axis panorama, a live mirror or a stereo pair needs
+    // all streamed instances for the additional eyes in the same frame.
+    const singleView =
+      motion > 0 && !this.rig.cockpit.root.visible && !this.lamps.root.visible && !this.renderer.xr?.isPresenting
+        ? this.camera
+        : undefined
+    this.traffic.update(
+      x,
+      z,
+      dt,
+      range,
+      evening || this.sky.wet,
+      detail,
+      now,
+      !!g.trial,
+      clearance,
+      parked,
+      singleView,
+    )
     // Three filters environment probes into a half-float render target.
     this.sky.update(
       this.camera,
@@ -452,6 +485,7 @@ export class WorldView {
       this.lens.supported || this.renderer.extensions.has('EXT_color_buffer_half_float'),
       this.rig.cockpit.root.visible,
     )
+    this.urban?.select(singleView, this.sky.sun)
     const car = this.rig.root.position
     this.paint.update(car.x, car.z, this.level >= 2 && !!this.scene.environment && !g.golf)
     this.renderer.info.reset()

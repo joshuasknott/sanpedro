@@ -31,6 +31,7 @@ export interface Palette {
 }
 
 export interface Gate extends Point {
+  open?: boolean
   ux: number
   uz: number
   half: number
@@ -174,8 +175,14 @@ function barrier(out: Solid[], a: Point, b: Point) {
 export function frontage(rowIndex: number) {
   const row = fronts[rowIndex]
   const surveyed = profiles[rowIndex - (fronts.length - profiles.length)]
+  // The villa opposite the Calle 9 bend had been cleared by 2022.
+  // The entire eastern frontage now serves the golf car park.
+  if (row[2] === -1428.41 && row[3] === 1708.74) return
   // The two street walls of the through plot are part of the house model.
   if (surveyed?.[0] === 53967 && surveyed[1] > 0) return
+  // The stepped row has thirteen separate gate returns. Retain the
+  // third run on Calle 5, which closes the far end of the gardens.
+  if (surveyed?.[0] === 25579 && (row[2] === -1354.7 || row[2] === -1268.9)) return
   const r = random(Math.imul(Math.round(row[2] * 100), 173957) ^ Math.imul(Math.round(row[3] * 100), 43751))
   const style = surveyed
     ? surveyedFinish(random(surveyed[0] * 12433), surveyed[1], surveyed[2])
@@ -186,6 +193,25 @@ export function frontage(rowIndex: number) {
     dressNeighbour(surveyed[0], style, gate)
     dressCrossing(surveyed[0], style, gate)
     dressCourt(surveyed[0], style, gate)
+  }
+  // Calle 13 turning head. In PNOA (July 2025) the drive continues
+  // through the curve, east of the longest straight cadastral edge.
+  // Store the axis at the jambs. The apron runs out to the footway.
+  if (gate && row[2] === -1042.29 && row[3] === 1491.66) {
+    const ux = -0.546
+    Object.assign(gate, {
+      open: true,
+      x: -1042.42,
+      z: 1497.05,
+      ux,
+      uz: Math.sqrt(1 - ux * ux),
+      half: 2.11,
+      post: 0.4,
+      span: 2.35,
+      depth: 0,
+      inset: 0,
+    })
+    style.drive = 0xd5c4a8
   }
   return { style, gate, surveyed }
 }
@@ -198,9 +224,12 @@ export function layout(solids: Solid[]) {
     const plan = frontage(rowIndex)
     if (!plan) continue
     const { style, gate, surveyed } = plan
-    const index = row[0]
+    const index = gate?.open ? 1 : row[0]
     const points: Point[] = []
     for (let i = 2; i < row.length; i += 2) points.push({ x: row[i], z: row[i + 1] })
+    // Retain the north tangent and restart on the south side of the
+    // same curve. Both cheek walls terminate at the actual piers.
+    if (gate?.open) points.splice(2, 5, { x: -1044.796, z: 1499.644 })
     const begin = points[0],
       end = points[points.length - 1]
     if (gate && style.crossing === 'fairway') {
@@ -213,7 +242,14 @@ export function layout(solids: Solid[]) {
         const a = hinge(gate, -1),
           b = hinge(gate, 1)
         barrier(solids, points[i - 1], a)
-        barrier(solids, a, b)
+        if (gate.open) {
+          for (const sign of [-1, 1]) {
+            const jamb = hinge(gate, sign)
+            solids.push({ ...jamb, r: 0.25 })
+            const [x, , z] = at(gate, sign * (gate.half + 0.21), 0, -0.87)
+            barrier(solids, jamb, { x, z })
+          }
+        } else barrier(solids, a, b)
         barrier(solids, b, points[i])
       } else barrier(solids, points[i - 1], points[i])
     }

@@ -113,6 +113,23 @@ function obstacles(streets: Streets) {
   return grid
 }
 
+// Shift individual lamp stations out of driveway ramps, palms and the
+// walking line while keeping the rest of the spacing on that road intact.
+// Each row gives a station, movement along the kerb and optional inset.
+const lampShifts = new Map<number, [number, number, number, number?][]>([
+  [
+    63225150,
+    [
+      [-1421.4, 961.7, -6.5, 0.34],
+      [-1400.63, 989.87, 2.6],
+    ],
+  ],
+  [187611979, [[-1462.13, 997.22, -6, 0.34]]],
+  [1379128583, [[-1420.7, 783.45, -4.3]]],
+  [63223304, [[-1602.64, 1057.62, 7]]],
+  [63225159, [[-946.81, 1037.92, -2.5]]],
+])
+
 export function urbanLayout(streets: Streets) {
   const sites: Site[] = []
   const blocked = obstacles(streets)
@@ -272,25 +289,24 @@ export function urbanLayout(streets: Streets) {
     const baja = road.p[0] > -1700 && road.p[0] < -535 && road.p[1] > 655
     const main = road.rank > 1 || /Avenida|Burgos/.test(road.name)
     const kind = road.rank === 3 ? 'trunk' : boulevard ? 'boulevard' : main ? 'avenue' : 'villa'
+    const shifts = lampShifts.get(road.id)
     const pitch = boulevard ? 25 : baja ? 35 : road.rank === 3 ? 44 : main ? 31 : 29
     let side = road.one || rand() < 0.5 ? 1 : -1
     sampleLine(road.p, pitch * (0.28 + rand() * 0.43), pitch, (p) => {
       // Keep a regular rhythm through short OSM ways. Dual carriageways have
       // their own outboard row and quiet villa streets use one verge at a time.
-      // The stations at both sliding gates fall on the sloping returns.
-      // Slide along the kerb and tuck each base outside the walking line.
-      const east = road.id === 63225150 && Math.hypot(p.x + 1421.4, p.z - 961.7) < 1
-      const west = road.id === 187611979 && Math.hypot(p.x + 1462.13, p.z - 997.22) < 1
-      const palm = road.id === 63225150 && Math.hypot(p.x + 1400.63, p.z - 989.87) < 1
-      const along = east ? -6.5 : west ? -6 : palm ? 2.6 : 0
-      const inset = east || west ? 0.34 : setback[kind]
+      const adjustment = shifts?.find(([x, z]) => Math.hypot(p.x - x, p.z - z) < 1)
+      const along = adjustment?.[2] ?? 0
+      const inset = adjustment?.[3] ?? setback[kind]
       for (const dir of road.one ? [1] : [side, -side]) {
         const offset = dir * (road.width * 0.5 + inset)
         const x = p.x + p.dx * along - p.dz * offset,
           z = p.z + p.dz * along + p.dx * offset
         if (lights.at(x, z).some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (0.48 * pitch) ** 2)) continue
         // Keep the lamp footprint clear of the carriageway on both narrow insets.
-        if (add(kind, x, z, -p.dx * dir, -p.dz * dir, undefined, east || west ? 0.08 : undefined)) {
+        if (
+          add(kind, x, z, -p.dx * dir, -p.dz * dir, undefined, adjustment?.[3] !== undefined ? 0.08 : undefined)
+        ) {
           lights.add(x, z, { x, z, r: 0 }, 23)
           break
         }

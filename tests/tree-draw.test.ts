@@ -107,3 +107,56 @@ test('a gust at the edge of a shadow remains visible after slots move or disappe
   mesh.updateMatrixWorld()
   assert.equal(draw(mesh, light, true), 1)
 })
+
+test('a turn moves visible trees forward without losing any mirror or shadow casters', () => {
+  const mesh = new THREE.InstancedMesh(geometry('orange', 0), new THREE.MeshLambertMaterial(), 8)
+  const zs = [26, -11, 19, 38, -25, -37, 14, -18]
+  for (const [i, z] of zs.entries()) {
+    mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, z))
+    mesh.setColorAt(i, new THREE.Color(i, 0, 0))
+  }
+  const pack = trimCrowns(mesh)
+  const a = new THREE.Matrix4(),
+    b = new THREE.Matrix4()
+  const c = new THREE.Color(),
+    d = new THREE.Color()
+  const swap = (i: number, j: number) => {
+    mesh.getMatrixAt(i, a)
+    mesh.getMatrixAt(j, b)
+    mesh.getColorAt(i, c)
+    mesh.getColorAt(j, d)
+    mesh.setMatrixAt(i, b)
+    mesh.setMatrixAt(j, a)
+    mesh.setColorAt(i, d)
+    mesh.setColorAt(j, c)
+  }
+  const rear = main.clone()
+  rear.rotation.y = Math.PI
+  const sun = new THREE.OrthographicCamera(-50, 50, 50, -50, 0.01, 125)
+  sun.position.y = 60
+  sun.lookAt(0, 0, 0)
+  const clip = new THREE.Matrix4()
+  const view = new THREE.Frustum()
+  assert.equal(draw(mesh, main), 8)
+  for (const camera of [main, rear, rear, main]) {
+    camera.updateMatrixWorld()
+    view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    pack(view, swap)
+    assert.equal(draw(mesh, camera), 4)
+    assert.equal(draw(mesh, camera === main ? rear : main), 8)
+    assert.equal(draw(mesh, sun, true), 8)
+    const found = new Set()
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, a)
+      mesh.getColorAt(i, c)
+      assert.equal(a.elements[14], zs[c.r])
+      assert.equal(a.elements[14] < 0, (camera === main) === i < 4)
+      found.add(c.r)
+    }
+    assert.equal(found.size, zs.length)
+    pack(view, () => assert.fail('a stationary camera should need no swaps'))
+  }
+  mesh.count = 0
+  pack(view, () => assert.fail('empty layer'))
+  assert.equal(draw(mesh, main), 0)
+})

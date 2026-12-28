@@ -4,7 +4,7 @@ import type { V } from '../world/batch.ts'
 import type { Streets } from '../world/town.ts'
 import { ink, streetPlate, uv } from './atlas.ts'
 import { shift } from './path.ts'
-import type { Post } from './sites.ts'
+import { bendFeet, type Post } from './sites.ts'
 
 type Pair = [number, number]
 const solid = uv(ink.plain, 0.5, 0.5)
@@ -21,6 +21,15 @@ const square: Pair[] = [
   [0.045, 1],
   [0, 0.955],
   [0, 0.045],
+]
+const finger: Pair[] = [
+  [0.214, 0],
+  [0.981, 0],
+  [1, 0.039],
+  [1, 0.961],
+  [0.981, 1],
+  [0.214, 1],
+  [0, 0.5],
 ]
 const triangle: Pair[] = [
   [0.485, 0.026],
@@ -43,6 +52,7 @@ const disc = ring(20),
 
 function outline(slot: number) {
   if (slot === ink.stop) return octagon
+  if (slot === ink.hotel || slot === ink.dining) return finger
   if (slot === ink.yield) return triangle
   if (slot === ink.works) return warning
   if (slot === ink.one || slot === ink.crossing || slot >= ink.guide) return square
@@ -96,9 +106,10 @@ function sign(batch: Hardware, p: Post, y: number, w: number, h: number, slot: n
   for (let i = 0; i < shape.length; i++) {
     // Print the reverse on the same shell with its own reading direction.
     const [u, v] = shape[i]
-    const j = plate
-      ? batch.print(reverse[i], slot, 1 - u, v, 0xfaf9f5)
-      : batch.vertex(reverse[i], slot >= ink.guide ? 0xa4aeaa : zinc)
+    const j =
+      plate && shape !== finger
+        ? batch.print(reverse[i], slot, 1 - u, v, 0xfaf9f5)
+        : batch.vertex(reverse[i], slot >= ink.guide ? 0xa4aeaa : zinc)
     if (!i) rear = j
     if (i >= 2) batch.triangle(rear, j, j - 1)
   }
@@ -142,6 +153,32 @@ function semaphore(b: Hardware, p: Post, y: number) {
   b.box(xx, y1, zz, 0.075, 0.075, 0.018, 0x303837, -p.dz, p.dx)
 }
 
+// The upper enamel blade hangs from the side of its mast. The two
+// lower arrows have separate feet and their points overlap in projection.
+function directions(b: Hardware, p: Post, streets: Streets) {
+  const base = level(streets, p.x, p.z)
+  for (const offset of bendFeet) {
+    const q = shift(p, offset)
+    const y = level(streets, q.x, q.z) - 0.035
+    const tall = offset < 0
+    const top = base + (tall ? 2.78 : 1.98)
+    b.cylinder(q.x, y, q.z, 0.038, 0.032, top - y, 8, 0x5278a8)
+    b.cylinder(q.x, y, q.z, 0.06, 0.047, 0.121, 8, shadow)
+    if (tall) {
+      b.cylinder(q.x, top, q.z, 0.039, 0.023, 0.055, 8, zinc)
+      sign(b, { ...p, ...shift(p, offset - 0.412) }, base + 2.51, 0.808, 0.5, ink.bend)
+    } else {
+      const hotel = offset === 0
+      const frame = { ...p, ...shift(p, offset - 0.105, hotel ? -0.05 : 0) }
+      sign(b, frame, base + 1.993, hotel ? 1.01 : 0.927, 0.529, hotel ? ink.hotel : ink.dining)
+      for (const height of [1.875, 2.1]) {
+        const [x, y, z] = position(frame, base + height, 0.105, -0.036)
+        b.box(x, y, z, 0.297, 0.037, 0.105, steel, -p.dz, p.dx)
+      }
+    }
+  }
+}
+
 export function* buildPosts(parent: THREE.Group, posts: Post[], streets: Streets, material: THREE.Material) {
   const b = new Hardware()
   let count = 0
@@ -149,6 +186,10 @@ export function* buildPosts(parent: THREE.Group, posts: Post[], streets: Streets
     if (count && count % 4 === 0) yield
     count++
     const { slot, size, span } = p
+    if (slot === ink.bend) {
+      directions(b, p, streets)
+      continue
+    }
     const signal = p.extra === 'signal',
       circle = p.extra === 'circle'
     const plate = streetPlate(slot)

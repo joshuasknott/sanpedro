@@ -6,6 +6,11 @@ export const cos = Math.cos(angle)
 export const sin = Math.sin(angle)
 export const level = 25.1
 
+// The low branches are modelled separately from the instanced crowns.
+// Keep their roots on the same two trunks either side of the entrance.
+export const entryOrange = [-0.24, -1] as const
+export const entryCarob = [-4.5, -9.66] as const
+
 // The plot corner and first free-standing pier on the next stretch of Calle 16.
 export const northCorner = { x: -1426.53, z: 963.43 }
 export const northPier = { x: 3.187, z: -13.916 }
@@ -53,7 +58,11 @@ export const walls: [number, number][] = [
   [-37.76, -4.11],
 ]
 
-const outline = walls.flatMap(([u, v]) => {
+// The little triangular return belongs only to the lower storey.
+// Keep the numbered elevation bays intact, but trace both exposed edges
+// for the players, the walking planner and the actual wall mesh.
+export const returnEdge: [number, number][] = [[-7.63, 0], [-8.24, -0.73], walls[15]]
+const outline = [...walls.slice(0, 15), ...returnEdge, ...walls.slice(16)].flatMap(([u, v]) => {
   const { x, z } = world(u, v)
   return [x, z]
 })

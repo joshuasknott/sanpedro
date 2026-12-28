@@ -86,7 +86,8 @@ test('both near meshes clear houses, drives, boundary walls and pavement at the 
 
 test('retiring two wall beds preserves the next garden and the outskirts scatter', () => {
   for (const [x, z, kind, width] of [
-    [-1743.846, 1910.148, 'carob', 0.88491],
+    [-1787.158, 1840.459, 'orange', 0.961946],
+    [-1731.684, 1920.637, 'orange', 0.861586],
     [-3082.802, -1226.576, 'pine', 0.99837],
   ] as const) {
     const [tree] = near(x, z, 0.01)
