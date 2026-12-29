@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { clamp } from '../math.ts'
+import { releaseBeads } from '../car/beads.ts'
 import { Session } from '../game/session.ts'
 import type { Quality } from '../game/save.ts'
 import type { Assets } from '../world/assets.ts'
@@ -99,6 +100,7 @@ export class WorldView {
   readonly buildings: Buildings
   readonly sky: Horizon
   readonly winter: District
+  private readonly terrace: ReturnType<typeof createAzahar>['mirror']
   private fairways: ArrayBuffer
   private lie?: Sample
   private green?: GreenView
@@ -186,9 +188,11 @@ export class WorldView {
     this.winter = createInvierno(assets)
     this.scene.add(this.winter.root)
     game.physics.add(this.traffic.solids)
+    const azahar = createAzahar(assets, game.garden, this.buildings.wallLight)
+    this.terrace = azahar.mirror
     const pedestrians = () => createPeople(assets, game)
     for (const module of [
-      createRoads,
+      () => createRoads(assets, this.ground.lights, this.sky.air.rain),
       createRoadwear,
       createCoast,
       createStrand,
@@ -224,7 +228,7 @@ export class WorldView {
       () => createAzotea(assets, this.buildings.arcadaMaterials),
       createEnclosures,
       createAzoteaPaving,
-      () => createAzahar(assets, game.garden, this.buildings.wallLight),
+      () => azahar,
       createPasaje,
       createBajada,
       createGroundcover,
@@ -280,6 +284,8 @@ export class WorldView {
     // Invalidate the throttled rear view and discard the old shadow targets
     // while their dispose listeners still belong to the lost context.
     this.rig.cockpit.mirrors.dispose()
+    this.terrace.release()
+    releaseBeads()
     for (const light of [this.sky.sun, ...this.lamps.root.children]) {
       if (light instanceof THREE.DirectionalLight || light instanceof THREE.SpotLight) {
         light.shadow.dispose()
@@ -396,6 +402,7 @@ export class WorldView {
     }
     this.buildings.wallLight.value = sky.light === 'evening' ? 0.32 : +(sky.light === 'night')
     this.rig.update(dt, motion, backward)
+    this.rig.wetFinish(wet && this.level >= 3)
     if (this.green) {
       this.green.root.visible = !!g.golf
       if (g.golf) {
@@ -418,8 +425,9 @@ export class WorldView {
     // Freeze the shower, the moving blades and the contact rings together
     // in photo mode. Menus before the first drive have their own clock.
     const cockpit = this.rig.cockpit.root.visible
-    const time = g.started ? g.time : this.clock
-    if (cockpit) this.rig.cockpit.weather(wet, time, g.car.speed, skyMode === 'night', this.level)
+    const time = g.started ? g.sceneTime : this.clock
+    const car = g.replay?.car ?? g.car
+    if (cockpit) this.rig.cockpit.weather(wet, time, car.speed, skyMode === 'night', this.level)
     if (wet && !this.rain) {
       this.rain = createRain(g.streets)
       this.scene.add(this.rain.root)
@@ -429,21 +437,29 @@ export class WorldView {
       if (wet) {
         const parked = !g.started || g.golf || g.skim || g.screen === 'garage'
         const w = g.walker
-        const vx = parked ? 0 : g.walking ? -Math.sin(w.yaw) * w.speed : g.car.vx
-        const vz = parked ? 0 : g.walking ? -Math.cos(w.yaw) * w.speed : g.car.vz
+        const vx = parked ? 0 : g.walking ? -Math.sin(w.yaw) * w.speed : car.vx
+        const vz = parked ? 0 : g.walking ? -Math.cos(w.yaw) * w.speed : car.vz
         this.rain.update(this.camera, time, vx, vz, skyMode === 'night', this.level, cockpit)
       }
     }
     this.lamps.update(this.rig.root, sky.light, g.walking, this.level)
-    this.guide.update(this.showGuide && !backward && !g.skim)
-    this.effects.update(g.car, motion, sky.light !== 'day', g.relocation, g.walking, wet)
+    const lit = sky.light !== 'day' || wet
+    const rival = this.rig.opponentBody
+    this.ground.lights.driver.set(
+      this.rig.root,
+      g.walking || !g.started || g.screen === 'garage' ? undefined : car,
+      lit,
+    )
+    this.ground.lights.rival.set(rival?.visible ? rival : undefined, g.replay?.rival ?? g.trial?.duel?.rival, lit)
+    this.guide.update(this.showGuide && !backward && !g.skim && !g.replay)
+    this.effects.update(car, motion, sky.light !== 'day', g.relocation, g.walking, wet, sky.light === 'night')
   }
 
   draw(motion: number, view = this.game.focus, range = this.preset.distance, detail = this.preset.detail) {
     const { x, z } = this.game.screen === 'garage' ? this.rig.root.position : view
     const g = this.game,
       evening = this.sky.light !== 'day'
-    const now = g.started ? g.time : this.clock
+    const now = g.started ? g.sceneTime : this.clock
     this.ground.update(x, z, range)
     this.buildings.update(x, z, range, detail)
     this.landmarks.visible = x > -range - 235 && x < range + 77 && z > -range - 875 && z < range - 96
@@ -477,17 +493,25 @@ export class WorldView {
       parked,
       singleView,
     )
+    const pond = this.terrace.prepare(this.renderer, this.camera, this.level)
     // Three filters environment probes into a half-float render target.
     this.sky.update(
       this.camera,
       now,
       range,
       this.lens.supported || this.renderer.extensions.has('EXT_color_buffer_half_float'),
-      this.rig.cockpit.root.visible,
+      this.rig.cockpit.root.visible || !!pond,
     )
     this.urban?.select(singleView, this.sky.sun)
     const car = this.rig.root.position
-    this.paint.update(car.x, car.z, this.level >= 2 && !!this.scene.environment && !g.golf)
+    this.paint.update(
+      car.x,
+      car.z,
+      this.level >= 2 && !!this.scene.environment && !g.golf,
+      this.buildings.wallLight.value,
+      this.sky.air.tideSun.value,
+      this.sky.wet,
+    )
     this.renderer.info.reset()
     this.rig.cockpit.mirrors.render(
       this.renderer,
@@ -498,16 +522,22 @@ export class WorldView {
       this.clock,
       relocated,
     )
+    if (pond) this.terrace.render(this.renderer, this.camera, this.sky.sun, this.sky.hemi, this.level, pond)
+    const subject = g.replay?.car ?? g.car
     this.lens.render(
       this.scene,
       this.camera,
       this.sky.sun,
       this.postProcessing ? this.level : 0,
       evening,
-      g.car.boosting,
+      subject.boosting,
       motion,
       relocated,
       this.sky.wet,
+      subject,
+      g.options.motionBlur && (g.active || g.replay) && !g.walking ? this.rig.car.root : undefined,
+      this.rig.opponentBody,
+      this.rig.wheelTravel,
     )
   }
 }

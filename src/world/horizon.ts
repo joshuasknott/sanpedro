@@ -386,9 +386,9 @@ export class Horizon {
     this.hemi.groundColor.setHex(night ? 0xdca484 : dusk ? 0xc69e87 : 0xdfcfb9)
     this.hemi.intensity = night ? 0.4 : dusk ? 1.03 : 1.32
   }
-  update(cam: THREE.Camera, time: number, range: number, reflections: boolean, cockpit = false) {
-    // Rear-view mirrors reuse the previous main pass, including its shadows.
-    this.scissor.view = cockpit ? undefined : cam
+  update(cam: THREE.Camera, time: number, range: number, reflections: boolean, fullShadow = false) {
+    // Both the rear-view mirrors and the villa water reuse the previous shadow map.
+    this.scissor.view = fullShadow ? undefined : cam
     // Build compact reflection probes only when first used. Retain their
     // filtered versions across quick trips to the menu and lighting changes.
     const key = this.wet ? 'rain' : this.light === 'evening' ? 'evening' : 'day'

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DataTexture } from 'three'
+import { DataTexture, Mesh, MeshLambertMaterial, ShaderLib, Texture, type WebGLRenderer } from 'three'
+import { createEstates } from '../src/estates/index.ts'
+import type { Assets } from '../src/world/assets.ts'
 import { finish, finishes, Work } from '../src/estates/finishes.ts'
 import { fronts } from '../src/estates/fronts.ts'
 import { frontage, layout, type Plot } from '../src/estates/layout.ts'
@@ -9,6 +11,39 @@ import { pools } from '../src/estates/pools.ts'
 import { walls } from '../src/estates/walls.ts'
 import { distance, inside } from '../src/math.ts'
 import { loadStreets } from './fixture.ts'
+
+test('storm and relief changes reach existing and newly streamed street walls without a material swap', () => {
+  const plaster = new Texture()
+  const dusk = { value: 0 }
+  const { root, update } = createEstates({ streets: loadStreets(), textures: { plaster } } as Assets, dusk)
+  function wallsAt(x: number, z: number, detail: number, wet: boolean) {
+    update(x, z, 0, 121, !!dusk.value, detail, wet)
+    const found = new Set<MeshLambertMaterial>()
+    root.traverseVisible((mesh) => {
+      if (mesh instanceof Mesh && mesh.material.name === 'Guadalmina · muros y cancelas') found.add(mesh.material)
+    })
+    assert.equal(found.size, 1)
+    return [...found][0]
+  }
+  const material = wallsAt(-1334, 1073, 135, false)
+  const shader = { ...ShaderLib.lambert, uniforms: {} } as Parameters<typeof material.onBeforeCompile>[0]
+  material.onBeforeCompile(shader, {} as WebGLRenderer)
+  const { uniforms } = shader
+  assert.equal(uniforms.grit.value, plaster)
+  assert.equal(uniforms.estateRain.value, 0)
+  assert.equal(uniforms.estateDetail.value, true)
+  assert.equal(uniforms.estateDusk, dusk)
+  assert.match(shader.vertexShader, /vFinish\s*=\s*finishPlane/)
+  assert.equal(shader.fragmentShader.split('#include <map_fragment>').length, 2)
+  assert.match(shader.fragmentShader, /textureGrad\(grit/)
+  dusk.value = 1
+  assert.equal(wallsAt(-1348, 1590, 54, true), material)
+  assert.equal(uniforms.estateRain.value, 1)
+  assert.equal(uniforms.estateDetail.value, false)
+  assert.equal(wallsAt(-1334, 1073, 103, false), material)
+  assert.equal(uniforms.estateRain.value, 0)
+  assert.equal(uniforms.estateDetail.value, true)
+})
 
 const plots = layout([])
 const plans = fronts.flatMap((_, i) => frontage(i) ?? [])

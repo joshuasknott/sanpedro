@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { Assets } from '../world/assets.ts'
 import { Batch } from '../world/batch.ts'
+import { roadLightShader, type RoadLights } from '../view/road-lights.ts'
+import { asphaltGrain } from '../roadwear/asphalt.ts'
 import { CELLS, FaceIndex, TILE, kerb } from '../world/surface.ts'
 import { ink, uv } from './atlas.ts'
 import type { Frame, Track } from './path.ts'
@@ -188,7 +190,12 @@ export class Projection {
   }
 }
 
-export function paintMaterial(map: THREE.Texture, assets: Assets) {
+export function paintMaterial(
+  map: THREE.Texture,
+  assets: Pick<Assets, 'textures'>,
+  lights: RoadLights,
+  rain: THREE.IUniform<number>,
+) {
   const m = new THREE.MeshLambertMaterial({
     map,
     alphaTest: 0.36,
@@ -201,22 +208,46 @@ export function paintMaterial(map: THREE.Texture, assets: Assets) {
   })
   m.name = 'Termoplástico • desgaste'
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.tGrain = { value: assets.textures.asphalt }
-    shader.uniforms.tCrack = { value: assets.textures.worn }
+    Object.assign(shader.uniforms, lights.uniforms, { rain })
+    shader.uniforms.tAsphalt = { value: assets.textures.asphalt }
+    shader.uniforms.tWear = { value: assets.textures.worn }
     shader.vertexShader =
-      'varying vec2 paintXZ;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\npaintXZ = position.xz;')
+      'varying vec3 paintPoint;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\npaintPoint = position;')
     shader.fragmentShader =
-      'uniform sampler2D tGrain, tCrack; varying vec2 paintXZ;\n' +
-      shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-        float grit = texture2D(tGrain, paintXZ * .26).r;
-        float fissure = texture2D(tCrack, mat2(.94,-.342,.342,.94) * paintXZ * .079).r;
-        float aged = smoothstep(.016,.13,grit) * .32 + smoothstep(.035,.19,fissure) * .22;
-        diffuseColor.rgb *= .52 + aged;
+      roadLightShader +
+      'uniform float rain; uniform sampler2D tAsphalt, tWear; varying vec3 paintPoint;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+        vec2 p = paintPoint.xz;
+        ${asphaltGrain}
+        // Recessed pigment wears through over open cracks. Fade towards
+        // intact chalk as the footprint grows, keeping the atlas silhouette
+        // and alpha test stable on distant lines, digits and arrows.
+        vec2 span = fwidth(p);
+        float closeUp = 1.-smoothstep(.014,.095,max(span.x,span.y));
+        float tooth = smoothstep(.041,.077,fresh.r);
+        float chalk = .63+.17*tooth+.12*(smoothstep(.066,.149,cracks.r)-.5);
+        float loss = max(.68*fissure,.41*(1.-smoothstep(.035,.051,fresh.r)));
+        // Thermoplastic sheds water a little faster than the surrounding asphalt.
+        float water = rain * (.48 - .12 * tooth - .12 * fissure);
+        diffuseColor.rgb *= mix(.72,chalk*(1.-loss),closeUp) * (1.-.61*water);
       `,
-      )
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+        // A stripe lies above the ground in the colour buffer. Carry lamp
+        // spill and reflection coverage through the same alpha-tested edge.
+        float film = water * (.14+.72*water);
+        outgoingLight += roadLight(paintPoint,toDriver,driverLamp,diffuseColor.rgb,film)
+                       + roadLight(paintPoint,toRival,rivalLamp,diffuseColor.rgb,film);
+        #include <opaque_fragment>
+        if (water>0.) gl_FragColor.a=1.+water;
+      `,
+        )
   }
   return m
 }

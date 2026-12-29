@@ -1,4 +1,5 @@
 import { assetURL } from '../files.ts'
+import { bindReplay } from './replay.ts'
 import { bindGolf } from '../links/panel.ts'
 import { bindStoneScreen } from '../skim/panel.ts'
 import { album, bindPostcard, retryPostcard, savePostcard } from './album.ts'
@@ -13,6 +14,7 @@ import { cameraLabel, lightLabel } from '../game/labels.ts'
 import { paints, spots } from '../game/events.ts'
 import { lights, rivals, settings, tracks } from '../game/save.ts'
 import type { Action } from '../game/controls.ts'
+import { fixedDt } from '../game/physics.ts'
 import { bindSearch, type MapPin } from './search.ts'
 import type { Session, Screen } from '../game/session.ts'
 import type { WorldView } from '../view/scene.ts'
@@ -67,7 +69,9 @@ export class Interface {
       // gamepad press. Falling back to the primary map action ends a race.
       if (
         this.game.screen === 'garage' ||
-        ['share', 'enlarge', 'reduce', 'all', 'locate'].includes(el.dataset.act!)
+        ['share', 'enlarge', 'reduce', 'all', 'locate', 'replayPlay', 'replayCamera', 'replaySlow'].includes(
+          el.dataset.act!,
+        )
       )
         el.focus({ preventScroll: true })
       else el.blur()
@@ -95,7 +99,7 @@ export class Interface {
     return this.canFocus && this.view.lens.focus ? focusTapRadius : 0
   }
   get cameraControls() {
-    return this.game.active || this.game.screen === 'photo' || this.game.screen === 'garage'
+    return this.game.active || this.game.screen === 'photo' || this.game.screen === 'garage' || !!this.game.replay
   }
   get needsDisplay() {
     return this.last !== this.game.screen
@@ -159,7 +163,15 @@ export class Interface {
     }
     this.layer.innerHTML = screen(g, this.pin, lens?.supported ? !!lens.focus : undefined)
     this.drawActivity =
-      s === 'golf' ? bindGolf(this.layer, g.golf!) : s === 'skim' ? bindStoneScreen(this.layer, g) : undefined
+      s === 'golf'
+        ? bindGolf(this.layer, g.golf!)
+        : s === 'skim'
+          ? bindStoneScreen(this.layer, g)
+          : s === 'replay'
+            ? bindReplay(this.layer, g, () => {
+                this.dirty = true
+              })
+            : undefined
     this.drawActivity?.(false)
     this.displayMap()
     if (s === 'map') {
@@ -223,6 +235,16 @@ export class Interface {
 
   command(key: Action) {
     const g = this.game
+    if (key === 'left' || key === 'right') {
+      // Keep up/down for the replay buttons. The timeline itself still
+      // receives the browser's native one-frame keyboard steps.
+      if (g.replay) {
+        g.seekReplay(g.replay.frame + (key === 'left' ? -0.5 : 0.5) / fixedDt)
+        this.dirty = true
+        return
+      }
+      key = key === 'left' ? 'prev' : 'next'
+    }
     if (g.screen === 'skim') {
       const round = g.skim!
       if (key === 'cancel') this.handle('pause')
@@ -269,7 +291,7 @@ export class Interface {
       this.navigateFocus(key === 'prev')
       return
     }
-    if (key === 'hide' && (g.active || g.screen === 'photo')) {
+    if (key === 'hide' && (g.active || g.replay || g.screen === 'photo')) {
       this.hidden = !this.hidden
       this.show()
       return
@@ -283,6 +305,8 @@ export class Interface {
       this.handle('back')
       return
     }
+    if (key === 'photo' && g.replay) return this.handle('capture')
+    if (key === 'camera' && g.replay) return this.handle('replayCamera')
     if (key === 'camera' && g.screen === 'photo') return this.handle('aperture')
     if (['full', 'sound', 'lights', 'weather'].includes(key)) return this.handle(key)
     if (['start', 'pause', 'result', 'receipt'].includes(g.screen) && ['map', 'trials'].includes(key))
@@ -308,8 +332,27 @@ export class Interface {
       id = Number(val)
     this.notify()
     if (cmd !== 'horn' && cmd !== 'sound') g.cues.push('ui')
+    if (g.replay && (cmd === 'back' || cmd === 'pause')) {
+      this.flushInput()
+      g.endReplay()
+      this.show()
+      return
+    }
     let info = ''
     switch (cmd) {
+      case 'replay':
+        g.watchFinish()
+        if (g.replay) this.flushInput()
+        break
+      case 'replayPlay':
+        g.toggleReplay()
+        break
+      case 'replaySlow':
+        if (g.replay) g.replay.slow = !g.replay.slow
+        break
+      case 'replayCamera':
+        g.replay?.nextCamera()
+        break
       case 'skim':
         g.startSkimming()
         if (g.skim) this.flushInput()
@@ -528,6 +571,9 @@ export class Interface {
       case 'units':
         o.units = o.units === 'mph' ? 'km/h' : 'mph'
         break
+      case 'motionBlur':
+        o.motionBlur = !o.motionBlur
+        break
       case 'steer':
         o.steering = !o.steering
         break
@@ -626,6 +672,7 @@ export class Interface {
       [
         'quality',
         'units',
+        'motionBlur',
         'steer',
         'line',
         'ghost',
@@ -640,7 +687,7 @@ export class Interface {
       ].includes(cmd)
     )
       g.save.persistOptions()
-    const redraw = g.screen !== before || !g.playing
+    const redraw = g.screen !== before || (!g.playing && !g.replay)
     if (redraw) {
       this.show()
       if (

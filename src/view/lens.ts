@@ -1,7 +1,10 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import type { Vehicle } from '../game/physics.ts'
 import { damp } from '../math.ts'
+import { Shutter, shutterShader } from './shutter.ts'
 import { commonSamples } from './samples.ts'
+import { Glare } from './glare.ts'
 import { wetPaving } from './wet.ts'
 import { meter, defocus } from './aperture.ts'
 
@@ -117,27 +120,22 @@ const finish =
   uniform vec2 sunScreen;
   uniform float sunGain;
   uniform float evening;
-  uniform float boost;
+  uniform sampler2D glareMap;
+  uniform float glareStrength;
+  ${shutterShader}
   float luma(vec3 c){return dot(c,vec3(.213,.715,.072));}
 
   ${wetPaving}
   ${defocus}
   vec3 readColor(vec2 p,float z){
     vec4 pixel=texture2D(colorBuffer,p);
-    vec3 center=pixel.rgb;
+    vec3 center=exposeRoad(p,z,pixel.rgb);
     if(traceRain){
       vec3 pos=vec3((p*2.-1.)*lens*z,-z);
       vec3 slope=cross(dFdx(pos),dFdy(pos));
       if(pixel.a>1.04 && z<75.)center=reflection(center,pos,slope,min(1.,pixel.a-1.));
     }
-    vec2 radial=p-vec2(.5,.545);
-    if(boost>.001){
-      float amt=boost*.10*max(0.,dot(radial,radial)-.041);
-      vec2 duv=radial*amt;
-      vec3 streak=center;
-      for(int i=1;i<=6;i++)streak+=textureLod(colorBuffer,p+duv*(float(i)/6.-.37),0.).rgb;
-      center=mix(center,streak/7.,smoothstep(.14,.52,length(radial))*boost);
-    }
+
     return center;
   }
   void main(){
@@ -180,6 +178,7 @@ const finish =
       source=aperture(uv,z,source,ao);
     #endif
     vec3 col=source*(1.-ao*vec3(1.09,1.04,.95));
+    if(glareStrength>0.)col+=texture2D(glareMap,uv).rgb*glareStrength;
     // Balance the cool reflected light in shade and warm the sunlit whites.
     float l=luma(col);
     col*=mix(vec3(.955,.995,1.038),vec3(1.027,1.008,.982),smoothstep(.015,.52,l));
@@ -218,7 +217,12 @@ export class Lens {
   private level = -1
   private sun = new THREE.Vector3()
   private q = new THREE.Quaternion()
+  private glare = new Glare()
+  private shutter = new Shutter()
+  private boost = 0
   private uniforms = {
+    ...this.glare.uniforms,
+    ...this.shutter.uniforms,
     sceneDepth: { value: null as THREE.DepthTexture | null },
     colorBuffer: { value: null as THREE.Texture | null },
     skyVisibility: { value: null as THREE.Texture | null },
@@ -231,7 +235,6 @@ export class Lens {
     focusAt: { value: new THREE.Vector2() },
     sunGain: { value: 0 },
     evening: { value: 0 },
-    boost: { value: 0 },
     traceRain: { value: false },
     worldUp: { value: new THREE.Vector3(0, 1, 0) },
   }
@@ -278,6 +281,8 @@ export class Lens {
     this.halfSamples = commonSamples(counts(gl.RGBA16F), depth, limit)
   }
   release() {
+    this.glare.release()
+    this.shutter.reset()
     this.scene?.dispose()
     this.ao?.dispose()
     this.scene = this.ao = undefined
@@ -338,6 +343,10 @@ export class Lens {
     motion: number,
     reset: boolean,
     wet = false,
+    subject?: Vehicle,
+    body?: THREE.Object3D,
+    rival?: THREE.Object3D,
+    travel?: readonly number[],
   ) {
     const r = this.renderer
     // Temporary depth target on low presets at the player's current pixel
@@ -353,7 +362,7 @@ export class Lens {
     u.lens.value.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5])
     u.planes.value.set(camera.near, camera.near / camera.far)
     u.evening.value = +dusk
-    u.boost.value = reset ? 0 : damp(u.boost.value, +boosting, boosting ? 10 : 6, motion)
+    this.boost = reset ? 0 : damp(this.boost, +boosting, boosting ? 10 : 6, motion)
     this.sun
       .copy(sun.position)
       .sub(sun.target.position)
@@ -368,12 +377,16 @@ export class Lens {
       wet || sun.intensity < 1 ? 0 : forward > 0 ? THREE.MathUtils.smoothstep(margin, -0.057, 0.1) : 0
     r.setRenderTarget(this.scene)
     r.render(world, camera)
-    // Both post passes overwrite their entire target with depth testing disabled.
+    if (level >= 3 && body && subject && !focus)
+      this.shutter.frame(camera, body, rival, motion, subject.speed, this.boost, reset, subject.steer, travel)
+    else this.shutter.reset()
+    // The post passes overwrite their entire target with depth testing disabled.
     const autoClear = r.autoClear
     r.autoClear = false
     try {
       r.setRenderTarget(this.ao)
       this.shade.render(r)
+      this.glare.render(r, this.scene, level, dusk, wet, u.sunGain.value)
       r.setRenderTarget(null)
       if (focus) {
         u.focusAt.value.set(focus.x, 1 - focus.y)

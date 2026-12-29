@@ -195,30 +195,46 @@ export function createEffects(streets: Streets) {
     sn: number,
     dir: number,
     intensity: number,
+    speed: number,
+    braking: boolean,
     dt: number,
     elapsed: number,
   ) {
     const { x, y, z, kind } = contacts[side]
     if (gap > 0.052 || (kind !== 1 && kind !== 6)) return
-    mist[side] += dt * 72 * Math.sqrt(intensity)
+    // Keep the spacing tight enough for a connected wake at motorway speeds.
+    // Within a long frame distribute the spray along the contact path.
+    const rate = Math.min(180, Math.max(72, speed * 5)) * Math.sqrt(intensity)
+    mist[side] += dt * rate
     while (mist[side] >= 1) {
       mist[side]--
+      const lag = mist[side] / rate
+      const backstep = dir * (0.14 + speed * lag)
       const out = (side * 2 - 1) * (0.45 + rand() * (0.8 + intensity))
       const back = dir * (0.8 + rand() * 1.6)
       spray.water(
         rand,
-        x + sn * dir * 0.14,
+        x + sn * backstep,
         y + 0.075,
-        z + cs * dir * 0.14,
+        z + cs * backstep,
         cs * out + sn * back,
         -sn * out + cs * back,
         intensity,
-        elapsed,
+        elapsed - lag,
+        braking,
       )
     }
   }
 
-  function update(car: Vehicle, dt: number, evening: boolean, relocation: number, walking: boolean, wet = false) {
+  function update(
+    car: Vehicle,
+    dt: number,
+    evening: boolean,
+    relocation: number,
+    walking: boolean,
+    wet = false,
+    night = false,
+  ) {
     const relocated = previous !== relocation || root.visible !== !walking
     if (relocated || (dt > 0 && wet !== raining)) {
       raining = wet
@@ -270,8 +286,8 @@ export function createEffects(streets: Streets) {
         if (gap === undefined) continue
         if (wet) {
           const dir = Math.sign(car.speed)
-          wetTyre(0, gap, cs, sn, dir, water, dt / n, dt * t)
-          wetTyre(1, -gap, cs, sn, dir, water, dt / n, dt * t)
+          wetTyre(0, gap, cs, sn, dir, water, speed, car.braking, dt / n, dt * t)
+          wetTyre(1, -gap, cs, sn, dir, water, speed, car.braking, dt / n, dt * t)
         } else {
           tyre(car, 0, gap, cs, sn, speed, scrub, dt / n)
           tyre(car, 1, -gap, cs, sn, speed, scrub, dt / n)
@@ -284,7 +300,7 @@ export function createEffects(streets: Streets) {
     tracks.flush(time)
     exhaust(car, dt, evening)
     fire.flush()
-    spray.update(dt, evening)
+    spray.update(dt, evening, night)
   }
   return { root, update }
 }

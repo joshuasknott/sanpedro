@@ -1,8 +1,30 @@
 import type { MeshPhysicalMaterial } from 'three'
 
+// The aligned flakes darken off-axis under the lacquer. Model their aggregate
+// response, not individual glints that alias as the car moves. The lower panels
+// get less indirect fill beside the car's shadow. Leave the clearcoat's own
+// Fresnel term and the reflected street above both effects.
+const basecoat = `
+  #include <aomap_fragment>
+  float oblique = 1. - saturate(dot(geometryNormal, geometryViewDir));
+  float pigment = 1. - oblique * (.34 + .26 * oblique);
+  float fill = pigment * mix(.58, 1., smoothstep(.13, .61, bodyPoint.y));
+  reflectedLight.directDiffuse *= pigment;
+  reflectedLight.directSpecular *= pigment;
+  reflectedLight.indirectDiffuse *= fill;
+  reflectedLight.indirectSpecular *= fill;
+`
+
 // Stripe coordinates stay in body space, so the coachwork, lamp pods and
 // cockpit view share one design. Coverage is smoothed at sub-pixel widths.
 export function fitLivery(enamel: MeshPhysicalMaterial, cockpit = false, rival = false) {
+  // A broad, coloured flake lobe below a sharper, neutral surface. Only the
+  // latter should fall within PaintReflections' .175 roughness cutoff.
+  enamel.metalness = 0.54
+  enamel.roughness = 0.365
+  enamel.specularIntensity = 0.58
+  enamel.clearcoat = 1
+  enamel.clearcoatRoughness = 0.126
   const enabled = { value: 0 }
   enamel.onBeforeCompile = (shader) => {
     shader.uniforms.paintLimit = enabled
@@ -64,6 +86,7 @@ export function fitLivery(enamel: MeshPhysicalMaterial, cockpit = false, rival =
       }
     `,
       )
+    shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', basecoat)
   }
   enamel.customProgramCacheKey = () => (cockpit ? 'riviera-hood' : 'riviera-body')
   return (stripes: boolean) => {

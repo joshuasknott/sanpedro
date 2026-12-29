@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { waterMaterial } from '../estates/pools.ts'
 import { cos, sin } from './site.ts'
+import { poolUniforms } from './mirror.ts'
 import { rimShader } from './waterline.ts'
 
 export type Lighting = {
@@ -74,21 +75,26 @@ export function coat<T extends THREE.Material>(
   declarations: string,
   finish: string,
   mapFragment = '#include <map_fragment>',
+  extra?: Record<string, THREE.IUniform>,
 ) {
   const probeMix = new THREE.Uniform(1)
   m.userData.probeMix = probeMix
   m.name = 'Azahar · ' + name
   m.customProgramCacheKey = () => 'azahar-' + name
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      azSky: { value: lighting.map },
-      azDisplays: { value: lighting.rooms },
-      poolRim: { value: lighting.rim },
-      azHeight: { value: lighting.height },
-      dusk: lighting.night,
-      shower: lighting.wet,
-      probeMix,
-    })
+    Object.assign(
+      shader.uniforms,
+      {
+        azSky: { value: lighting.map },
+        azDisplays: { value: lighting.rooms },
+        poolRim: { value: lighting.rim },
+        azHeight: { value: lighting.height },
+        dusk: lighting.night,
+        shower: lighting.wet,
+        probeMix,
+      },
+      extra,
+    )
     shader.vertexShader =
       'uniform float azHeight;\n' +
       varyings +
@@ -114,7 +120,7 @@ export function coat<T extends THREE.Material>(
   return m
 }
 
-export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
+export function poolWater(lighting: Lighting, refraction: THREE.Texture, projection = poolUniforms()) {
   const m = waterMaterial(refraction)
   m.normalScale.set(0.109, 0.096)
   m.specular.setHex(0xd5f4fa)
@@ -123,7 +129,12 @@ export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
     m,
     lighting,
     'alberca',
-    rimShader,
+    rimShader +
+      `
+    uniform mat4 gardenProjection;
+    uniform sampler2D gardenImage;
+    uniform float gardenGain;
+    `,
     `
     vec3 worldN = inverseTransformDirection(normal,viewMatrix);
     vec3 n = vec3(dot(worldN.xz,vec2(${cos},${sin})),worldN.y,
@@ -134,11 +145,27 @@ export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
     // door pools stay calmer than the open water between the palms.
     vec2 ring = vNormalMapUv * mat2(1.83,-1.22,1.22,1.83) - 1.87*vMapUv.yx;
     vec2 chisel = texture2D(normalMap,ring+n.zx*.22).xy-.5;
-    n.xz = (n.xz + chisel*(swim?.095:.139))*(swim?.82+shower*.35:.57);
+    n.xz = (n.xz + chisel*(swim?.095:.139))*(swim?.68+shower*.48:.53);
     n = normalize(n);
     float graze = 1.-clamp(abs(dot(n,sight)),0.,1.);
-    vec3 reflection = surroundings(reflect(sight,n), swim);
-    float fresnel = (swim?.056:.15) + .85*pow(graze,4.6);
+    vec3 ray = reflect(sight,n);
+    vec3 reflection = surroundings(ray, swim);
+    // Reproject the reflected camera through the moving wave normal. At
+    // grazing angles a reflected wall is much farther away than the water.
+    // Feather the last few texels back to the garden panorama.
+    if ((swim ? gardenGain : -gardenGain) > .001) {
+      vec3 delta = ray - vec3(sight.x,-sight.y,sight.z);
+      float reach = swim ? 7.8 : 2.45;
+      float distanceToEye = length(azRay);
+      float lever = distanceToEye * reach / (distanceToEye + reach);
+      vec4 q = gardenProjection * vec4(azPoint + delta * lever,1.);
+      vec2 imageUV = q.xy / max(.0001,q.w) * .5 + .5;
+      vec2 edgeDistance = min(imageUV, 1. - imageUV);
+      float coverage = smoothstep(.002,.048,min(edgeDistance.x,edgeDistance.y));
+      vec4 live = texture2D(gardenImage, imageUV);
+      reflection = mix(reflection, reflection*(1.-live.a) + live.rgb, coverage*abs(gardenGain));
+    }
+    float fresnel = (swim?.044:.14) + (swim?.91:.84)*pow(graze,4.45);
     vec2 p = azPoint.xz;
     float rim = rimDistance(p);
     // The photographed wading shelf fans out from the palm island.
@@ -161,7 +188,12 @@ export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
     // the mean floor energy so that the change in contrast never flashes.
     float lit = smoothstep(.015,.63,dusk);
     float sunlight = swim ? 1.-.72*lit : 1.;
-    float focus = (.47+.8*deep)*(1.-.81*shower)*sunlight;
+    float focus = (.38+.49*deep)*(1.-.81*shower)*sunlight;
+    // Pool caustics come from the sun. They should disappear in the tree
+    // and eave shadows instead of projecting through to the shaded floor.
+    float direct = dot(reflectedLight.directDiffuse,vec3(.21,.72,.07));
+    float bounce = dot(reflectedLight.indirectDiffuse,vec3(.21,.72,.07));
+    focus *= mix(.31,1.,smoothstep(.04,.47,direct/max(.001,direct+bounce)));
     vec3 water = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * vec3(.53,.736,.714);
     if (basin) {
       float tint = smoothstep(14.35,18.1,-foot.x+.29*(foot.y-19.));
@@ -170,7 +202,7 @@ export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
       // direct light reaches the floor under the spreading date palms.
       vec2 west = (p - vec2(-28.25,24.55))*vec2(.305,.346);
       float cover = (1.-smoothstep(.29,1.18,dot(west,west)))*sunlight;
-      vec3 poolTile = mix(vec3(.38,.884,.675),vec3(.007,.837,.615),tint);
+      vec3 poolTile = mix(vec3(.38,.884,.675),vec3(.014,.763,.562),tint);
       water *= poolTile *(1.-cover*vec3(.42,.42,.30));
     }
     // Filter the mortar lines out when individual glass tiles are smaller
@@ -212,5 +244,6 @@ export function poolWater(lighting: Lighting, refraction: THREE.Texture) {
   `,
     // Read the caustic map only at the refracted floor position.
     '',
+    projection,
   )
 }

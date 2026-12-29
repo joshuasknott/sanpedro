@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { fitRain } from '../car/beads.ts'
 import { fitLivery } from '../car/livery.ts'
 import { dashboard } from './dash.ts'
 import { instruments } from './instruments.ts'
@@ -18,6 +19,7 @@ export function createCockpit() {
     skin = leather()
   const { enamel, mirrors, parked } = coachwork(root, trim)
   const livery = fitLivery(enamel, true)
+  const beads = fitRain(enamel)
   dashboard(trim, labels)
   const readouts = instruments(root, trim, labels)
   const wheel = steering(root, trim, labels, skin)
@@ -35,6 +37,7 @@ export function createCockpit() {
   let rain: ReturnType<typeof createWindscreen> | undefined
 
   function weather(enabled: boolean, clock: number, speed: number, night: boolean, quality: number) {
+    beads(enabled && quality >= 3)
     if (enabled) rain ??= createWindscreen(root, parked)
     rain?.(enabled, clock, speed, night, quality)
   }

@@ -68,6 +68,8 @@ export class Rig {
   private eye = 0
   private zoom = 0
   private previous = ''
+  private replayLift = 0
+  private replayAngle = ''
   private follow = new THREE.Vector3()
   private target = new THREE.Vector3()
   private backward = false
@@ -104,9 +106,11 @@ export class Rig {
   private photoElevation(
     angle: number,
     targetY = this.session.streets.surface(this.session.car.x, this.session.car.z) + 0.7,
+    elevation = this.orbit.elevation,
+    radius = this.orbit.radius,
   ) {
-    const { car, streets } = this.session
-    const { elevation, radius } = this.orbit
+    const { streets, replay } = this.session
+    const car = replay?.car ?? this.session.car
     const s = Math.sin(angle),
       c = Math.cos(angle)
     const clearance = 0.3,
@@ -153,8 +157,39 @@ export class Rig {
     return result
   }
 
+  // Start behind the wing, look down the road from the driver's seat, then
+  // pull ahead of the nose. Keep the car framed when clearing a low wall or
+  // another car. The lens can rise quickly but settles back over several frames.
+  private trackFinish(height: number, dt: number, cut: boolean) {
+    const g = this.session,
+      c = this.camera
+    const r = g.replay!
+    const { car, rival, mount } = r
+    const { radius, elevation: base } = mount
+    const angle = car.yaw + mount.angle
+    const sn = Math.sin(angle),
+      cs = Math.cos(angle)
+    const y = height + 0.76
+    let lift = this.photoElevation(angle, y, base, radius)
+    for (let d = 1.85; d < radius + 0.35; d += 0.32) {
+      const x = car.x + sn * d,
+        z = car.z + cs * d
+      if (g.physics.test(x, z, 0.23, false)) lift = Math.max(lift, Math.atan2(2.35, d))
+      if (rival && Math.hypot(x - rival.x, z - rival.z) < 2.2) lift = Math.max(lift, Math.atan2(1.18, d))
+    }
+    this.replayLift = cut || r.paused ? lift : Math.max(lift, damp(this.replayLift, lift, 4, dt))
+    const reach = radius * Math.cos(this.replayLift)
+    c.position.set(car.x + sn * reach, y + radius * Math.sin(this.replayLift), car.z + cs * reach)
+    c.position.y = Math.max(c.position.y, g.streets.surface(c.position.x, c.position.z) + 0.38)
+    // Leave room below the tyres for touch controls on a short screen.
+    this.target.set(car.x, y + 0.18 - 0.49 * clamp((c.aspect - 1.5) / 0.65), car.z)
+    c.lookAt(this.target)
+    this.fov((360 / Math.PI) * Math.atan(0.37 * Math.max(1, 1.14 / c.aspect)))
+  }
+
   drag(dx: number, dy: number) {
     const g = this.session
+    if (g.replay) return g.replay.orbit(dx, dy)
     if (g.screen === 'photo' || g.screen === 'garage') {
       this.orbit.angle += dx * (g.walking ? -0.004 : 0.006)
       this.orbit.elevation = clamp(
@@ -173,6 +208,7 @@ export class Rig {
   }
 
   scroll(direction: number) {
+    if (this.session.replay) return this.session.replay.orbit(0, 0, direction)
     const o = this.orbit
     if (this.session.walking) o.fov = clamp(o.fov * Math.exp(direction * 0.0012), 15, 82)
     else o.radius = clamp(o.radius * Math.exp(direction * 0.0012), 3.2, 58)
@@ -271,10 +307,27 @@ export class Rig {
     this.footZ = w.z
   }
 
+  get wheelTravel() {
+    return this.suspension.travel
+  }
+
+  wetFinish(enabled: boolean) {
+    this.car.weather(enabled)
+    this.opponent?.car.weather(enabled)
+  }
+
+  get opponentCar() {
+    return this.opponent?.car
+  }
+
+  get opponentBody() {
+    return this.opponent?.car.root
+  }
+
   private drawOpponent(motion: number) {
     const g = this.session,
-      rival = g.trial?.duel?.rival
-    if (!rival || g.screen === 'garage' || distance(rival, g.car) > 200) {
+      rival = g.replay?.rival ?? g.trial?.duel?.rival
+    if (!rival || g.screen === 'garage' || distance(rival, g.replay?.car ?? g.car) > 200) {
       if (this.opponent) this.opponent.car.root.visible = false
       return
     }
@@ -296,14 +349,24 @@ export class Rig {
     car.root.position.set(rival.x, height + 0.012, rival.z)
     car.root.rotation.set(pitch, rival.yaw, roll, 'YXZ')
     car.setPaint([2, 7, 9].includes(g.options.paint) ? 0xff8a08 : 0x1875cb, true)
-    car.update(motion, rival.speed, rival.steer, rival.braking, g.options.lighting !== 'day' || g.options.rain)
-    pilot.root.visible = distance(rival, g.car) < 60
+    car.update(
+      motion,
+      rival.speed,
+      rival.steer,
+      rival.braking,
+      g.options.lighting !== 'day' || g.options.rain,
+      rival.gear === -1,
+      0,
+      undefined,
+      g.replay?.rivalWheelDistance,
+    )
+    pilot.root.visible = distance(rival, g.replay?.car ?? g.car) < 60
     if (pilot.root.visible) pilot.update(motion, rival.speed, rival.steer)
   }
 
   private drawGhost(motion: number) {
     const g = this.session,
-      point = g.trial?.ghost()
+      point = g.replay ? undefined : g.trial?.ghost()
     const range = point ? distance(point, g.car) : Infinity
     const behind =
       point && (point.x - g.car.x) * Math.sin(g.car.yaw) + (point.z - g.car.z) * Math.cos(g.car.yaw) > 0
@@ -358,6 +421,8 @@ export class Rig {
   update(dt: number, motion: number, lookBack: boolean) {
     const g = this.session,
       c = this.camera
+    const replay = g.replay
+    if (replay) lookBack = false
     const v =
       g.screen === 'garage'
         ? {
@@ -374,7 +439,7 @@ export class Rig {
             boosting: false,
             offroad: false,
           }
-        : g.car
+        : (replay?.car ?? g.car)
     const road = contact(g.streets, v)
     const { height, pitch, roll } = road
     const s = g.screen,
@@ -402,12 +467,15 @@ export class Rig {
       v.gear === -1,
       s === 'garage' ? 0 : g.signal,
       suspension?.travel,
+      replay?.wheelDistance,
     )
     this.pilot.root.visible = g.started && !g.walking && s !== 'garage'
     if (this.pilot.root.visible) this.pilot.update(motion, v.speed, v.steer)
     this.drawOpponent(motion)
     this.drawGhost(motion)
-    if (first) {
+    const angleCut = (replay?.view ?? '') !== this.replayAngle
+    this.replayAngle = replay?.view ?? ''
+    if (first || angleCut) {
       this.yaw = v.yaw
       this.eye = height
       this.look = this.up = this.hold = this.shock = this.zoom = 0
@@ -457,6 +525,8 @@ export class Rig {
         fov = (360 / Math.PI) * Math.atan((Math.tan((fov * Math.PI) / 360) * 0.92) / aspect)
       this.fov(fov)
       c.lookAt(this.target)
+    } else if (replay && (replay.view === 'quarter' || replay.view === 'front' || replay.view === 'orbit')) {
+      this.trackFinish(height, motion, first || angleCut)
     } else if (g.skim) {
       // The throw camera follows the stone. Keep the regular walker hidden.
       this.stepsVisible = false
@@ -481,7 +551,7 @@ export class Rig {
       this.zoom = damp(this.zoom, v.boosting ? 1 : 0, v.boosting ? 8 : 4.6, dt)
       this.sway = damp(this.sway, clamp((v.rate * v.speed) / 11, -1, 1), 6.2, dt)
       this.eye = damp(this.eye, height, 27, dt)
-      if (g.options.camera === 2 && !lookBack) {
+      if ((replay ? replay.view === 'cockpit' : g.options.camera === 2) && !lookBack) {
         const az = v.yaw + this.look
         c.position.set(
           v.x - 0.346 * Math.cos(v.yaw) + 0.195 * Math.sin(v.yaw),
@@ -505,7 +575,7 @@ export class Rig {
         )
         this.fov(64)
       } else {
-        const far = g.options.camera === 1
+        const far = !replay && g.options.camera === 1
         const portrait = clamp((1.05 - aspect) / 0.64)
         const portal = portalChase(g.garden, v, sn, cs)
         // Cross the threshold before the sliding leaf starts closing 4.95 m behind the car.

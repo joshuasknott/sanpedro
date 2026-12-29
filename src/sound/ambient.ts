@@ -214,7 +214,7 @@ export function ambience(
   }
   const surf = direction(),
     creek = direction(),
-    street = direction(0.035),
+    street = direction(0.024),
     hedge = direction()
   const leaves = layer(wind, hedge.node, 0.79)
   const ripple = layer(road, creek.node, 0.64)
@@ -247,18 +247,21 @@ export function ambience(
       if (input.sea) surf.pan(t, a.surf * 0.38)
       if (a.water) creek.pan(t, a.waterPan * 0.68)
       if (a.garden) hedge.pan(t, a.gardenPan * 0.49)
-      if (a.traffic) street.pan(t, a.trafficPan * 0.75)
+      if (a.traffic) street.pan(t, a.trafficPan * 0.83)
       const flutter = ease(0.4 + 0.34 * Math.sin(time * 0.83) + 0.26 * Math.sin(time * 1.37))
       const current = 0.5 + 0.28 * Math.sin(time * 3.13) + 0.22 * Math.sin(time * 7.27)
       leaves(t, open * a.garden * (input.rain ? 0.019 : 0.055) * flutter, 1450 + 940 * flutter, 0.24)
       ripple(t, open * a.water * (0.074 + 0.055 * current), 1040 + 1090 * current, 0.095)
       const traffic = a.traffic * open * (dark ? 0.78 : 1)
-      hum(t, traffic * humGain(a.roll), (152 + 106 * a.traffic) * a.trafficShift, 0.115)
+      // The broad tyre band crosses the listener faster than the low hum.
+      // Keep it local to the shoulder so distant traffic stays in the bed.
+      const shoulder = a.traffic * Math.abs(a.trafficPan)
+      hum(t, traffic * humGain(a.roll), (152 + 106 * a.traffic) * a.trafficShift, 0.075)
       tyres(
         t,
-        traffic * a.traffic * a.roll * (input.rain ? 0.112 : 0.074),
-        (640 + 790 * a.traffic) * a.trafficShift,
-        0.075,
+        traffic * a.traffic * a.roll * (input.rain ? 0.112 : 0.074) * (1 + shoulder),
+        (640 + 790 * a.traffic + 670 * shoulder) * a.trafficShift * (input.cockpit ? 0.72 : 1),
+        0.032,
       )
 
       if (quiet) return

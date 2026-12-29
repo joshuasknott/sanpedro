@@ -3,6 +3,7 @@ import type { Assets } from '../world/assets.ts'
 import { Batch } from '../world/batch.ts'
 import { disposeGeometry } from '../world/chunks.ts'
 import { TILE } from '../world/surface.ts'
+import type { RoadLights } from '../view/road-lights.ts'
 import { paintMaterial } from './paint.ts'
 import type { Mark, Projection } from './paint.ts'
 import { buildPosts, signMaterial } from './signs.ts'
@@ -27,10 +28,12 @@ export function streaming(
   map: THREE.Texture,
   marks: Mark[],
   posts: Post[],
+  lights: RoadLights,
+  rain: THREE.IUniform<number>,
 ) {
   const root = new THREE.Group(),
     cells = new Map<number, Cell>()
-  const paint = paintMaterial(map, assets),
+  const paint = paintMaterial(map, assets, lights, rain),
     metal = signMaterial(map)
   function cell(x: number, z: number) {
     const i = Math.floor(x / TILE),

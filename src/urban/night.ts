@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { ease, random } from '../math.ts'
+import { ease, Grid, random } from '../math.ts'
 import type { Streets } from '../world/town.ts'
 import type { Site } from './layout.ts'
 import type { Model } from './model.ts'
@@ -12,6 +12,45 @@ const width = 2048,
 const west = -3180,
   north = -1540
 const fields = new WeakMap<Streets, { tStreet: THREE.Uniform<THREE.DataTexture | null> }>()
+
+// Keep the actual bulb positions alongside the broad light pools. Each car
+// can then see a highlight travel across the roof as it goes under a lamp.
+const fixtures = new WeakMap<Streets, Grid<THREE.Vector4>>()
+const reach = 18
+
+export class PassingLights {
+  readonly value = Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0))
+  private near: THREE.Vector4[] = []
+  private distances = new Float64Array(5)
+
+  update(streets: Streets, x: number, z: number, brightness: number) {
+    const { value, near, distances: d } = this
+    for (const p of value) p.w = 0
+    if (!brightness) return
+    const candidates = fixtures.get(streets)?.at(x, z)
+    if (!candidates?.length) return
+    d.fill(reach * reach)
+    for (const p of candidates) {
+      const r = (x - p.x) ** 2 + (z - p.z) ** 2
+      let i = value.length
+      if (r >= d[i]) continue
+      while (i > 0 && r < d[i - 1]) {
+        d[i] = d[i - 1]
+        near[i] = near[i - 1]
+        i--
+      }
+      d[i] = r
+      near[i] = p
+    }
+    // Fade the fourth light through an exchange with the fifth, including
+    // a stationary car straddling two cells. The sign selects the lamp tint.
+    for (let i = 0; i < value.length && d[i] < reach * reach; i++) {
+      const power = ease((reach * reach - d[i]) / 198) * ease((d[value.length] - d[i]) / 24)
+      value[i].copy(near[i])
+      value[i].w *= brightness * power
+    }
+  }
+}
 
 // Ground and facade materials can be created before the urban models.
 export function streetUniforms(streets: Streets) {
@@ -26,6 +65,8 @@ export function streetUniforms(streets: Streets) {
 export function bakeStreetLights(streets: Streets, sites: Site[], bulbs: (s: Site) => Model['bulbs'] | undefined) {
   const sampler = streetUniforms(streets).tStreet
   if (sampler.value) return
+  const bulbsNear = new Grid<THREE.Vector4>(20)
+  fixtures.set(streets, bulbsNear)
   const pixels = new Uint8Array(width * height * 4)
   for (const s of sites) {
     const heads = bulbs(s)
@@ -43,6 +84,7 @@ export function bakeStreetLights(streets: Streets, sites: Site[], bulbs: (s: Sit
       const across = h * (lantern ? 1.12 : 0.96) * (0.93 + 0.14 * rand())
       const peak = (lantern ? 0.68 : v < 0 ? 0.42 : s.kind === 'trunk' ? 0.96 : 0.84) * (0.89 + 0.22 * rand())
       const white = lantern ? 0.16 * rand() : (v < 0 ? 0.57 : 0.81) + 0.18 * rand()
+      bulbsNear.add(x, z, new THREE.Vector4(x, s.y + h, z, lantern ? -peak : peak), reach)
       const cx = x - s.uz * throwM,
         cz = z + s.ux * throwM
       // Bound the rotated ellipse and advance in lamp space along each row.

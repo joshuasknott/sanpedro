@@ -20,6 +20,8 @@ export type Action =
   | 'confirm'
   | 'next'
   | 'prev'
+  | 'left'
+  | 'right'
   | 'trials'
   | 'full'
 
@@ -53,8 +55,8 @@ const controller: [number, Action][] = [
   [10, 'reset'],
   [12, 'prev'],
   [13, 'next'],
-  [14, 'prev'],
-  [15, 'next'],
+  [14, 'left'],
+  [15, 'right'],
 ]
 
 const triggerDown = (value: number) => value > 0.5
@@ -107,7 +109,13 @@ export class Controls {
       const k = e.code
       // Leave native editing and link activation to the browser.
       const target = (e.target as Element | null)?.tagName
-      if ((target === 'INPUT' && k !== 'Escape') || (target === 'A' && k === 'Enter')) return
+      if (target === 'INPUT' && k !== 'Escape') {
+        // On the replay timeline keep native stepping, Home and End, and
+        // allow the player to switch view or save the selected frame.
+        if ((e.target as HTMLInputElement).type !== 'range' || !['KeyC', 'KeyU', 'KeyV', 'Enter'].includes(k))
+          return
+      }
+      if (target === 'A' && k === 'Enter') return
       // A key held through an interruption can keep generating repeats.
       if (e.repeat && !this.keys.has(k)) {
         e.preventDefault()
@@ -131,7 +139,8 @@ export class Controls {
         command(commands[k])
       } else if (!gameLayer() && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) {
         e.preventDefault()
-        command(k === 'ArrowDown' || k === 'ArrowRight' ? 'next' : 'prev')
+        if (k === 'ArrowLeft' || k === 'ArrowRight') command(k === 'ArrowLeft' ? 'left' : 'right')
+        else command(k === 'ArrowDown' ? 'next' : 'prev')
       } else if (k === 'Enter' && !(document.activeElement instanceof HTMLButtonElement)) {
         e.preventDefault()
         command('confirm')

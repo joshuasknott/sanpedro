@@ -131,6 +131,7 @@ test('loss during upload and repeated restores release each shared map once per 
       if (uploads.length === 1) throw Error('GL lost')
     },
   }
+  let mirrorReleases = 0
   // Exercise the real warm-up guard and release path without a GL context.
   const view: WorldView = Object.assign(Object.create(WorldView.prototype), {
     scene,
@@ -142,16 +143,19 @@ test('loss during upload and repeated restores release each shared map once per 
     lens: { worldTarget: null, release: noop },
     lamps: { root: new THREE.Group() },
     paint: { release: noop },
+    terrace: { release: () => mirrorReleases++ },
   })
   assert.throws(() => view.prepareRoad(), /GL lost/)
   view.releaseGraphics()
   assert.deepEqual(releases, [map])
+  assert.equal(mirrorReleases, 1)
   for (let i = 0; i < 2; i++) {
     view.prepareRoad()
     view.prepareRoad()
     assert.equal(uploads.length, 3 + 2 * i)
     view.releaseGraphics()
     assert.deepEqual(releases, uploads)
+    assert.equal(mirrorReleases, i + 2)
     assert.equal(map.image, images[0])
     assert.equal(alphaMap.image, images[1])
   }

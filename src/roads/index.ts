@@ -4,16 +4,17 @@ import { atlas } from './atlas.ts'
 import { layout } from './layout.ts'
 import { Projection } from './paint.ts'
 import { lamps } from './signs.ts'
+import type { RoadLights } from '../view/road-lights.ts'
 import { streaming } from './stream.ts'
 
-export function createRoads(assets: Assets) {
+export function createRoads(assets: Assets, lights: RoadLights, rain: THREE.IUniform<number>) {
   const root = new THREE.Group()
   root.name = 'Marcas viales y señalización'
   const projection = new Projection(assets)
   const { marks, posts, solids } = import.meta.env.PROD
     ? assets.placements!.roads
     : layout(assets.streets, projection.pavedLane)
-  const scene = streaming(assets, projection, atlas(), marks, posts)
+  const scene = streaming(assets, projection, atlas(), marks, posts, lights, rain)
   const signals = lamps(posts, assets.streets)
   root.add(scene.root, signals.lenses)
   return {

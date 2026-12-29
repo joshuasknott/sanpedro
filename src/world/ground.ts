@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { RoadLights, roadLightShader } from '../view/road-lights.ts'
 import { kerb, TILE } from './surface.ts'
 import { trimBatch } from './chunks.ts'
 import { lowerKerbs } from './kerbs.ts'
@@ -7,6 +8,7 @@ import { sandTrail } from '../bajada/sand.ts'
 import { mouthDrift } from '../mouth/drift.ts'
 import { streetProfile } from './road-profile.ts'
 import { pavingShader } from './pavers.ts'
+import { asphaltShader } from '../roadwear/asphalt.ts'
 import type { Assets, Textures } from './assets.ts'
 import type { Streets } from './town.ts'
 import { streetUniforms, streetShader } from '../urban/night.ts'
@@ -108,6 +110,7 @@ function surfaceMaterial(
   air: Air,
   plants: Planting[],
   maxTextureSize: number,
+  lights: RoadLights,
 ) {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })
   const ao = contactMap(streets, plants, maxTextureSize)
@@ -124,7 +127,7 @@ function surfaceMaterial(
       tContact: ao,
       tField: clearings,
     }
-    Object.assign(shader.uniforms, air, streetUniforms(streets))
+    Object.assign(shader.uniforms, air, streetUniforms(streets), lights.uniforms)
     const b = orthoBounds
     shader.uniforms.orthoBounds = { value: new THREE.Vector4(b.x, b.z, b.w, b.h) }
     for (const [name, value] of Object.entries(maps)) shader.uniforms[name] = { value }
@@ -136,6 +139,7 @@ function surfaceMaterial(
       )
     shader.fragmentShader =
       streetShader +
+      roadLightShader +
       aerialShader +
       pavingShader +
       'uniform vec4 orthoBounds; uniform float tideClock; uniform vec3 tideSun; varying vec3 gStreet; varying vec4 gFloor; flat varying float gFinish; uniform sampler2D ' +
@@ -149,6 +153,7 @@ function surfaceMaterial(
       float k = floor(gFloor.z + 0.5);
       vec3 surf;
       float slick=0.;
+      float polish=0.;
       float trail=0.;
       float noiseA = texture2D(tSoil, p * 0.023).r;
       vec2 coord=(p-orthoBounds.xy)/orthoBounds.zw;
@@ -157,46 +162,7 @@ function surfaceMaterial(
       vec2 townUV=vec2(coord.x,1.-coord.y);
       vec2 townDx=dFdx(townUV), townDy=dFdy(townUV);
       if (k == 1.0 || k == 6.0) {
-        // Fine aggregate, a larger repair pattern and uneven sun bleaching.
-        // A single large sample of the worn map makes aggregate look like gravel.
-        vec3 fresh = texture2D(tAsphalt, p * .46).rgb;
-        vec3 cracks = texture2D(tWear, mat2(.94,-.342,.342,.94)*p*.176).rgb;
-        float wear = smoothstep(.065,.185,noiseA);
-        float repairMask = texture2D(tSoil, p*.057).r;
-        vec3 binder = vec3(.074,.075,.078) * (.92+.71*repairMask);
-        surf = mix(fresh*vec3(1.18,1.19,1.21), cracks*vec3(.67,.69,.73), .22+.21*wear);
-        surf = mix(binder, surf, .75) * (.835+.91*repairMask+.54*noiseA);
-        if(rain>.5){
-          // Aggregate pokes through the water film. Shallow depressions in
-          // the patches collect smoother pools near the wheel tracks.
-          float fleck = smoothstep(.065,.198,fresh.r);
-          float basin = .82*repairMask + .46*noiseA + .26*cracks.r;
-          slick=(.38+.58*smoothstep(.134,.221,basin))*(1.-.47*fleck);
-        }
-        if (k==6.) {
-          surf *= 1.33;
-        } else {
-          // The sign encodes lane count. Measure width at each vertex,
-          // before different signs cancel across a junction. Only the
-          // two-lane vertices contribute a wheel-track offset.
-          float width=gStreet.z;
-          float crossRoad=abs(gStreet.x);
-          float lane=.25*(width+gStreet.y);
-          float wander=clamp(.78*(repairMask-.09)+.44*(noiseA-.09),-.17,.17);
-          // One pair of softened, partly polished wheel bands per travel lane.
-          float path=abs(abs(crossRoad-lane+wander)-.765);
-          float rolled=1.-smoothstep(.035,.46,path);
-          float edge=1.-smoothstep(-.02,.51,width-crossRoad);
-          float detail=1.-smoothstep(.04,.32,fwidth(gStreet.x));
-          surf *= 1.-detail*(.118*rolled*(.55+3.8*repairMask)+.255*edge);
-          surf += vec3(.009,.007,.005)*edge*wear;
-          if(gFinish>0.) {
-            // Sediment collects against the kerb in broken, uneven bands.
-            float silt = detail*(1.-smoothstep(.02,.13+.82*repairMask,width-crossRoad));
-            surf = mix(surf, vec3(.37,.255,.155)*cracks.r, silt*(.82-.56*wear));
-          }
-          slick *= 1.-.30*detail*rolled;
-        }
+        ${asphaltShader}
       } else if (gFinish>0.) {
         // Use aggregate without the staggered joints baked into tPaving.
         vec2 aggregate=k==11. ? vec2(gStreet.x,gFloor.w) : p;
@@ -216,7 +182,11 @@ function surfaceMaterial(
           vec2 uv=vec2(gStreet.x,gStreet.y>=end ? gStreet.y-end : v)/pitch;
           if(brick) uv.x+=.5*mod(floor(uv.y),2.);
           vec2 cell=floor(uv);
-          float batch=paverGrain(cell);
+          // Average out individual castings before their colours can
+          // strobe past a moving camera. Keep the wider edge courses.
+          vec2 span=footprint/pitch;
+          float visible=1.-smoothstep(.38,1.,max(span.x,span.y));
+          float batch=mix(.5,paverGrain(cell),visible);
           float relief=paverRelief(uv,pitch,footprint,jointWidth);
           vec3 tile=gFinish==4. ? vec3(.398,.223,.127) :
                     gFinish==3. ? vec3(.287,.285,.27) :
@@ -227,7 +197,7 @@ function surfaceMaterial(
           float repair=step(.933,paverGrain(floor(cell*vec2(.25,.5))+17.));
           // Fired pieces vary in hue as well as value. Keep the grey lanes neutral.
           if(gFinish!=3.) tile.gb*=1.+(batch-.5)*(brick ? .26 : .13);
-          tile=mix(tile,vec3(.34,.284,.223),repair*.35);
+          tile=mix(tile,vec3(.34,.284,.223),repair*.35*visible);
           float margin=1.-smoothstep(.0,.35,min(gStreet.y-.28,end+.12-gStreet.y));
           surf=tile*patina*(.88+.24*batch)*relief*(1.-margin*(.30-1.05*grit));
           if(gFinish==4. && abs(p.x+1411.)<8. && abs(p.y-982.)<11.)
@@ -235,13 +205,17 @@ function surfaceMaterial(
         } else {
           // Share metre joints and the same casting shade across cap and face.
           float relief=paverRelief(vec2(gStreet.x,.5),vec2(1.),footprint,jointWidth+.003);
-          float shade=paverGrain(vec2(floor(gStreet.x),.38));
+          float shade=mix(paverGrain(vec2(floor(gStreet.x),.38)),.5,smoothstep(.38,1.,footprint.x));
           surf=mix(vec3(.241,.226,.202),vec3(.338,.329,.307),shade)*patina*relief;
-          if(k==11.) surf*=.35+.59*smoothstep(.02,.97,gStreet.y);
-          else {
+          if(k==11.) {
+            // Mineral splash reaches a little way up the lower face.
+            float splash=1.-smoothstep(.02,.12+1.6*grit,gStreet.y);
+            surf*=.35+.59*smoothstep(.02,.97,gStreet.y);
+            surf*=1.-splash*vec3(.09,.16,.23);
+          } else {
             // Weathered nose with a narrow highlight and a darker bed at the bricks.
             float lip=abs(gStreet.y);
-            surf*=.79+.21*smoothstep(.0,.075,.28-lip)+.12*(1.-smoothstep(.0,.036,lip));
+            surf*=.79+.21*smoothstep(.0,.075,.28-lip)+(.04+.52*grit)*(1.-smoothstep(.0,.036,lip));
           }
         }
       } else if (k == 2.0 || k >= 11.0) {
@@ -391,6 +365,17 @@ function surfaceMaterial(
         // under trees. Keep direct sun, headlamps and wet reflections intact.
         if((k==1. || k==6.) && rain<.5 && lowSun+night==0.)
           outgoingLight+=reflectedLight.indirectDiffuse*vec3(.10,.035,-.035);
+        if(k==1. && rain<.5) {
+          // At grazing angles polished stones pick up the sky. Only
+          // surfaces in direct light catch the broad reflection of the sun.
+          vec3 eye=normalize(cameraPosition-vec3(p.x,gFloor.w,p.y));
+          float grazing=1.-clamp(eye.y,0.,1.);
+          float lobe=max(0.,dot(eye,reflect(-tideSun,vec3(0.,1.,0.))));
+          lobe*=lobe;
+          lobe*=lobe;
+          outgoingLight+=grazing*grazing*(.025+.11*polish)*
+            (.15*atmosphere*contactShade+2.*lobe*lobe*reflectedLight.directDiffuse);
+        }
         vec3 pool=vec3(0.);
         if(lowSun + night > .0) {
           pool=streetGround(gFloor.xy)*mix(.32,1.,night);
@@ -404,6 +389,12 @@ function surfaceMaterial(
           float scatter=pow(clamp(dot(view,reflect(-tideSun,vec3(0.,1.,0.))),0.,1.),14.);
           vec3 glint=atmosphere*(fresnel+.47*scatter);
           outgoingLight+=slick*contactShade*(glint+pool*(.049+.12*fresnel));
+        }
+        if(k==1. || k==6. || k==5.){
+          vec3 surfacePoint=vec3(p.x,gFloor.w,p.y);
+          float layer=slick*(.14+.72*slick);
+          outgoingLight+=roadLight(surfacePoint,toDriver,driverLamp,diffuseColor.rgb,layer)
+                        +roadLight(surfacePoint,toRival,rivalLamp,diffuseColor.rgb,layer);
         }
         #include <opaque_fragment>
         // The off-screen RGBA16F target can hold coverage above one. The
@@ -485,6 +476,7 @@ export function groundTile(streets: Streets, src: Int16Array, start: number) {
 }
 
 export class Ground {
+  readonly lights = new RoadLights()
   root = new THREE.Group()
   private tiles = new Map<number, Tile>()
   private assets: Assets
@@ -494,7 +486,7 @@ export class Ground {
   private previousZ = NaN
   constructor(assets: Assets, air: Air, plants: Planting[], maxTextureSize: number) {
     this.assets = assets
-    this.mat = surfaceMaterial(assets.textures, assets.streets, air, plants, maxTextureSize)
+    this.mat = surfaceMaterial(assets.textures, assets.streets, air, plants, maxTextureSize, this.lights)
     const buffer = assets.ground
     let i = 0
     while (i < buffer.length) {

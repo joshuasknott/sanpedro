@@ -8,7 +8,7 @@ const rubber = new THREE.Color(0xc4c6cb),
   earth = new THREE.Color(0xc1996e)
 const sand = new THREE.Color(0xe1c395),
   vapour = new THREE.Color(0xafa9a6),
-  droplets = new THREE.Color(0xbacddd)
+  droplets = new THREE.Color(0xa3b1bb)
 const dusk = new THREE.Color(1.05, 0.71, 0.51)
 
 export function createSpray(streets: Streets) {
@@ -26,6 +26,7 @@ export function createSpray(streets: Streets) {
     angle: 0,
     size: 0,
     alpha: 0,
+    lit: false,
     tint: rubber,
   }))
   const stones = Array.from({ length: 64 }, () => ({
@@ -80,16 +81,21 @@ export function createSpray(streets: Streets) {
     vz: number,
     intensity: number,
     elapsed: number,
+    braking: boolean,
   ) {
     const p = puff(x, y, z, vx, vz)
     // The whole pool advances once at frame end. Account for when the tyre
     // crossed this point so even a long frame leaves a fresh tail.
     p.age = -elapsed
     p.life = 0.22 + intensity * 0.11 + rand() * 0.09
-    p.vy = 0.8 + intensity * 0.7 + rand() * 0.7
+    // Most water skims the surface. Finer mist entrained in the turbulent
+    // air behind the diffuser catches the stop lamps as it rises.
+    const fine = rand() < 0.58
+    p.lit = braking
+    p.vy = 0.77 + intensity * (fine ? 1.65 : 0.42) + rand() * 0.6
     p.angle = rand() * Math.PI * 2
-    p.size = (0.38 + intensity * 0.27) * (0.8 + 0.4 * rand())
-    p.alpha = (0.055 + intensity * 0.17) * (0.78 + 0.44 * rand())
+    p.size = (0.39 + intensity * (fine ? 0.52 : 0.19)) * (0.84 + 0.32 * rand())
+    p.alpha = (0.041 + intensity * (fine ? 0.086 : 0.134)) * (0.8 + 0.34 * rand())
     p.tint = droplets
   }
 
@@ -133,7 +139,7 @@ export function createSpray(streets: Streets) {
     q.bounce = false
   }
 
-  function update(dt: number, evening: boolean) {
+  function update(dt: number, evening: boolean, night: boolean) {
     const drag = Math.exp(-2.7 * dt)
     for (let i = 0; i < puffs.length; i++) {
       const p = puffs[(next + i) % puffs.length]
@@ -143,20 +149,26 @@ export function createSpray(streets: Streets) {
       }
       const t = p.age / p.life
       colour.copy(p.tint)
-      if (evening) colour.multiply(dusk)
+      if (evening && p.tint !== droplets) colour.multiply(dusk)
       const alpha = p.alpha * ease(t * 12) * (1 - t) ** 1.45
       if (p.tint === droplets) {
+        // Water scatters the local light. At night it is brightest under
+        // the lamps, then cools and falls back into the darker street.
+        if (night) colour.multiplyScalar(0.115)
+        else if (evening) colour.multiplyScalar(0.79)
+        const tail = 1 - ease(t * 3.15)
+        colour.r += (p.lit ? 0.31 : 0.035) * tail
         // A low arc relative to the sampled road, widening as the spray settles.
         const travel = p.age * (1 - 0.5 * t)
         clouds.add(
           p.x + p.vx * travel,
           p.y + p.vy * p.age * (1 - t),
           p.z + p.vz * travel,
-          p.size * (0.32 + 0.68 * t),
+          p.size * (0.37 + 0.63 * Math.sqrt(t)),
           colour,
           alpha,
           p.angle,
-          t,
+          -1 - t,
         )
         continue
       }

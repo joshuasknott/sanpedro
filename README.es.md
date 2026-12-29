@@ -42,6 +42,12 @@ Pulsa **M** y elige **Mi ubicación** para ver el siguiente giro. Puedes marcar 
 
 Las rutas largas siguen una red de aceras y senderos. Fuera de ella, el juego busca rutas cortas y te sugiere volver al coche si no encuentra un camino.
 
+## Vuelve a ver la llegada
+
+Al terminar un duelo o una contrarreloj, elige **Ver llegada** para repetir los últimos 14 segundos. Pulsa **½×** para ver un adelantamiento a cámara lenta. Arrastra la barra de tiempo para parar la imagen o pulsa izquierda y derecha en la cruceta del mando para saltar medio segundo. Con la barra seleccionada, las flechas del teclado permiten avanzar o retroceder fotograma a fotograma.
+
+Pulsa **C** o el botón **Y** del mando para cambiar de cámara. Arrastra la imagen o mueve el stick derecho para girar alrededor del coche. Usa la rueda del ratón o pellizca la pantalla para ajustar el zoom. Pulsa **V** para guardar un PNG sin los controles y **Esc** para volver al resultado. La repetición se conserva en memoria mientras estés en la pantalla de resultados. Solo cuenta la carrera original.
+
 ## Reta a un amigo
 
 Termina una **Contrarreloj**, pulsa **Copiar enlace del reto** y comparte el enlace. Al abrirlo, tu amigo verá el **Tiempo a batir** y podrá pulsar **Empezar reto**. El fantasma sigue una trazada grabada y ajusta el ritmo para pasar por cada control en el mismo instante que tú. Si tu amigo mejora la marca, puede enviarte su propio enlace.
@@ -79,7 +85,7 @@ Los mandos compatibles vibran brevemente al cambiar de marcha, chocar, activar e
 
 En el **modo foto** puedes cambiar la luz y el tiempo sin mover el coche. En dispositivos compatibles, pulsa el botón del diafragma o **C** para desenfocar el fondo. Toca lo que quieras enfocar o haz clic en ello. **Guardar foto** descarga un PNG sin los controles.
 
-En **Ajustes → Gráficos**, empieza con **Auto**. Si el juego va a tirones, prueba **Eco**. Con **Alta** o **Ultra** verás más lejos y las sombras tendrán más detalle. Mantén activada la aceleración por hardware del navegador.
+En **Ajustes → Gráficos**, empieza con **Auto**. Si el juego va a tirones, prueba **Eco**. Con **Alta** o **Ultra** verás más lejos y las sombras tendrán más detalle. Mantén activada la aceleración por hardware del navegador. Si quieres una imagen más nítida a gran velocidad, desactiva **Desenfoque de movimiento** en Ajustes. Esta opción empieza desactivada si has pedido reducir el movimiento en tu dispositivo.
 
 ## Del paseo marítimo a la plaza de la Iglesia
 

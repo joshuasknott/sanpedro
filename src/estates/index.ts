@@ -6,7 +6,8 @@ import { Batch } from '../world/batch.ts'
 import { Chunks, trimBatch } from '../world/chunks.ts'
 import { fadeLimit } from '../world/region.ts'
 import { pista, pistaRing } from '../recent/pista.ts'
-import { finish, finishes, privetShader, Work } from './finishes.ts'
+import { finishVertex } from '../villas/finish.ts'
+import { finish, finishes, estateMap, estateNormal, estateLight, Work } from './finishes.ts'
 import { entrance } from './gates.ts'
 import { layout } from './layout.ts'
 import type { Plot, Solid } from './layout.ts'
@@ -62,26 +63,31 @@ export function createEstates({ streets, textures }: Assets, dusk: THREE.IUnifor
   const rain = new THREE.Uniform(0)
   surveyWater(water, textures?.pools, dusk, rain)
   const lamps = new THREE.Uniform(0)
+  const relief = new THREE.Uniform(false)
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, streetUniforms(streets), {
       lampScale: lamps,
       privet: { value: textures?.privet },
+      grit: { value: textures?.plaster },
+      estateRain: rain,
+      estateDusk: dusk,
+      estateDetail: relief,
     })
     shader.vertexShader =
+      finishVertex +
       'varying vec3 site;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nsite=position;')
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nsite=position; vFinish=finishPlane(position,normal);',
+      )
     shader.fragmentShader =
       streetShader +
-      'uniform sampler2D privet; uniform float lampScale; varying vec3 site;\n' +
-      shader.fragmentShader.replace('#include <map_fragment>', privetShader).replace(
-        '#include <opaque_fragment>',
-        `
-        if(lampScale>.0) outgoingLight+=diffuseColor.rgb*streetWall(site,inverseTransformDirection(normal, viewMatrix))*lampScale;
-        #include <opaque_fragment>
-      `,
-      )
+      'uniform sampler2D privet, grit; uniform float lampScale, estateRain, estateDusk; uniform bool estateDetail; varying vec3 site; varying vec2 vFinish;\n' +
+      shader.fragmentShader
+        .replace('#include <map_fragment>', estateMap)
+        .replace('#include <normal_fragment_maps>', estateNormal)
+        .replace('#include <opaque_fragment>', estateLight)
   }
-
   const plots = layout(solids)
   const basins = pools(streets, solids)
   const probes = new Map(poolProbes(basins).map(({ pool, x, z, radius }, i) => [pool, [x, z, i + 1, radius]]))
@@ -190,6 +196,7 @@ export function createEstates({ streets, textures }: Assets, dusk: THREE.IUnifor
     wet = false,
   ) {
     rain.value = wet ? 1 : 0
+    relief.value = detail >= 100
     main.update(x, z, range)
     const close = clamp(detail, 50, 190)
     near.update(x, z, close)

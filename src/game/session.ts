@@ -27,6 +27,7 @@ import { Skimming, nearby, stations } from '../skim/round.ts'
 import type { Sample } from '../links/lie.ts'
 import { Duel } from './duel.ts'
 import { Trial } from './trial.ts'
+import { FinishReplay } from './replay.ts'
 import type { Challenge } from './challenge.ts'
 
 export type Destination = Point & { name?: string; area?: string; parking?: boolean; walkRadius?: number }
@@ -50,6 +51,7 @@ export type Screen =
   | 'events'
   | 'map'
   | 'result'
+  | 'replay'
   | 'courier'
   | 'receipt'
   | 'photo'
@@ -157,11 +159,24 @@ export class Session {
     if (paints[this.options.paint].need > this.points) this.options.paint = 0
   }
 
+  get replay() {
+    return this.screen === 'replay' ? this.trial?.replay : undefined
+  }
+  get sceneTime() {
+    const replay = this.replay
+    return replay ? this.time - replay.duration + replay.elapsed : this.time
+  }
   get focus(): Pose {
+    if (this.replay) return this.replay.car
     return this.skim?.site ?? this.golf?.focus ?? (this.walking ? this.walker : this.car)
   }
   get playing() {
-    return this.active || this.screen === 'golf' || this.screen === 'skim'
+    return (
+      this.active ||
+      this.screen === 'golf' ||
+      this.screen === 'skim' ||
+      (this.screen === 'replay' && !this.replay?.paused)
+    )
   }
   get options() {
     return this.save.options
@@ -597,6 +612,7 @@ export class Session {
     const event = this.races[index]
     this.reward = undefined
     this.trial = new Trial(event, this.save, this.pace[event.id], duel ? undefined : challenge)
+    this.trial.replay = new FinishReplay(this.physics, duel)
     this.retryChallenge = this.trial.challenge
     this.physics.moving.length = 0
     this.resetCar(event.route.at(0, 1))
@@ -605,6 +621,31 @@ export class Session {
       this.trial.chooseRival(this.save)
     }
     this.cues.push('tick')
+  }
+
+  watchFinish() {
+    if (this.screen !== 'result' || !this.trial?.finished || !this.trial.replay?.available) return
+    this.trial.replay.start()
+    this.relocation++
+    this.screen = 'replay'
+  }
+
+  seekReplay(frame: number) {
+    // A scrub is a cut. Don't smear the old camera or draw skids between the two frames.
+    if (this.replay?.seek(frame)) this.relocation++
+  }
+
+  toggleReplay() {
+    const r = this.replay
+    if (!r) return
+    if (r.paused && r.frame === r.lastFrame) this.seekReplay(0)
+    r.paused = !r.paused
+  }
+
+  endReplay() {
+    if (this.screen !== 'replay') return
+    this.screen = 'result'
+    this.relocation++
   }
 
   rescue() {
@@ -624,6 +665,7 @@ export class Session {
       } else {
         this.resetCar(race.route.at(Math.min(race.last + 1, race.route.length - 1), 1), false)
       }
+      race.replay?.clear()
       race.progress = race.last
       race.perfect = false
       this.say(tr('Back on course', 'De nuevo en carrera'))
@@ -886,6 +928,10 @@ export class Session {
 
   step(dt: number, input: Input) {
     if (!this.playing) return
+    if (this.screen === 'replay') {
+      if (!this.replay?.advance()) this.endReplay()
+      return
+    }
     this.time += dt
     if (this.skim) {
       const s = this.skim,
@@ -934,6 +980,7 @@ export class Session {
     if (this.trial) {
       const race = this.trial
       const sound = race.update(dt, this.car, this.save)
+      if (race.time >= 0) race.replay?.record(this.car, race.duel?.rival)
       if (sound) {
         this.cues.push(sound)
         if (sound === 'finish') {

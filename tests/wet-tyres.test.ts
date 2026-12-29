@@ -69,6 +69,52 @@ test('rolling water trails the tyres on sloped asphalt in either direction and f
   }
 })
 
+test('high-speed water remains connected at low frame rates without filling the particle pool', () => {
+  const { car, frame, wake } = drive(47)
+  frame(0)
+  for (let i = 0; i < 10; i++) frame(0.1, true)
+  const {
+    attributes: { origin },
+    instanceCount,
+  } = wake.geometry
+  assert.ok(instanceCount < origin.count)
+  for (const side of [-1, 1]) {
+    const samples = []
+    for (let i = 0; i < instanceCount; i++) {
+      const back = origin.getZ(i) - car.z - axles[1].z
+      if (Math.sign(origin.getX(i)) === side && back < 5) samples.push(back)
+    }
+    samples.sort((a, b) => a - b)
+    assert.ok(samples.length > 13)
+    assert.ok(samples[0] > 0 && samples[0] < 0.53)
+    for (let j = 1; j < samples.length; j++) assert.ok(samples[j] - samples[j - 1] < 0.49)
+  }
+})
+
+test('a wet wake dims at night, with local red spill when the brakes engage', () => {
+  function sample(brake: boolean, night: boolean) {
+    const { car, wake, update } = drive(33)
+    car.braking = brake
+    for (let j = 0; j < 8; j++) {
+      car.z += car.vz / 60
+      update(car, 1 / 60, night, 1, false, true, night)
+    }
+    const {
+      attributes: { tint, motion },
+      instanceCount: n,
+    } = wake.geometry
+    assert.ok(n > 10)
+    for (let i = 0; i < n; i++) assert.ok(motion.getZ(i) <= -1 && motion.getZ(i) >= -2)
+    return [tint.getX(n - 1), tint.getX(0), tint.getY(n - 1)]
+  }
+  const light = sample(false, false),
+    dark = sample(false, true),
+    brake = sample(true, true)
+  assert.ok(dark[2] < light[2] * 0.25)
+  assert.ok(brake[0] > dark[0] && brake[0] > brake[1])
+  assert.equal(brake[2], dark[2])
+})
+
 test('rain replaces skid smoke and dirt with speed- and slip-dependent spray only on loaded asphalt', () => {
   function rolling(speed: number, slip = 0, kind = 1) {
     const rig = drive(speed, kind)

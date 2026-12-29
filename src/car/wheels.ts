@@ -25,10 +25,12 @@ function lathe(batch: Batch, rings: Ring[], n = 48) {
 
 function tyre() {
   const rubber = new Batch()
-  const tread = 0x242528,
-    side = 0x222326,
-    bead = 0x151619,
-    ridge = 0x303136
+  // Scrubbed tread and raised mouldings catch more light than the recessed
+  // bead. Keep this variation on the existing rings so it is stable at speed.
+  const tread = 0x383837,
+    side = 0x2b2b2c,
+    bead = 0x19191a,
+    ridge = 0x3a3a39
   lathe(
     rubber,
     [
@@ -195,7 +197,7 @@ export function wheelGeometry() {
 
 export function wheels(parent: Group, geometry: ReturnType<typeof wheelGeometry>) {
   const metal = new MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.75 })
-  const rubber = new MeshStandardMaterial({ vertexColors: true, roughness: 0.82 })
+  const rubber = new MeshStandardMaterial({ vertexColors: true, roughness: 0.71 })
   const ceramic = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.32 })
   const tyres = new InstancedMesh(geometry.tyre, rubber, 4)
   const rims = new InstancedMesh(geometry.rim, metal, 4)
@@ -211,10 +213,11 @@ export function wheels(parent: Group, geometry: ReturnType<typeof wheelGeometry>
   const transform = new Object3D()
   const spin = [0, 0]
   let lastYaw: number | undefined
+  let lastReplay: number | undefined
   // Suspension settles even at rest. Remember values, since the player
   // reuses the same four offsets from frame to frame.
   const lastTravel = [0, 0, 0, 0]
-  return (distance: number, yaw: number, travel?: readonly number[]) => {
+  return (distance: number, yaw: number, travel?: readonly number[], replayDistance?: number) => {
     let moved = yaw !== lastYaw
     for (let i = 0; i < 4; i++) {
       const offset = travel?.[i] ?? 0
@@ -223,11 +226,14 @@ export function wheels(parent: Group, geometry: ReturnType<typeof wheelGeometry>
         moved = true
       }
     }
-    if (!distance && !moved) return
+    if (!distance && !moved && lastReplay === replayDistance) return
+    lastReplay = replayDistance
     let i = 0
     for (let axle = 0; axle < axles.length; axle++) {
       const a = axles[axle]
-      spin[axle] = (spin[axle] - distance / a.radius) % tau
+      // Reviewing a race never turns the parked result's wheels.
+      if (replayDistance === undefined) spin[axle] = (spin[axle] - distance / a.radius) % tau
+      const phase = replayDistance === undefined ? spin[axle] : (-replayDistance / a.radius) % tau
       for (const side of sides) {
         // Turn left-hand wheels around instead of using a negative instance
         // scale. Spin about each local axle before applying the steering yaw.
@@ -239,7 +245,7 @@ export function wheels(parent: Group, geometry: ReturnType<typeof wheelGeometry>
           transform.updateMatrix()
           calipers.setMatrixAt(i, transform.matrix)
         }
-        transform.rotation.set(spin[axle] * side, angle, 0, 'YXZ')
+        transform.rotation.set(phase * side, angle, 0, 'YXZ')
         transform.updateMatrix()
         rims.setMatrixAt(i, transform.matrix)
         tyres.setMatrixAt(i++, transform.matrix)

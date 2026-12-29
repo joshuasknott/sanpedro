@@ -14,6 +14,7 @@ const sizes = [
   [667, 375],
   [844, 390],
   [1024, 640],
+  [1156, 484],
   [1280, 720],
   [1920, 1080],
 ]
@@ -37,7 +38,9 @@ const modes = [
   'photo',
   'aperture',
   'race',
+  'racing',
   'result',
+  'replay',
   'job',
   'walk',
   'walk-map',
@@ -69,7 +72,9 @@ async function prepare() {
       .then((r) => r.body.pipeThrough(new DecompressionStream('gzip')))
       .then((stream) => new Response(stream).arrayBuffer()),
   ])
-  const g = new Session(new Streets(town, new Int16Array(altitude), new Int16Array(surface)))
+  const { decodePace } = await import('/src/game/pace.ts')
+  const pace = decodePace(await (await fetch('./data/pace.bin')).arrayBuffer())
+  const g = new Session(new Streets(town, new Int16Array(altitude), new Int16Array(surface)), pace)
   const canvas = document.querySelector('#scene')
   const empty = () => {}
   let captures = 0
@@ -94,7 +99,7 @@ async function prepare() {
   const controls = new Controls(
     canvas,
     ui.pad,
-    () => g.playing,
+    () => g.playing && !g.replay,
     (key) => ui.command(key),
     (x, y) => {
       orbit[0] += x
@@ -417,6 +422,52 @@ async function exerciseBeach(page, mobile) {
   assert.ok(await page.evaluate(() => qa.g.screen === 'drive' && !qa.g.walking))
 }
 
+async function exerciseReplay(page, mobile) {
+  await page.evaluate(display, ['result', 'es'])
+  const act = async (id) => {
+    const button = page.locator('#screen [data-act=' + id + ']')
+    if (mobile) await button.tap()
+    else await button.click()
+    await page.evaluate(() => qa.ui.drawActivity?.(false))
+  }
+  const captures = await page.evaluate(() => qa.captures)
+  await act('replay')
+  await act('replayPlay')
+  assert.equal(await page.evaluate(() => qa.g.playing), false)
+  const meter = page.locator('.filmMeter')
+  if (mobile) {
+    await meter.tap()
+    assert.ok(await page.evaluate(() => qa.g.replay.progress > 0.45 && qa.g.replay.progress < 0.55))
+  }
+  await meter.press('End')
+  assert.equal(await meter.inputValue(), '1680')
+  await meter.press('ArrowLeft')
+  assert.equal(await page.evaluate(() => qa.g.replay.frame), 1679)
+  await meter.press('c')
+  assert.equal(await page.evaluate(() => qa.g.replay.view), 'chase')
+  await act('replayCamera')
+  await page.keyboard.press('ArrowLeft')
+  assert.equal(await page.evaluate(() => qa.g.replay.frame), 1619)
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await page.evaluate(() => qa.g.replay.frame), 1679)
+  assert.equal(await page.evaluate(() => qa.g.replay.view), 'cockpit')
+  await act('replayCamera')
+  assert.equal(await page.evaluate(() => qa.g.replay.view), 'orbit')
+  assert.equal(await page.locator('[data-act="replayCamera"] span').textContent(), 'Órbita')
+  await act('replayCamera')
+  assert.equal(await page.evaluate(() => qa.g.replay.view), 'front')
+  await meter.press('v')
+  assert.equal(await page.evaluate(() => qa.captures), captures + 1)
+  await meter.press('End')
+  await act('replaySlow')
+  await act('replayPlay')
+  assert.deepEqual(await page.evaluate(() => [qa.g.replay.frame, qa.g.replay.slow, qa.g.playing]), [0, true, true])
+  await act('capture')
+  assert.equal(await page.evaluate(() => qa.captures), captures + 2)
+  await page.keyboard.press('Escape')
+  assert.equal(await page.evaluate(() => qa.g.screen), 'result')
+}
+
 async function exerciseLocation(page, mobile) {
   await page.evaluate(() => {
     const { g, ui, searchPlaces } = qa
@@ -565,9 +616,14 @@ function display([mode, lang]) {
       g.exitOrEnter()
     }
   }
-  if (mode === 'race' || mode === 'result') {
+  if (mode === 'racing') {
+    g.race(1, true)
+    g.trial.time = 642.24
+    g.trial.index = g.trial.event.gates.length - 1
+  }
+  if (mode === 'race' || mode === 'result' || mode === 'replay') {
     g.race(0)
-    if (mode === 'result') {
+    if (mode !== 'race') {
       const e = g.trial.event
       Object.assign(g.trial, {
         finished: true,
@@ -578,6 +634,9 @@ function display([mode, lang]) {
         splits: e.gates.map((s) => (s / e.route.length) * 82.43),
       })
       g.screen = 'result'
+      g.car.speed = 42
+      for (let i = 0; i <= 1680; i++) g.trial.replay.record(g.car)
+      if (mode === 'replay') g.watchFinish()
     }
   }
   if (['clubhouse', 'golf', 'golfPause', 'scorecard'].includes(mode)) {
@@ -609,7 +668,7 @@ function display([mode, lang]) {
 function inspect() {
   const issues = []
   for (const el of document.querySelectorAll(
-    '.photoTip, .photoTools > span, .how, .now, .hudPanel, #hint, #notice, #drop, #dial, .crumb, .annotation, .keyrow, .skimStatus',
+    '.photoTip, .photoTools > span, .how, .now, .hudPanel, #hint, #notice, #drop, #dial, .crumb, .annotation, .keyrow, .skimStatus, .filmReadout, .finishFilm',
   )) {
     if (!el.offsetWidth || getComputedStyle(el).visibility === 'hidden') continue
     const b = el.getBoundingClientRect()
@@ -618,6 +677,23 @@ function inspect() {
       issues.push([id, 'text clipped', Math.round(b.left), Math.round(b.right)])
     if (el.clientWidth && el.scrollWidth > el.clientWidth + 3)
       issues.push([id, 'text overflow', el.scrollWidth - el.clientWidth])
+  }
+  const film = document.querySelector('.finishFilm')
+  if (
+    film?.offsetWidth &&
+    film.querySelector('button').offsetTop !== film.querySelector('[data-act=back]').offsetTop
+  )
+    issues.push(['replay', 'controls wrapped'])
+  const trial = document.querySelector('#trialPanel')
+  if (trial?.offsetWidth) {
+    const panel = trial.getBoundingClientRect()
+    const laps = trial.querySelector('#laps').getBoundingClientRect()
+    if (laps.right > panel.right - 4) issues.push(['race', 'label clipped', laps.right - panel.right])
+    for (const other of document.querySelectorAll('#nav, .hudTools')) {
+      const b = other.getBoundingClientRect()
+      if (panel.left < b.right + 2 && panel.right > b.left - 2 && panel.top < b.bottom && panel.bottom > b.top)
+        issues.push(['race', 'overlap', other.id || other.className])
+    }
   }
   const prompt = document.querySelector('#beachTools')
   if (prompt?.offsetWidth) {
@@ -673,8 +749,9 @@ for (const mobile of [true, false]) {
     await exerciseBeach(page, mobile)
     await exercisePostcard(page, mobile)
     await exerciseLocation(page, mobile)
+    await exerciseReplay(page, mobile)
     console.log(
-      'Passed input, focus, language, race, route, golf, stone skipping and postcard retry',
+      'Passed input, focus, language, race, replay, route, golf, stone skipping and postcard retry',
       mobile ? 'touch' : 'desktop',
     )
     for (const [width, height] of sizes.filter(([w, h]) => mobile === (Math.max(w, h) < 1024 || w <= 768))) {

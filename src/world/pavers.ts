@@ -46,6 +46,9 @@ export const pavingShader = `
     vec2 bevel = max(1. - .5 * abs(d), 0.);
     vec2 bed = max(1. - abs(d), 0.);
     vec2 relief = (.51 * d * bevel * bevel - .12 * bevel - .5 * bed) * (width / radius);
+    // Retire each joint at its own pixel footprint, preserving the
+    // lengthwise grooves when the transverse joints merge in the distance.
+    relief *= 1. - smoothstep(vec2(.35), vec2(1.), footprint / pitch);
     return (1. + relief.x) * (1. + relief.y);
   }
   // These three Azahar fan palms (trees/planting.ts) sit too near the

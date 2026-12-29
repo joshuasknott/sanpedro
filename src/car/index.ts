@@ -1,4 +1,5 @@
-import { DataTexture, DoubleSide, Group, MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
+import { DataTexture, DoubleSide, FrontSide, Group, MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
+import { fitRain } from './beads.ts'
 import { fitLivery } from './livery.ts'
 import { shell } from './body.ts'
 import { greenhouse } from './cabin.ts'
@@ -40,19 +41,40 @@ function buildGeometry() {
 // Shared for the lifetime of the game. Each rig owns its meshes and materials.
 let shared: ReturnType<typeof buildGeometry> | undefined
 
+function glazing(lamps: boolean) {
+  const glass = new MeshStandardMaterial({
+    color: lamps ? 0xffffff : 0x30474a,
+    vertexColors: true,
+    roughness: lamps ? 0.12 : 0.105,
+    transparent: true,
+    opacity: lamps ? 0.16 : 0.4,
+    side: lamps ? FrontSide : DoubleSide,
+    depthWrite: false,
+    forceSinglePass: true,
+  })
+  // Look through the pane face-on, see the sky at shallow angles. Alpha
+  // blending should attenuate the tint, but the reflection is on the surface.
+  glass.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      float grazing = 1. - saturate(dot(geometryNormal, geometryViewDir));
+      diffuseColor.a = mix(diffuseColor.a, .91, grazing * grazing);
+      outgoingLight += totalSpecular * (1. / max(diffuseColor.a, .1) - 1.);
+      #include <opaque_fragment>
+      `,
+    )
+  }
+  glass.customProgramCacheKey = () => 'riviera-glass'
+  return glass
+}
+
 /** A 4.4 m coupe. Local forward is -Z, the road plane is Y=0. */
 export function createCar(paint = 0xb30919, rival = false) {
   const geometry = (shared ??= buildGeometry())
   const root = new Group()
   root.name = 'Riviera'
-  const enamel = new MeshPhysicalMaterial({
-    color: paint,
-    vertexColors: true,
-    metalness: 0.51,
-    roughness: 0.25,
-    clearcoat: 0.95,
-    clearcoatRoughness: 0.105,
-  })
+  const enamel = new MeshPhysicalMaterial({ color: paint, vertexColors: true })
   const stripes = fitLivery(enamel, false, rival)
   const standard = (roughness: number, metalness = 0) =>
     new MeshStandardMaterial({
@@ -60,18 +82,9 @@ export function createCar(paint = 0xb30919, rival = false) {
       roughness,
       metalness,
     })
-  const windows = new MeshStandardMaterial({
-    color: 0x38505e,
-    transparent: true,
-    opacity: 0.57,
-    vertexColors: true,
-    roughness: 0.088,
-    metalness: 0.21,
-    envMapIntensity: 1.45,
-    side: DoubleSide,
-    depthWrite: false,
-    forceSinglePass: true,
-  })
+  const windows = glazing(false),
+    covers = glazing(true)
+  const weather = fitRain(enamel, windows, covers)
   const head = standard(0.18, 0.36),
     tail = standard(0.21, 0.22)
   const brake = standard(0.17, 0.25),
@@ -82,23 +95,11 @@ export function createCar(paint = 0xb30919, rival = false) {
   brake.toneMapped = tail.toneMapped = false
   reverse.emissive.setHex(0xfff2d9)
   mount(root, geometry.paint, enamel, 'Coachwork')
-  mount(root, geometry.trim, standard(0.53, 0.12), 'Seals and trim')
+  mount(root, geometry.trim, standard(0.63), 'Seals and trim')
   mount(root, geometry.alloy, standard(0.225, 0.76), 'Brightwork')
   mount(root, rival ? geometry.rivalCabin : geometry.cabin, standard(0.76), 'Interior')
   mount(root, geometry.glass, windows, 'Glazing').renderOrder = 1
-  mount(
-    root,
-    geometry.covers,
-    new MeshStandardMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.23,
-      roughness: 0.095,
-      metalness: 0.25,
-      depthWrite: false,
-    }),
-    'Lamp covers',
-  ).renderOrder = 2
+  mount(root, geometry.covers, covers, 'Lamp covers').renderOrder = 2
   // With clamped sampling, only a lens whose signed U matches the pulse
   // samples white. Each rig has its own transform on this two-pixel mask.
   const optics = standard(0.14, 0.28)
@@ -123,12 +124,13 @@ export function createCar(paint = 0xb30919, rival = false) {
     reversing = false,
     signal = 0,
     travel?: readonly number[],
+    replayDistance?: number,
   ) {
-    roll(dt * speedMps, steerRadians, travel)
+    roll(dt * speedMps, steerRadians, travel, replayDistance)
     mask.repeat.x = signal
     head.emissiveIntensity = headlights ? 3.6 : 0
-    tail.emissiveIntensity = headlights ? 0.81 : 0.25
-    brake.emissiveIntensity = braking ? 0.95 : 0
+    tail.emissiveIntensity = headlights ? 1.26 : 0.25
+    brake.emissiveIntensity = braking ? 1.72 : 0
     reverse.emissiveIntensity = reversing ? 2.2 : 0
   }
   update(0, 0, 0, false, false)
@@ -136,6 +138,7 @@ export function createCar(paint = 0xb30919, rival = false) {
     root,
     enamel,
     windows,
+    weather,
     update,
     setPaint: (hex: number, style = false) => {
       enamel.color.setHex(hex)

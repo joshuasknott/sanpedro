@@ -61,7 +61,7 @@ test('wheel movement, lamps, livery uniforms and ghost shader overrides stay loc
   paint(ghost).customProgramCacheKey = () => 'rival'
   function stripe(car: Car) {
     const material = paint(car)
-    assert.equal(material.customProgramCacheKey(), 'riviera-body')
+    assert.equal(material.customProgramCacheKey(), 'riviera-body-water')
     type Inputs = Parameters<typeof material.onBeforeCompile>
     const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' } as Inputs[0]
     material.onBeforeCompile(shader, {} as Inputs[1])

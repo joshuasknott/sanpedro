@@ -21,6 +21,7 @@ import {
 import { assetURL } from '../files.ts'
 import { tracks } from '../game/save.ts'
 import { languageButton, tool } from './hud.ts'
+import { replayScreen } from './replay.ts'
 import { stoneScreen } from '../skim/panel.ts'
 
 const button = (id: string, shape: Icon, text: string, primary = false, extra = '') =>
@@ -189,6 +190,7 @@ function results(g: Session) {
   const t = g.trial!,
     e = t.event,
     prize = g.reward
+  const replay = t.replay?.available ? button('replay', 'play', tr('Watch finish', 'Ver llegada')) : ''
   if (t.duel) {
     const gap = t.victory
       ? Math.max(0, Math.round(e.route.length - t.duel.progress)) + tr(' m ahead', ' m de ventaja')
@@ -201,7 +203,7 @@ function results(g: Session) {
       <p class="raceStats">${gap} &nbsp; · &nbsp; ${e.gates.length} ${tr('gates', 'controles')} &nbsp; · &nbsp; ${t.perfect ? tr('Clean run', 'Sin choques') : t.hits === 1 ? tr('1 impact', '1 choque') : t.hits + tr(' impacts', ' choques')}</p>
       <div class="aim${cleared ? ' unlock' : ''}">${cleared ? tr('All six races won · Racing stripes unlocked', 'Has ganado los seis duelos · Franjas desbloqueadas') : g.wins + ' / ' + g.races.length + tr(' head-to-head races won', ' duelos ganados')}</div>
       <nav class="homeMenu">${t.victory ? button('next', 'flag', g.currentRace === g.races.length - 1 ? tr('All races', 'Ver carreras') : tr('Next race', 'Siguiente carrera'), true) : button('restart', 'reset', tr('Try again', 'Reintentar'), true)}
-        ${t.victory ? button('restart', 'reset', tr('Race again', 'Volver a correr')) : button('events', 'flag', tr('All races', 'Ver carreras'))}${exitButtons()}</nav>
+        ${t.victory ? button('restart', 'reset', tr('Race again', 'Volver a correr')) : button('events', 'flag', tr('All races', 'Ver carreras'))}${replay}${exitButtons()}</nav>
     </section>`
   }
   let aim = ''
@@ -235,7 +237,7 @@ function results(g: Session) {
       <input class="challengeField" data-challenge-url readonly hidden aria-label="${tr('Select and copy this challenge link', 'Selecciona y copia el enlace del reto')}">`
           : ''
       }
-      ${exitButtons()}</nav>
+      ${replay}${exitButtons()}</nav>
     </section>`
 }
 
@@ -340,6 +342,7 @@ function settings(g: Session) {
     ${option('lights', tr('Time of day', 'Hora del día'), lightLabel(o.lighting))}
     ${option('weather', tr('Weather', 'Tiempo'), o.rain ? tr('Rain', 'Lluvia') : tr('Clear', 'Despejado'))}
     ${option('camera', tr('Driving camera', 'Cámara'), cameraLabel(o.camera))}
+    ${option('motionBlur', tr('Motion blur', 'Desenfoque de movimiento'), toggle(o.motionBlur))}
     ${option('units', tr('Speed units', 'Velocidad'), o.units)}
     ${option('steer', tr('Steering assist', 'Ayuda al giro'), toggle(o.steering))}
     ${option('line', tr('Route arrows', 'Flechas de ruta'), toggle(o.guidance))}
@@ -425,6 +428,8 @@ export function screen(g: Session, pin?: MapPin, aperture?: boolean) {
       return courier(g)
     case 'receipt':
       return receipt(g)
+    case 'replay':
+      return replayScreen(g)
     case 'result':
       return results(g)
     case 'garage':

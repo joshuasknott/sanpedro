@@ -41,6 +41,12 @@ Press **M** and choose **My location** to zoom in on the next turn. You can drop
 
 Long walks follow a network of footways and beach paths. Away from that network the game looks for short local routes and suggests returning to the car if it can't find a way through.
 
+## Watch the finish
+
+After a duel or a time trial, select **Watch finish** to replay the last 14 seconds. Pick **½×** to slow down a pass. Drag the timeline to pause on a frame, or use left and right on the D-pad to jump half a second. With the timeline in focus, the arrow keys move one frame at a time.
+
+Press **C** on the keyboard or **Y** on a gamepad to switch cameras. Drag the scene or use the right stick to orbit the car. Scroll or pinch to zoom. Press **V** for a clean PNG, then **Esc** to return to the result. The replay stays in memory while the results are open. Only your original run counts.
+
 ## Challenge a friend
 
 Finish a time trial and choose **Copy challenge link**. The link opens the same course with your time to beat. A ghost follows a recorded driving line at the pace of your checkpoint splits. The friend who opens it can play without an account, then send a faster run back.
@@ -67,7 +73,7 @@ On a gamepad, use the D-pad to move through menus, **A** to select and **B** to 
 
 In **Photo mode** you can change the light or weather without moving the car. On supported devices, use the aperture button or **C** to soften the background. Click or tap any subject to focus on it. **Save photo** exports a PNG without the controls.
 
-Start with **Auto** graphics. Use **Eco** on slower devices or **High** and **Ultra** for longer sight lines and richer shadows. Keep hardware acceleration enabled.
+Start with **Auto** graphics. Use **Eco** on slower devices or **High** and **Ultra** for longer sight lines and richer shadows. Keep hardware acceleration enabled. Switch off **Motion blur** in Settings for a sharper view at speed. It starts off if your device requests reduced motion.
 
 ## The place
 

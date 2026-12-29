@@ -1,0 +1,138 @@
+.finishFilm {
+  position: absolute;
+  bottom: max(30px, var(--edge), calc(env(safe-area-inset-bottom) + 22px));
+  width: min(508px, calc(100% - 16px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0 6px 5px;
+  border-radius: 7px;
+  background: #0c1825ed;
+  box-shadow: 0 6px 26px #06101c33;
+  font-variant-numeric: tabular-nums;
+}
+.filmMeter {
+  appearance: none;
+  order: -1;
+  width: calc(100% - 16px);
+  margin: 1px 8px 0;
+  padding: 0;
+  height: 27px;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  background: linear-gradient(to right, var(--mint) var(--played), #ffffff40 var(--played)) center / 100% 3px
+    no-repeat;
+}
+.filmMeter::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  background: var(--mint);
+  border-radius: 50%;
+}
+.filmMeter::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  background: var(--mint);
+  border: 0;
+  border-radius: 50%;
+}
+.filmMeter:focus-visible {
+  outline: 2px solid #ffe958;
+  outline-offset: -1px;
+}
+.filmReadout {
+  flex: 1;
+  margin-inline: 9px;
+  display: flex;
+  align-items: center;
+}
+.filmTime {
+  display: grid;
+  gap: 1px;
+  line-height: 1.25;
+  font-size: 14px;
+}
+.filmTime b,
+.filmSpeed {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--mint);
+}
+.filmSpeed {
+  margin: 0 auto;
+  white-space: nowrap;
+  color: var(--pale);
+  letter-spacing: 0.04em;
+}
+.filmSpeed strong {
+  display: inline-block;
+  min-width: 3.1ch;
+  color: var(--bone);
+  font: italic 800 25px var(--face);
+  text-align: right;
+}
+.finishFilm button {
+  border-radius: 4px;
+  font-size: 16px;
+  height: 44px;
+  min-width: 44px;
+  gap: 7px;
+}
+.finishFilm [data-act='replayCamera'] {
+  min-width: 103px;
+  font-size: 13px;
+}
+.finishFilm button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--mint);
+}
+@media (hover: hover) {
+  .finishFilm button:not([aria-pressed='true']):hover {
+    background: #ffffff1a;
+  }
+}
+@media (max-width: 485px) {
+  .filmTime b {
+    font-size: 9px;
+    letter-spacing: 0.05em;
+  }
+  .filmTime {
+    font-size: 12px;
+  }
+  .finishFilm [data-act='replayCamera'] {
+    min-width: 44px;
+  }
+  .finishFilm [data-act='replayCamera'] span {
+    display: none;
+  }
+  .filmSpeed strong {
+    font-size: 20px;
+  }
+}
+@media (max-width: 412px) {
+  .finishFilm {
+    padding-inline: 3px;
+  }
+  .filmReadout {
+    display: grid;
+    justify-items: center;
+    gap: 1px;
+    margin-inline: 1px;
+  }
+  .filmTime b {
+    display: none;
+  }
+  .filmSpeed {
+    font-size: 9px;
+    color: var(--mint);
+  }
+  .filmSpeed strong {
+    color: inherit;
+    font: inherit;
+    min-width: 0;
+  }
+}

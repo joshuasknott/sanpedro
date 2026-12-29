@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { poolWater } from './reflections.ts'
+import { TerraceMirror, poolUniforms } from './mirror.ts'
 import { waterline } from './waterline.ts'
 import { Site, type Solid } from '../heritage/site.ts'
 import type { District } from '../view/scene.ts'
@@ -29,7 +30,7 @@ export function createAzahar(
   { streets, textures }: Assets,
   visit: GardenVisit,
   night: THREE.IUniform<number>,
-): District {
+): District & { mirror: TerraceMirror } {
   const solids: Solid[] = []
   const site = new Site(streets, solids, 'Calle 16 · Azahar', east, south, 54, angle)
   const y = level - site.root.position.y
@@ -53,8 +54,9 @@ export function createAzahar(
   const { root, near } = site
   const rain = new THREE.Uniform(0)
   const lighting = { map: textures.azahar, rooms: textures.rooms, height: y, night, wet: rain, rim: waterline() }
+  const projection = poolUniforms()
   const paint = colorMaterial(),
-    water = poolWater(lighting, textures.refraction),
+    water = poolWater(lighting, textures.refraction, projection),
     lamps = wash()
   const paving = new THREE.MeshPhongMaterial({
     vertexColors: true,
@@ -103,12 +105,13 @@ export function createAzahar(
   site.stone.addTo(root, timber)
   trimVilla(stone.addTo(root, paving))
   glass.addTo(near, balustrade)
-  blue.addTo(root, water)
+  const mirror = new TerraceMirror(root, blue.addTo(root, water)!, y, projection)
   site.veil.addTo(near, lamps, false, false)
   root.visible = false
   return {
     root,
     solids,
+    mirror,
     update(x, z, time, range, evening, detail, wet) {
       const dx = x - east,
         dz = z - south,

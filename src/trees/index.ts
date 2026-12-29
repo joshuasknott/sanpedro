@@ -150,7 +150,9 @@ const low = (kind: Species) => kind === 'oleander' || kind === 'bougainvillea' |
 const leafLighting = THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
   'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
   `float incidence = dot(geometryNormal, directLight.direction);
-   float dotNL = max(incidence, leafTransmission * (0.32 - 0.68 * incidence));`,
+   float front = saturate(incidence);
+   float through = 0.32 * (1.0 - front) + 0.63 * max(-incidence, 0.0);
+   float dotNL = front + abs(leafTransmission) * through;`,
 )
 
 function canopyPasses(source: THREE.MeshLambertMaterial, wind: boolean) {
@@ -167,6 +169,10 @@ function canopyPasses(source: THREE.MeshLambertMaterial, wind: boolean) {
           shader.fragmentShader
             .replace('#include <lights_lambert_pars_fragment>', leafLighting)
             .replace(
+              '#include <normal_fragment_begin>',
+              '#include <normal_fragment_begin>\nif (leafTransmission < 0.0) normal *= faceDirection;',
+            )
+            .replace(
               '#include <alphatest_fragment>',
               'diffuseColor.a *= sprayCoverage;\n#include <alphatest_fragment>',
             )
@@ -179,6 +185,10 @@ function canopyPasses(source: THREE.MeshLambertMaterial, wind: boolean) {
           #include <project_vertex>
           sprayCoverage = 1.0;
           if (dot(treePlane, treePlane) > 0.5) {
+            // A broadleaf normal describes the whole tuft, even from the
+            // back of its card. Flag it in the sign of the transmission.
+            // Hedges have zero transmission and palms have no spray plane.
+            leafTransmission = -leafTransmission;
             mat3 axes = mat3(instanceMatrix);
             vec3 scale2 = vec3(dot(axes[0], axes[0]), dot(axes[1], axes[1]), dot(axes[2], axes[2]));
             vec3 plane = normalMatrix * (axes * (treePlane / scale2));

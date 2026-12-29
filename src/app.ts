@@ -54,7 +54,7 @@ export class GameApp {
     this.controls = new Controls(
       canvas,
       ui.pad,
-      () => this.game.playing,
+      () => this.game.playing && !this.game.replay,
       (key) => ui.command(key),
       (x, y) => {
         if (this.game.screen === 'skim') this.game.skim?.pan(-x * 0.00155)
@@ -65,12 +65,12 @@ export class GameApp {
         }
       },
       (delta) => {
-        if (this.game.screen === 'photo') {
+        if (this.game.screen === 'photo' || this.game.replay) {
           w.rig.scroll(delta)
           ui.dirty = true
         }
       },
-      () => ui.focusTolerance,
+      () => (this.game.replay ? 5 : ui.focusTolerance),
       () => this.game.active && this.game.walking,
     )
     canvas.addEventListener('click', () => {
@@ -94,7 +94,8 @@ export class GameApp {
       this.controls.setEnabled(!this.interrupted)
       if (this.interrupted) {
         this.haptics.stop()
-        if (this.game.playing) ui.handle('pause')
+        if (this.game.replay) this.game.replay.paused = true
+        else if (this.game.playing) ui.handle('pause')
         this.updateSound(0)
       }
     }
@@ -169,7 +170,7 @@ export class GameApp {
 
   private updateSound(dt: number) {
     const g = this.game,
-      v = g.car,
+      v = g.replay?.car ?? g.car,
       o = g.options,
       p = g.focus
     const paused = this.interrupted || !g.playing
@@ -178,7 +179,7 @@ export class GameApp {
       this.paused = paused
       this.sound.setPaused(paused)
     }
-    this.haptics.update(g, this.controls.hapticPad, o.haptics && !paused)
+    this.haptics.update(g, this.controls.hapticPad, o.haptics && !paused && !g.replay)
     for (const cue of g.cues) {
       this.sound.cue(cue)
     }
@@ -216,10 +217,10 @@ export class GameApp {
     if (paused) return
     this.sound.update({
       rain: o.rain,
-      cockpit: !g.walking && o.camera === 2,
+      cockpit: g.replay ? g.replay.view === 'cockpit' : !g.walking && o.camera === 2,
       foot: footSound(g),
       indicator: o.camera === 2 ? g.signal : 0,
-      opponent: opponentSound(v, g.trial?.duel?.rival),
+      opponent: opponentSound(v, g.replay?.rival ?? g.trial?.duel?.rival),
       speed: v.speed,
       rpm: v.rpm,
       throttle: v.throttle,
@@ -241,7 +242,7 @@ export class GameApp {
       this.simulation = 0
       this.ui.dirty = true
     }
-    const before = g.time
+    const before = g.sceneTime
     if (g.playing) {
       this.simulation += dt
       while (this.simulation + 1e-9 >= fixedDt && g.playing) {
@@ -250,7 +251,7 @@ export class GameApp {
         const tick =
           frameTime === undefined ? input : this.controls.tick(frameTime - (this.simulation - fixedDt) * 1000)
         g.step(fixedDt, tick)
-        if (g.car.impact) this.view.rig.bump(g.car.impact)
+        if (!g.replay && g.car.impact) this.view.rig.bump(g.car.impact)
         this.simulation -= fixedDt
       }
     }
@@ -258,7 +259,7 @@ export class GameApp {
     if (this.ui.needsDisplay) this.ui.show()
     if (g.active) this.ui.hud.draw(dt, this.controls.connected)
     this.ui.drawActivity?.(this.controls.connected)
-    return g.time - before
+    return g.sceneTime - before
   }
 
   render(dt: number, motion: number, backward = false) {

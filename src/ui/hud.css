@@ -73,13 +73,14 @@
   left: 50%;
   transform: translateX(-50%);
   display: block;
-  width: clamp(236px, 22vw, 344px);
+  width: clamp(274px, 22vw, 344px);
+  min-width: max-content;
   padding: 10px 16px 12px;
 }
 #trialPanel > div:first-child {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 9px;
   justify-content: space-between;
 }
 #clock {
@@ -410,10 +411,7 @@
     width: 36px;
   }
   #trialPanel {
-    width: 198px;
-  }
-  #trialPanel > div:first-child {
-    gap: 10px;
+    width: 232px;
   }
   #laps,
   #turnName {
@@ -517,8 +515,7 @@
     top: 81px;
     height: 46px;
     padding: 6px 12px;
-    width: 189px;
-    gap: 4px;
+    width: 228px;
   }
   #trialPanel .bar {
     margin-top: 5px;
@@ -597,7 +594,7 @@
   }
   #trialPanel {
     padding: 4px 12px 7px;
-    width: 177px;
+    width: 216px;
     top: var(--gap);
     height: auto;
   }
@@ -728,15 +725,30 @@
   transition: none;
   background: #ffda46;
 }
-@media (max-width: 1050px) {
+@media (max-width: 1050px), (max-height: 560px) and (orientation: landscape) {
   #laps {
     font-size: 11px;
   }
   #trialPanel {
-    padding-inline: 11px;
+    padding-inline: 9px;
   }
   #trialPanel > div:first-child {
     gap: 5px;
+  }
+}
+@media (max-width: 560px) and (orientation: landscape) {
+  #trialPanel {
+    width: max-content;
+  }
+  #trialPanel > div:first-child {
+    flex-direction: column;
+    gap: 1px;
+  }
+  #clock {
+    font-size: 19px;
+  }
+  #trialPanel .bar {
+    margin-top: 4px;
   }
 }
 @media (max-height: 460px) {

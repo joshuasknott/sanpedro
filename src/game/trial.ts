@@ -1,6 +1,7 @@
 import { clamp, distance, mix, turn } from '../math.ts'
 import type { Pose } from '../math.ts'
 import type { Race } from './events.ts'
+import type { FinishReplay } from './replay.ts'
 import type { Duel } from './duel.ts'
 import type { Pace } from './pace.ts'
 import type { Journal } from './save.ts'
@@ -16,6 +17,7 @@ export class Trial {
   challenge?: Challenge
   readonly route: Route
   duel?: Duel
+  replay?: FinishReplay
   victory = false
   private rival: number[] = []
   private pace?: Pace

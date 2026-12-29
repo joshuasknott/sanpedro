@@ -23,20 +23,72 @@ const size = 256,
   rowsTotal = height * strips,
   maskRows = strips * 8
 
-// The small atlas supplies the low-frequency tint and cutout silhouettes.
-// Only solid hedge faces also use the seamless close-up. The longitudinal
-// coordinate follows wall mitres, while height keeps the leaves in scale
-// on low sills and full-height screens alike.
-export const privetShader = `
+// Keep the same metre scale as the villa render. Atlas UVs are stretched
+// over different size panels and cropped on low sills, so use them only to
+// identify the surface, not to position the aggregate or rain streaks.
+export const estateMap = `
   #include <map_fragment>
-  float band = vMapUv.y * ${strips}. - ${finish.privet}.;
+  float section = vMapUv.y * ${strips}.;
+  float band = section - ${finish.privet}.;
+  float strip = floor(section);
+  vec2 gritSlope = vec2(0.);
+  float film = 0.;
+  vec2 dx = dFdx(vFinish), dy = dFdy(vFinish);
   if (band > 0. && band < 1.) {
     vec2 st = vec2(vMapUv.x * 1.54 + site.y * .073,
                    site.y * .547 + vMapUv.x * .213 + band * .23);
     vec3 leaves = texture2D(privet, st).rgb;
     diffuseColor.rgb = diffuseColor.rgb * .18 + leaves.g * vec3(.82,1.05,1.06)
                        + leaves * vec3(1.75,.95,1.6);
+  } else if (strip == ${finish.lime}. || strip == ${finish.stone}. ||
+             strip == ${finish.ledge}. || strip == ${finish.pavers}.) {
+    bool lime = strip == ${finish.lime}.;
+    bool brick = strip == ${finish.pavers}.;
+    float reach = 1. - smoothstep(9., 34., vViewPosition.z);
+    float soak = .55;
+    if (reach > 0. && estateDetail) {
+      vec2 st = vFinish * .64;
+      vec2 gx = dx * .64, gy = dy * .64;
+      float centre = textureGrad(grit, st, gx, gy).r;
+      vec2 scale = vec2(.243,.069);
+      float wash = textureGrad(grit, vFinish * scale, dx * scale, dy * scale).r - .27;
+      float pores = centre - .27;
+      soak += reach * clamp(-4.2 * wash - 1.7 * pores,-.41,.43);
+      diffuseColor.rgb *= 1. + reach * clamp(wash * .85 + pores * 1.32,-.23,.14);
+      // Keep the small relief just within arm's reach. Mip-filter both
+      // neighbours with the centre footprint to avoid shimmer on a drive-by.
+      if(vViewPosition.z < 8.) {
+        vec2 stepUV = vec2(1./512.,0.);
+        gritSlope = (vec2(textureGrad(grit,st+stepUV,gx,gy).r,
+                          textureGrad(grit,st+stepUV.yx,gx,gy).r) - centre)
+                    * (1. - smoothstep(2.,8.,vViewPosition.z)) * (lime ? 1.55 : 2.05);
+      }
+    }
+    // Porous lime darkens gently, exposed paving holds more surface water.
+    film = estateRain * (.48 + soak) * (brick ? 1. : lime ? .24 : .61);
+    diffuseColor.rgb *= 1. - film * vec3(.37,.343,.31);
   }
+`
+
+export const estateNormal = `
+  #include <normal_fragment_maps>
+  if (dot(gritSlope,gritSlope) > 0.) {
+    vec3 n = inverseTransformDirection(normal,viewMatrix) * faceDirection;
+    vec3 slope = abs(n.y) > .55 ? vec3(gritSlope.x,0.,gritSlope.y)
+       : vec3(n.z * gritSlope.x,gritSlope.y,-n.x * gritSlope.x);
+    normal = normalize(normal - faceDirection * mat3(viewMatrix) * slope);
+  }
+`
+
+export const estateLight = `
+  if(lampScale > 0.)
+    outgoingLight += diffuseColor.rgb * streetWall(site,inverseTransformDirection(normal,viewMatrix)) * lampScale;
+  if (film > 0.) {
+    float fresnel = 1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+    vec3 sky = mix(vec3(.29,.34,.4),vec3(.013,.018,.031),estateDusk);
+    outgoingLight += sky * film * (.035 + .55 * fresnel * fresnel * fresnel);
+  }
+  #include <opaque_fragment>
 `
 
 function atlas() {

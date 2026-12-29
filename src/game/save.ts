@@ -15,6 +15,7 @@ export interface Options {
   muted: boolean
   rain: boolean
   haptics: boolean
+  motionBlur: boolean
   lighting: (typeof lights)[number]
   camera: number
   followOnFoot: boolean
@@ -40,6 +41,7 @@ const defaults: Options = {
   muted: false,
   rain: false,
   haptics: true,
+  motionBlur: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
   lighting: 'day',
   camera: 0,
   followOnFoot: false,
@@ -102,6 +104,7 @@ export class Journal {
         'muted',
         'rain',
         'haptics',
+        'motionBlur',
         'steering',
         'guidance',
         'music',

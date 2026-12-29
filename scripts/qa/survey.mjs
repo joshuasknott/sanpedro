@@ -45,9 +45,9 @@ try {
       app.ui.show()
       app.ui.hud.draw(1 / 60, false)
       // After teleporting from a walking or exterior camera the shadow
-      // map can still be partial. Wait one draw for the live mirrors,
+      // map can still be partial. Wait one draw for the mirrors and ponds,
       // otherwise the screenshot sometimes contains only their fallback.
-      if (mode === 'cockpit') app.render(1 / 60, 0)
+      if (mode === 'cockpit' || p.id.startsWith('az-')) app.render(1 / 60, 0)
       const t = performance.now()
       app.render(1 / 60, 0)
       const ms = performance.now() - t

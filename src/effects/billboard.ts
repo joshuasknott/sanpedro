@@ -28,6 +28,12 @@ function turbulence() {
       }
     }
   }
+  // Separate glints in the unused blue channel. Filtering the same mip
+  // chain keeps individual drops from sparkling at long range.
+  for (let k = 2; k < pixels.length; k += 4) {
+    const r = rand()
+    pixels[k] = r > 0.915 ? (r - 0.915) * 3000 : 0
+  }
   const map = new THREE.DataTexture(pixels, n, n)
   map.generateMipmaps = true
   map.magFilter = THREE.LinearFilter
@@ -88,9 +94,16 @@ export function billboards(limit: number, flare = false) {
         #ifdef FLARE
           gl_FragColor = vec4(shade.rgb, shade.a * (exp(-6. * r) - .00248));
         #else
-          vec2 field = texture2D(cloud, local.xy * .5 + .5).rg;
-          float swirl = mix(field.r, field.g, local.z);
+          vec3 field = texture2D(cloud, local.xy * .5 + .5).rgb;
+          // A negative phase marks water without another attribute or draw.
+          bool water=local.z<0.;
+          float swirl = mix(field.r, field.g, water ? -1.-local.z : local.z);
           float density = smoothstep(.0, .94, .38 + 1.26 * swirl - r * 1.18);
+          if(water) {
+            float flecks=field.b*(1.-r);
+            density*=.38+.81*smoothstep(.36,.74,swirl)+2.6*flecks;
+            swirl+=.96*flecks;
+          }
           gl_FragColor = vec4(shade.rgb * (.64 + .78 * swirl),
                               shade.a * density * (1. - r));
         #endif
